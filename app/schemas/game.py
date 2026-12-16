@@ -120,6 +120,9 @@ class GameCreate(NonNegativeCounts, GameBase, SourceWriteFields):
 
 class GameUpdate(NonNegativeCounts, GameBase, SourceWriteFields):
     copies: Optional[List[GameCopyIO]] = None
+    # The note sections marked Not needed, the whole set: absent or null
+    # leaves the marks alone, [] clears them.
+    not_needed_sections: Optional[List[str]] = None
 
 
 class GameResponse(GameBase, GameLinkFields):

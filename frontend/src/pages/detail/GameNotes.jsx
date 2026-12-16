@@ -6,12 +6,19 @@
 //
 // Only here are sections marked Not needed: each card carries the toggle, and
 // one button above them marks every empty section (useNoteSectionMarks).
+// `notNeeded` is the form's marked section keys, written by the form's Save,
+// and `onNotNeededChange` takes the new set.
 import NotesTemplate from "../notes/NotesTemplate";
 import MarkEmptySectionsButton from "../notes/MarkEmptySectionsButton";
 import { useNoteSectionMarks } from "../notes/useNoteSectionMarks";
 
-export default function GameNotes({ game }) {
-  const marks = useNoteSectionMarks("game", game);
+export default function GameNotes({ game, notNeeded, onNotNeededChange }) {
+  const marks = useNoteSectionMarks(
+    "game",
+    game.system_id,
+    notNeeded,
+    onNotNeededChange,
+  );
   return (
     <>
       {marks.canMark && (

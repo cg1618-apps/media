@@ -243,7 +243,7 @@ export function useNotes() {
 // page passes them as `notNeeded` with `onNotNeededChange(key, marked)`:
 // every section stays, and each card draws a Not needed toggle
 // (`NotNeededToggle` in sections/ui.jsx). `notNeededBusy` disables the
-// toggles while a write is in flight.
+// toggles while Mark empty waits for its answer.
 export function NotesProvider({
   ownerType,
   ownerId,

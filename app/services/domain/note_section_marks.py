@@ -18,11 +18,14 @@ deletes. "Mark empty sections" marks only those that hold no rows, and the
 Control Center's check lists each marked section that does - counted over
 every row, every account's personal rows included, which is why both are
 decided here rather than in the browser, which sees only its viewer's own.
+
+The marks are written by the media entry's own save (`marks_writer`).
 """
 
 from typing import Iterable, Optional
 from uuid import UUID
 
+from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -109,29 +112,44 @@ def section_row_counts(db: Session, entry_ids: Iterable[UUID]) -> dict[UUID, dic
 
 
 def set_marks(media_type: str, entry, keys: Iterable[str]) -> Optional[dict]:
-    """Replace the game's marks with `keys`, whatever the sections hold."""
-    entry.note_section_marks = _stored(checked_sections(media_type, keys))
+    """
+    Replace the game's marks with `keys`, whatever the sections hold. A mark
+    already stored on a section the registry no longer has is dropped rather
+    than refused: the form only sends back what it read, and a Save must not
+    be blocked by it.
+    """
+    known = {s.key for s in markable_sections(media_type)}
+    stale = marked_sections(entry.note_section_marks) - known
+    entry.note_section_marks = _stored(
+        checked_sections(media_type, [k for k in keys if k not in stale])
+    )
     return entry.note_section_marks
 
 
-def mark_empty_sections(db: Session, media_type: str, entry) -> list[str]:
+def marks_writer(media_type: str):
     """
-    Mark Not needed every section of the game that holds no rows, beside the
-    marks it already has. Returns the sections it newly marked, in display
-    order.
+    The `nested_collections` adapter for an entry payload's
+    `not_needed_sections`: the whole set of marked section keys, written with
+    the rest of the save. An unknown section is a 422, rolled back first so a
+    refused save leaves nothing behind.
     """
+
+    def write(db: Session, entry, value, viewer=None) -> None:
+        if value is None:
+            return
+        try:
+            set_marks(media_type, entry, value)
+        except UnknownNoteSection as exc:
+            db.rollback()
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return write
+
+
+def empty_sections(db: Session, media_type: str, entry) -> list[str]:
+    """The sections of the game that hold no rows, in display order."""
     held = section_row_counts(db, [entry.system_id])[entry.system_id]
-    already = marked_sections(entry.note_section_marks)
-    added = [
-        s.key
-        for s in markable_sections(media_type)
-        if not held.get(s.key) and s.key not in already
-    ]
-    if added:
-        entry.note_section_marks = _stored(
-            {**{k: NOT_NEEDED for k in already}, **{k: NOT_NEEDED for k in added}}
-        )
-    return added
+    return [s.key for s in markable_sections(media_type) if not held.get(s.key)]
 
 
 def _visible_types(db: Session, viewer) -> tuple[str, ...]:

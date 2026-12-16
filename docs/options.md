@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-12-13
+Last verified: 2026-12-16
 
 Every dropdown, status, kind and category in the app, and where each list
 lives. Lists sit in one of three tiers, chosen by a single
@@ -761,12 +761,13 @@ nothing creates one from what was typed into the field it suggests for - the
 field stores its text as typed whether or not the list holds it. That is what
 separates it from a tag category, whose typed values are created on save. It
 is every category the note registry suggests from (`NOTE_OPTION_CATEGORIES`,
-below) plus `Needs Work Note` and `Country`, and the sub-tab's picker groups them:
+below) plus `Guide Source`, `Needs Work Note` and `Country`, and the sub-tab's picker groups them:
 
 | Group | Categories |
 |---|---|
 | Note Suggestion | `Easter Egg Group` - what 彩蛋 Easter Eggs' Group suggests (its `kind_category`); `Weapon & Gear Type`, `Item Type`, `Collectible Type`, `Character Group`, `Enemy Tier`, `Side Quest Type`, `Geography Group` - what a game guide note field's `option_category` names (`NOTE_SUGGESTION_CATEGORIES` in `app/utils/note_sections.py`) |
 | Music | `Song Type`, `Song Source` - named by a music section's `kind_category` and `link_text_category` |
+| Guides and Notes | `Guide Source` - the names a game's and an h-game's Guides and Notes rows suggest |
 | Needs Work | `Needs Work Note` - the 待補充 note's common values |
 | Studio & Publisher | `Country` - the common countries of a studio and of a publisher |
 
@@ -783,7 +784,8 @@ common option category owns its values' scope, so the Common Options
 sub-tab draws no **Scopes** picker on Add, and the Modify editor draws none
 for a common option. `COMMON_OPTION_SCOPES` (`app/utils/credit_roles.py`)
 gives each category the media types its field is read on - for a note
-category, the owners of the note sections that name it; for `Needs Work
+category, the owners of the note sections that name it; for `Guide Source`,
+the types that carry guide rows; for `Needs Work
 Note` (read on every type) and `Country` (a studio's or a publisher's, not
 a media type's), none:
 
@@ -791,7 +793,7 @@ a media type's), none:
 |---|---|
 | `Song Type`, `Song Source` | `anime` |
 | `Easter Egg Group` | the types that keep 彩蛋: every entry type but h-comic, hentai and h-game, plus `series` and `franchise` |
-| the seven game guide categories | `game`, `h-game` |
+| the seven game guide categories, `Guide Source` | `game`, `h-game` |
 | `Needs Work Note`, `Country` | none (offered everywhere) |
 
 `POST /api/options` applies it whatever the body's `scopes` say, so the API
@@ -801,19 +803,18 @@ row a seed gave it that the category would not (the game guide values
 seeded unscoped stay unscoped; a note field only asks for its category on
 the owner types its sections apply to, so the two read the same).
 
-`FILTER_ONLY_CATEGORIES`: `Reference Source` and `Guide Source` (Tier 2
-categories with no `TagField` behind them — they back `media_source`
-`kind='reference'` and `kind='guide'` `main` rows directly, resolved by
-`option_id` the same way `main`-bucket access rows are, never through
-`media_tag`). `NOTE_OPTION_CATEGORIES` (`app/utils/note_sections.py`):
+`FILTER_ONLY_CATEGORIES`: `Reference Source` (a Tier 2 category with no
+`TagField` behind it — it backs `media_source` `kind='reference'` `main` rows
+directly, resolved by `option_id` the same way `main`-bucket access rows are,
+never through `media_tag`). `NOTE_OPTION_CATEGORIES` (`app/utils/note_sections.py`):
 `Easter Egg Group`, `Weapon & Gear Type`, `Item Type`, `Collectible Type`, `Character Group`,
 `Enemy Tier`, `Side Quest Type`, `Geography Group`, `Song Type` and `Song Source`, derived from the note sections that name them (a field's
 `option_category`, a section's `kind_category` and `link_text_category`)
 rather than listed, so a section that names a new category offers it with no
 second edit. `OPTION_CATEGORIES` = the tag-field categories, the two character
-tag categories (`CHARACTER_OPTION_CATEGORIES`), `Reference Source`, `Guide Source`, these ten,
+tag categories (`CHARACTER_OPTION_CATEGORIES`), `Reference Source`, these ten,
 `H-Comic Highlight Label` (`NOTE_TAG_CATEGORIES`), and
-`Needs Work Note` (`NEEDS_WORK_NOTE_CATEGORY`) and `Country` (`COUNTRY_CATEGORY`), served as `/api/constants` `option_categories` and unioned with the
+`Guide Source` (`GUIDE_CATEGORY`), `Needs Work Note` (`NEEDS_WORK_NOTE_CATEGORY`) and `Country` (`COUNTRY_CATEGORY`), served as `/api/constants` `option_categories` and unioned with the
 categories present in the stored options to build the category picker on the
 Add and Modify pages. Without it a declared category holding no values yet
 could not be picked at all, so the first value of a new tag field had nowhere
@@ -897,7 +898,7 @@ ones in `OPTION_CATEGORIES`:
 | `Label` | per value, among the eight mainstream types and game | tag field `label` (標籤: viewing-experience tags such as 會跳OP). An alias category, like `Genre Main` |
 | `Platform` | varies per value | tag fields `original_source` (tv-show, cartoon, movie, h-comic) and `exclusive_source` (anime, anime-movie), **and** `media_source` `kind='access', bucket='main'` rows on every media type. Serves two different questions, split by the `usage` axis below |
 | `Reference Source` | varies per value | `media_source` `kind='reference', bucket='main'` rows only — no `TagField`, in `FILTER_ONLY_CATEGORIES`. `SteamDB`, `HowLongToBeat` and `Metacritic` serve games, and `Official site` carries a `game` scope; every `game`-scoped value and `Twitter` also carry `h-game` (below); `Wikipedia` and `Fandom wiki` are unscoped and so reach games too |
-| `Guide Source` | varies per value | `media_source` `kind='guide', bucket='main'` rows only - a game's and an h-game's **Guides and Notes** - no `TagField`, in `FILTER_ONLY_CATEGORIES`. Nothing is seeded: every value is added on the Options page. The editor's picker filters by the media entry's type, so a value meant for both game and h-game is left unscoped or scoped to both |
+| `Guide Source` | `game`, `h-game` | the names a game's and an h-game's **Guides and Notes** and **Restricted Guides and Notes** rows (`media_source` `kind='guide'`) suggest while typing (`GUIDE_CATEGORY`, `app/utils/source_fields.py`). Ships empty. A common option: suggestions only - a guide's name is free text, and one not in the list is stored as typed, never added to it |
 | `Serialization Platform` | manga, book | tag field `serialization_platform`. Also the vocabulary of a manga's and a book's **Main Sources** - their `main` access `media_source` rows (`category_for_kind` in `app/utils/source_fields.py`, `SERIALIZATION_ACCESS_TYPES`): the picker offers every value, whatever it is scoped to, and no `Platform` value |
 | `Comic Imprint` | comic | tag field `comic_imprint` |
 | `Comic Continuity` | comic | tag field `comic_continuity` |

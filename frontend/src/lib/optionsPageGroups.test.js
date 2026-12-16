@@ -283,8 +283,14 @@ describe("groupTier2Categories", () => {
       "Serialization Platform",
       "Exclusive Platform",
       "Reference Source",
-      "Guide Source",
     ]);
+  });
+
+  it("reads Guide Source among the common options, in a group of its own", () => {
+    const guides = groupTier2Categories(CATEGORIES).find(
+      (s) => s.title === "Guides and Notes",
+    );
+    expect(guides.categories).toEqual(["Guide Source"]);
   });
 
   // "Publisher / Distributor TW" (Source & Platform) and "Comic Publisher"
@@ -333,7 +339,7 @@ describe("groupTier2Categories", () => {
     ]);
   });
 
-  it("heads the common options' four groups, the one-category ones too", () => {
+  it("heads the common options' five groups, the one-category ones too", () => {
     const sections = groupTier2Categories(CATEGORIES);
     const byTitle = Object.fromEntries(sections.map((s) => [s.title, s.categories]));
     expect(byTitle["Note Suggestion"]).toEqual([
@@ -347,9 +353,10 @@ describe("groupTier2Categories", () => {
     // than what the data shrank it to.
     expect(byTitle["Needs Work"]).toEqual(["Needs Work Note"]);
     expect(byTitle["Studio & Publisher"]).toEqual(["Country"]);
-    expect(sections.map((s) => s.title).slice(-4)).toEqual([
+    expect(sections.map((s) => s.title).slice(-5)).toEqual([
       "Note Suggestion",
       "Music",
+      "Guides and Notes",
       "Needs Work",
       "Studio & Publisher",
     ]);

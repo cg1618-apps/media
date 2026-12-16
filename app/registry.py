@@ -72,6 +72,7 @@ from app.services.domain.hentai import (
     hentai_progress_hook_list,
 )
 from app.services.domain.music_status import seed_music_status
+from app.services.domain.note_section_marks import marks_writer
 from app.services.domain.seasonal import anime_season_year_expr
 from app.services.domain.sources import (
     check_exclusive_source_write,
@@ -403,6 +404,7 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         nested_collections={
             "copies": write_game_copies,
             "sources": media_sources_writer("game"),
+            "not_needed_sections": marks_writer("game"),
         },
     ),
     "h_comic": MediaTypeSpec(
@@ -500,6 +502,7 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         nested_collections={
             "copies": write_game_copies,
             "sources": media_sources_writer("h-game"),
+            "not_needed_sections": marks_writer("h-game"),
         },
         # Called on create, update AND the tracker PATCH: validates the h-game
         # vocabularies (PATCH has no schema) and keeps the `h-game` label on.

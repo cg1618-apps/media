@@ -587,8 +587,8 @@ infrastructure: `www`, `api`, `mail`, `smtp`, `ns1`, `admin`, `status`, `dev`,
 `staging`, `vpn`.
 
 Give the box a **DHCP reservation** on the router anyway. Neither the tunnel
-nor SSH through it needs a fixed LAN address, but `homelab-lan`, the direct
-fallback for when the tunnel is down, does.
+nor SSH through it needs a fixed LAN address, but `homelab`, the direct
+route used at home and when the tunnel is down, does.
 
 **Rejected: port forwarding + DDNS.** 中華電信 光世代 PPPoE usually does hand
 out a real (dynamic) public IPv4, so forwarding 80/443 plus DuckDNS or
@@ -606,9 +606,9 @@ meant to look like the site as it was.
   home router, which is not the one the laptop's admin page reaches, so the
   reservation needs that router's admin — or the box's cable moved to a port on
   the home router's own network, where the reservation can be set instead.
-  Until then the address is whatever DHCP hands out, and `ssh homelab-lan`
-  failing is the signal that it moved. The default `ssh homelab` goes through
-  the tunnel and does not notice.
+  Until then the address is whatever DHCP hands out, and `ssh homelab`
+  failing while the laptop is at home is the signal that it moved.
+  `ssh homelab-tunnel` goes through the tunnel and does not notice.
 - **Quote images under `static/quotes/` are shown on localhost only.**
   `getQuoteImageUrl` returns `null` off localhost for them (library and cover
   keys resolve everywhere), a gate that existed because Cloud Run's filesystem

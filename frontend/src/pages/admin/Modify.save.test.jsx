@@ -156,6 +156,60 @@ describe("Modify save keeps what the entry holds", () => {
     expect(body.imdb_rating).toBe(7.8);
   });
 
+  // The Not needed marks ride in the one PUT, and only when the form changed
+  // them: an untouched set is left out, so the save cannot undo a mark cleared
+  // elsewhere since the form loaded.
+  describe.each([
+    ["game", "/api/game", { game_name_en: "G" }],
+    ["h-game", "/api/h-game", { h_game_name_en: "HG" }],
+  ])("%s's Not needed marks", (type, listPath, names) => {
+    const entry = {
+      system_id: `${type}-1`,
+      ...names,
+      note_section_marks: { lore: "not_needed" },
+    };
+    const SECTION = {
+      key: "timeline",
+      label: "Timeline",
+      shape: "text_links",
+      kinds: [],
+      scope: "catalog",
+    };
+
+    it("are left out of a save that did not touch them", async () => {
+      const { body } = await saveAndReadBody({ type, listPath, entry });
+      expect(body).not.toHaveProperty("not_needed_sections");
+    });
+
+    it("are sent whole once a section is toggled, with no request before Save", async () => {
+      vi.mocked(notesApi.fetchSections).mockResolvedValue([SECTION]);
+      // A row, so the Notes card does not open collapsed over the toggle.
+      vi.mocked(notesApi.fetchNotes).mockResolvedValue([
+        { system_id: "n1", section: "timeline", content: "row", sort_index: 0 },
+      ]);
+      let before;
+      const { body, fetchMock } = await saveAndReadBody({
+        type,
+        listPath,
+        entry,
+        settled: async () => {
+          const toggle = await screen.findByRole("button", { name: "Timeline: Not needed" });
+          const sent = globalThis.fetch.mock.calls.length;
+          await userEvent.click(toggle);
+          expect(toggle).toHaveAttribute("aria-pressed", "true");
+          before = globalThis.fetch.mock.calls
+            .slice(sent)
+            .filter(([url]) => String(url).includes("note-section-marks"));
+        },
+      });
+      expect(before).toEqual([]);
+      expect(body.not_needed_sections).toEqual(["lore", "timeline"]);
+      expect(
+        fetchMock.mock.calls.filter(([url]) => String(url).includes("note-section-marks")),
+      ).toEqual([]);
+    });
+  });
+
   it("comic keeps its Comic Vine id", async () => {
     const { body } = await saveAndReadBody({
       type: "comic",

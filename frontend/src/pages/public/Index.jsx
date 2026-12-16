@@ -20,7 +20,7 @@ import { useOrderFollows } from "../../api/mutations/useOrderFollows";
 import MediaLoadingState from "../../components/layout/MediaLoadingState";
 import ContentsBar from "../../components/layout/ContentsBar";
 import TableOfContents from "../../components/layout/TableOfContents";
-import { useScrollSpy } from "../../hooks/useScrollSpy";
+import { scrollToAnchor, useScrollSpy } from "../../hooks/useScrollSpy";
 import AnnouncementBoard from "../../components/info/AnnouncementBoard";
 import { useMediaList } from "../../hooks/useMediaList";
 import { useApiQuery } from "../../hooks/useApiQuery";
@@ -777,6 +777,18 @@ function CatalogueDashboard() {
   // One type filter for Watching, Reading and Playing: null shows every
   // type; a value shows only it, and only the division that holds it.
   const [typeFilter, setTypeFilter] = useState(null);
+  // Every click on the filter, All and the type already picked included,
+  // scrolls to Pinged. The clicks are counted because picking All again
+  // changes no filter, and the scroll waits for the commit, when the
+  // divisions the filter hides are gone.
+  const [filterClicks, setFilterClicks] = useState(0);
+  const changeTypeFilter = useCallback((next) => {
+    setTypeFilter(next);
+    setFilterClicks((n) => n + 1);
+  }, []);
+  useEffect(() => {
+    if (filterClicks) scrollToAnchor("pinged", stickyOffset);
+  }, [filterClicks]);
   // Card or list. A per-device display preference, so it is read from and
   // written to localStorage and never travels to the server.
   const [view, setView] = useState(readDashboardView);
@@ -1110,13 +1122,15 @@ function CatalogueDashboard() {
 
           {/* Tracker divisions. The filter bar is their one sticky header, so
               this wrapper bounds it: it scrolls in after Schedule and stays
-              pinned to the end of Playing. A member's only (see isMember). */}
+              pinned to the end of Playing. A member's only (see isMember).
+              It is at least a screen tall, so a filter that leaves little
+              below Pinged still leaves room to scroll to it. */}
           {isMember && (
-            <div className="space-y-16">
+            <div className="space-y-16 min-h-[calc(100vh-var(--nav-h)+4rem)]">
               <TypeFilterBar
                 types={MEDIA_TYPES}
                 value={typeFilter}
-                onChange={setTypeFilter}
+                onChange={changeTypeFilter}
                 onHeightChange={setFilterBarH}
                 view={view}
                 onViewChange={changeView}

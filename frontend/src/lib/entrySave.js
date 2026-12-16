@@ -40,6 +40,22 @@ export function entrySaveBody(mediaType, payload, form, { cast, contentLabels, n
   return body;
 }
 
+/** The note section keys a game or h-game marks Not needed, as its form holds them. */
+export function notNeededSections(entry) {
+  return Object.keys(entry?.note_section_marks || {}).sort();
+}
+
+/**
+ * The marked sections a Modify save sends: the whole set when the form
+ * changed it, else undefined (the server leaves the marks alone), so a save
+ * that never touched them cannot undo a mark cleared elsewhere meanwhile.
+ */
+export function notNeededToSave(form, entry) {
+  const next = [...(form.not_needed_sections ?? [])].sort();
+  const same = next.join(",") === notNeededSections(entry).join(",");
+  return same ? undefined : next;
+}
+
 /**
  * A collection's, franchise's or series' save body: `payload` plus the
  * editor's `rating` ({my_rating?, expectation?}, left out when empty), the

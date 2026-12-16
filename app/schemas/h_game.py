@@ -118,6 +118,9 @@ class HGameCreate(NonNegativeCounts, _WriteChecks, HGameBase, SourceWriteFields)
 
 class HGameUpdate(NonNegativeCounts, _WriteChecks, HGameBase, SourceWriteFields):
     copies: Optional[List[GameCopyIO]] = None
+    # The note sections marked Not needed, the whole set: absent or null
+    # leaves the marks alone, [] clears them.
+    not_needed_sections: Optional[List[str]] = None
 
 
 class HGameResponse(HGameBase, HGameLinkFields):

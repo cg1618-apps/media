@@ -386,7 +386,7 @@ and `{"status": "aborted", "message": ...}` for one a refusal stopped.
 **Pull only ever inserts and updates.** `execute_pull_specific` upserts each
 sheet row and nothing in `pull.py` deletes, so a local row the sheet no longer
 mentions survives every Pull, forever. That is the normal consequence of
-the two-machine workflow: delete an entry on **home**, Backup, then
+the two-machine workflow: delete an entry on **personal**, Backup, then
 `git pull` + Pull All on **company**, and the entry is still there and no
 future Pull will remove it. Deletions do not propagate. Clean is what makes
 them propagate, under review.

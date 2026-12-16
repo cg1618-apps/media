@@ -249,12 +249,16 @@ def guide_sources_problem(media_type: str, payload: list[dict]) -> str | None:
     Why `payload` may not be this media type's sources, or None.
 
     Guides and Notes (`kind='guide'`) belong to a game and an h-game alone,
-    in any bucket.
+    and only in the free-form buckets: a guide's name is typed text, so there
+    is no vocabulary for a `main` row to draw from.
     """
-    if media_type in GUIDE_SOURCE_TYPES:
+    guides = [item for item in payload or [] if (item or {}).get("kind") == GUIDE_KIND]
+    if not guides:
         return None
-    if any((item or {}).get("kind") == GUIDE_KIND for item in payload or []):
+    if media_type not in GUIDE_SOURCE_TYPES:
         return f"{GUIDE_LABEL} are kept on a game or an h-game only, not on {media_type}."
+    if any((item.get("bucket") or "other") not in FREE_FORM_BUCKETS for item in guides):
+        return f"{GUIDE_LABEL} rows are other or restricted, never main."
     return None
 
 
@@ -264,7 +268,7 @@ def media_sources_writer(media_type: str):
 
     The media type picks the vocabulary a main access row resolves against -
     Serialization Platform on manga and book, Platform elsewhere - and
-    whether a guide row is allowed at all (guide_sources_problem: a 422,
+    whether its guide rows are allowed (guide_sources_problem: a 422,
     rolled back first so a refused write leaves nothing behind). The
     signature the factory produces is what nested_collections expects.
     See app/routers/_factory.py:83-96.

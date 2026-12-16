@@ -528,6 +528,9 @@ export const OPTION_CATEGORIES = [
   "Enemy Tier",
   "Side Quest Type",
   "Geography Group",
+  // The names a game's and an h-game's Guides and Notes suggest
+  // (GUIDE_CATEGORY in source_fields.py).
+  "Guide Source",
   // The 待補充 note's common values (NEEDS_WORK_NOTE_CATEGORY there).
   "Needs Work Note",
   // The common countries of a studio and a publisher (COUNTRY_CATEGORY there).
@@ -560,8 +563,8 @@ export const TAG_CATEGORIES = [
 // The subset of OPTION_CATEGORIES the admin pages group under their "Common
 // Options" sub-tab (COMMON_OPTION_CATEGORIES in app/utils/credit_roles.py):
 // the suggestion-only vocabularies - 彩蛋's group names, the note sections'
-// field suggestions, the music sections' Song Type and Song Source, the 待補充 note's common
-// values, and the common countries of a studio and a publisher. A value in one is added on Add and edited on Modify, and is never
+// field suggestions, the music sections' Song Type and Song Source, the names
+// Guides and Notes suggest, the 待補充 note's common values, and the common countries of a studio and a publisher. A value in one is added on Add and edited on Modify, and is never
 // created from what was typed into the field it suggests for. Navigation
 // only, like TAG_CATEGORIES; the order is the server's.
 export const COMMON_OPTION_CATEGORIES = [
@@ -575,6 +578,7 @@ export const COMMON_OPTION_CATEGORIES = [
   "Geography Group",
   "Song Type",
   "Song Source",
+  "Guide Source",
   "Needs Work Note",
   "Country",
 ];

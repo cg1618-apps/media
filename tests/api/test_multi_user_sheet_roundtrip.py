@@ -2,7 +2,7 @@
 Backup then Pull All must reproduce the database exactly, for two users.
 
 docs/switching-environments.md makes Google Sheets the ONLY path data takes
-between the company machine and the home machine, and Pull All rewrites every
+between the company machine and the personal machine, and Pull All rewrites every
 row the sheet carries. If this cycle is not the identity function, the next machine
 switch loses somebody's list - and there is no second copy.
 

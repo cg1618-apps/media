@@ -305,12 +305,11 @@ export const endpoints = {
       `/api/completeness/${mediaType}/${entryId}/marks`,
   },
 
-  // A game's or h-game's note sections marked Not needed
-  // (app/routers/note_section_marks.py), written from the Modify page.
+  // The note sections of a game or h-game that hold no rows
+  // (app/routers/note_section_marks.py), for the Modify page's Mark empty.
   noteSectionMarks: {
-    put: (mediaType, entryId) => `/api/note-section-marks/${mediaType}/${entryId}`,
-    markEmpty: (mediaType, entryId) =>
-      `/api/note-section-marks/${mediaType}/${entryId}/mark-empty`,
+    empty: (mediaType, entryId) =>
+      `/api/note-section-marks/${mediaType}/${entryId}/empty`,
   },
 
   credits: {

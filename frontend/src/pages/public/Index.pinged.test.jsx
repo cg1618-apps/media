@@ -174,3 +174,59 @@ it("follows the type filter", async () => {
   expect(division.getByText("Berserk")).toBeInTheDocument();
   expect(division.queryByText("Frieren")).toBeNull();
 });
+
+// jsdom has no layout, so the anchor's place is stubbed: what is asserted is
+// that the page scrolls to Pinged's top, less what the sticky bars cover.
+describe("scrolls to Pinged on a type filter click", () => {
+  const PINGED_TOP = 1000;
+
+  async function mountWithScroll() {
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      return { top: this.id === "pinged" ? PINGED_TOP : 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
+    });
+    const user = userEvent.setup();
+    mount();
+    await pinged();
+    const bar = within(screen.getByTestId("dashboard-filter"));
+    return { scrollTo, pick: (name) => user.click(bar.getByRole("button", { name })) };
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  // The nav and the bar measure 0 in jsdom, which leaves the 8px of slack.
+  const toPinged = { top: PINGED_TOP - 8, behavior: "smooth" };
+
+  it("does not scroll until a type is clicked", async () => {
+    const { scrollTo } = await mountWithScroll();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it.each(["Anime", "Manga", "Game", "Comic", "All"])("on %s", async (name) => {
+    const { scrollTo, pick } = await mountWithScroll();
+    await pick(name);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith(toPinged);
+  });
+
+  it("with nothing pinned", async () => {
+    pins = { anime: false, manga: false, game: false };
+    const { scrollTo, pick } = await mountWithScroll();
+    await pick("Manga");
+    expect(scrollTo).toHaveBeenCalledWith(toPinged);
+  });
+
+  it("on the active type again, which returns to All", async () => {
+    const { scrollTo, pick } = await mountWithScroll();
+    await pick("Game");
+    await pick("Game");
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it("not on the Cards / List toggle", async () => {
+    const { scrollTo, pick } = await mountWithScroll();
+    await pick("List");
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+});

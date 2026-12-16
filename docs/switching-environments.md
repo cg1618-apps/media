@@ -2,7 +2,7 @@
 
 Last verified: 2026-12-13
 
-This app is developed on **two machines**: **company** and **home**. Work
+This app is developed on **two machines**: **company** and **personal**. Work
 often stops halfway on one of them and continues on the other, so both the
 **code** and the **database contents** have to be handed over deliberately —
 git carries the code, Google Sheets carries the data, and nothing carries the
@@ -16,7 +16,7 @@ Backup and Pull actions themselves are
 
 ## 1. The two environments
 
-| | **Company** | **Home** | `c1h2oitems3` - head, as of 2026-12-13 | **Rebuilt from production.** The database was dropped, rebuilt by `alembic upgrade head`, seeded by one app start, and filled by Pull All from the production sheet (`GOOGLE_PULL_SHEET_ID`), every tab restoring, so its rows are production's as of that sheet: 2,512 `media` rows. Account modes travel with the Users tab. `cg1618`, the installation owner, was created by Pull with no usable password and needs one set at `/users`. The pull skipped one credit: a Manga author naming two Person rows (`Rifujin na Magonote`), which production holds too |
+| | **Company** | **Personal** |
 |---|---|---|
 | Project path | `C:\Users\q601513\Documents\personal\cg1618\media` | `C:\Users\cgent\Documents\cg1618\media` |
 | OS | Windows 11 Pro (10.0.26200) | Windows 11 Home (10.0.26200) |
@@ -25,13 +25,13 @@ Backup and Pull actions themselves are
 | Python | `venv/Scripts/python.exe` — **3.13.15**, built with `py -3.13`. 3.11 and 3.14 are also installed; neither is used here | `venv/Scripts/python.exe` — **3.13.6**, the version the project targets |
 | Node / npm | v24.18.0 / 11.16.0 | v24.14.1 / 11.11.0 |
 | Google Sheet | `GOOGLE_SHEET_ID=1d-rh8joD3xHhG58KdFyBDQ-g99xDfMnHNiBu7ECFemU` — the same sheet on both machines, and the only channel data travels through | same sheet |
-| Reaching the box | **None, by choice.** No `cloudflared`, no `~/.ssh/config` entry, no key for the box, so nothing about it goes over the company network. Work that needs the box waits for home; do not set a route up here | `ssh homelab`, through the Cloudflare tunnel — the platform's [shared-stack.md](https://github.com/cg1618-apps/platform/blob/dev/docs/shared-stack.md#ssh-through-the-tunnel). `homelab-lan` only when the tunnel is down and both are on the home LAN |
+| Reaching the box | **None, by choice.** No `cloudflared`, no `~/.ssh/config` entry, no key for the box, so nothing about it goes over the company network. Work that needs the box waits for personal; do not set a route up here | `ssh homelab-tunnel`, through the Cloudflare tunnel, from anywhere; `ssh homelab`, the direct LAN route, only when the laptop is at home — the platform's [shared-stack.md](https://github.com/cg1618-apps/platform/blob/dev/docs/shared-stack.md#ssh-through-the-tunnel) |
 | Remote | `origin` → `https://github.com/cg1618-apps/media.git`. Git's **global** identity on this machine is the work account, which has no write access to `cg1618-apps`, so this clone sets `user.name`, `user.email` and a `credential.helper` in its **local** config — see below | `origin` → `https://github.com/cg1618-apps/media.git` |
 
 > Both columns are recorded from the machine itself. Keep it that way — record
 > from the machine rather than from memory, and bump the `Last verified` line.
 
-**Home still keeps its pre-migration tree**, `C:\Users\cgent\Documents\anime_site`,
+**Personal still keeps its pre-migration tree**, `C:\Users\cgent\Documents\anime_site`,
 a clone of the archived `cgentle1618/anime_site`, for nothing but its gitignored
 `static/covers/`. Company has none. While it exists, be deliberate about it: it
 shares the same PostgreSQL and the same `COMPOSE_PROJECT_NAME`, so a command run
@@ -40,7 +40,7 @@ there reaches the **real** development database while its remote is read-only.
 Two things that are easy to lose in a fresh clone:
 
 - **`static/covers/` is not in the clone.** It is gitignored and per-machine —
-  about 2,000 files, 284MB on the home machine; 1,883 files, 235MB on company.
+  about 2,000 files, 284MB on the personal machine; 1,883 files, 235MB on company.
   Copy it from another checkout on the same machine; failing that, `/system` →
   Calculate → **download missing covers** rebuilds it from the APIs.
 
@@ -71,7 +71,7 @@ Two things that are easy to lose in a fresh clone:
   wins.
 
 **This repository is cloned inside the platform repository.**
-`C:\Users\cgent\Documents\cg1618` on home, and
+`C:\Users\cgent\Documents\cg1618` on personal, and
 `C:\Users\q601513\Documents\personal\cg1618` on company, is itself a clone of
 `cg1618-apps/platform`, which holds `apps.yml`, the shared development and
 production PostgreSQL, the tunnel ingress and the deploy scripts. It ignores
@@ -93,7 +93,7 @@ takes data from its own dumps rather than from the one below.
 
 | | Revision | Notes |
 |---|---|---|
-| **Home** | `u1p2coming3` — head, as of 2026-11-18 | Upgraded from `s1t2atistics3` with no dump taken; `n1l2inkpairs3` and `c1o2micrmk3` in that range declare `irreversible = True`, so this machine cannot go back past them, and going back before the notes rework means restoring a dump. The installation owner is `cg1618`; 2,342 `media` rows |
+| **Personal** | `c1h2oitems3` - head, as of 2026-12-13 | **Rebuilt from production.** The database was dropped, rebuilt by `alembic upgrade head`, seeded by one app start, and filled by Pull All from the production sheet (`GOOGLE_PULL_SHEET_ID`), every tab restoring, so its rows are production's as of that sheet: 2,512 `media` rows. Account modes travel with the Users tab. `cg1618`, the installation owner, was created by Pull with no usable password and needs one set at `/users`. The pull skipped one credit: a Manga author naming two Person rows (`Rifujin na Magonote`), which production holds too |
 | **Company** | `c1o2igdblink3` as of 2026-12-10 | **Rebuilt from production.** The database was dropped, rebuilt by `alembic upgrade head`, seeded by one app start, and filled by Pull All from the production sheet (`GOOGLE_PULL_SHEET_ID`), every tab restoring, so its rows are production's as of that sheet. Mode grants do not travel, so `admin`'s and `cg1618`'s were inserted by hand: all four modes each, defaults `unrestricted` and `borderline`. `cg1618` was created by Pull with no usable password and needs one set at `/users`. It is past `n1l2inkpairs3`, `c1o2micrmk3`, `f1r2filterrm3` and `e1h2entairm3`, which declare `irreversible = True`; going back past them means restoring a dump |
 
 Read it from the machine rather than from memory:
@@ -116,7 +116,7 @@ has.
 
 | Dump | Machine | Taken before |
 |---|---|---|
-| `C:\Users\cgent\Documents\cg1618-dumps\media-before-rework-upgrade-20261114-1811.dump` (`pg_dump -Fc`) | home | the upgrade from `i1m2dbseason34` to `o1r2iginal35`: the account rework's data moves and the originality rename |
+| `C:\Users\cgent\Documents\cg1618-dumps\media-before-rework-upgrade-20261114-1811.dump` (`pg_dump -Fc`) | personal | the upgrade from `i1m2dbseason34` to `o1r2iginal35`: the account rework's data moves and the originality rename |
 | `C:\Users\q601513\media_company_pre_pull_20261113.sql` | company | the rebuild from production's sheet; `media` at `v1i2ewperms34` |
 | `C:\Users\q601513\media_company_pre_upgrade_20261119.sql` | company | the upgrade from `v1i2ewperms34` to `n1w2needswork3` through the irreversible `n1l2inkpairs3` and `c1o2micrmk3` |
 | `C:\Users\q601513\media_company_pre_upgrade_20261124.sql` | company | the upgrade from `p1r2oscons3` to `r1e2lcascade3`, which deleted the 4 relations that named a missing media entry and whose downgrade does not restore them |
@@ -137,8 +137,8 @@ database comes from `worktree.ps1` and is dropped when its branch is torn down.
 |---|---|---|
 | Code, migrations, docs | git (`origin`) | commit + push before leaving; pull on arrival |
 | Database contents | Google Sheets | **Backup** writes local DB → sheet; **Pull All** upserts sheet → local DB |
-| `.env`, `credentials.json` | **nothing** | per-machine, gitignored; never commit them. Deliberately different per machine: **company** sets `STEAM_ENABLED=false` and leaves `STEAM_API_KEY` / `STEAM_ID` unset, because the company network inspects TLS to Steam's hosts and would log the key from the Web API's URL; **home** omits the line entirely (the default is `true`) so prices, Metacritic and playtime all fill. Nothing else about the two files should diverge — see [external-sources/steam.md](external-sources/steam.md#turning-steam-off-entirely) |
-| `CLAUDE.local.md` | **nothing** | per-machine notes for Claude Code, gitignored. Each machine holds its own and each one names the machine it is on — home says home, company says company — so a copied file is worse than a missing one. Keep it to what identifies the machine; everything else about the pair belongs in this page |
+| `.env`, `credentials.json` | **nothing** | per-machine, gitignored; never commit them. Deliberately different per machine: **company** sets `STEAM_ENABLED=false` and leaves `STEAM_API_KEY` / `STEAM_ID` unset, because the company network inspects TLS to Steam's hosts and would log the key from the Web API's URL; **personal** omits the line entirely (the default is `true`) so prices, Metacritic and playtime all fill. Nothing else about the two files should diverge — see [external-sources/steam.md](external-sources/steam.md#turning-steam-off-entirely) |
+| `CLAUDE.local.md` | **nothing** | per-machine notes for Claude Code, gitignored. Each machine holds its own and each one names the machine it is on — personal says personal, company says company — so a copied file is worse than a missing one. Keep it to what identifies the machine; everything else about the pair belongs in this page |
 | `venv/`, `node_modules/`, `frontend_dist/` | **nothing** | rebuilt locally on each machine |
 | Cover images (`static/covers/`) | **nothing** | Local disk is the only cover storage there is, and the folder is gitignored, so each machine holds its own copy (a few hundred MB). They are not in the sheet either. Rebuild them where they are missing with `/system` → Calculate → **download missing covers**, which re-runs the autofills for every row whose file is gone |
 | Accounts and everybody's list rows | Google Sheets | the `Users` and `User Media List` tabs. **Passwords do not travel** — an account restored here needs a password set at `/users` before it can be logged into |

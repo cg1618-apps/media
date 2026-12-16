@@ -1,6 +1,6 @@
 // The game Modify tab's one button over its notes: every section holding no
 // rows - decided by the server, over every account's rows - is marked Not
-// needed (useNoteSectionMarks).
+// needed in the form, for its Save to write (useNoteSectionMarks).
 import { Button } from "../../components/ui/primitives";
 
 export default function MarkEmptySectionsButton({ onClick, busy = false }) {

@@ -1,6 +1,7 @@
-// Frontend: the game Modify tab's notes write their Not needed marks - one
-// section's toggle replaces the set, Mark empty sections asks the server
-// which are empty - and only a catalogue editor gets either control.
+// Frontend: the game Modify tab's notes mark sections Not needed in the form -
+// a toggle changes the set, Mark empty sections asks the server which are
+// empty, and neither writes - and only a catalogue editor gets either control.
+import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import GameNotes from "./GameNotes";
@@ -34,47 +35,80 @@ beforeEach(() => {
   global.fetch = vi.fn();
 });
 
-const game = { system_id: "g1", note_section_marks: { lore: "not_needed" } };
+const game = { system_id: "g1" };
+
+// The Modify tab's part: it holds the marked keys in its form.
+function Form({ initial = ["lore"], entry = game, onChange = () => {} }) {
+  const [marked, setMarked] = useState(initial);
+  return (
+    <GameNotes
+      game={entry}
+      notNeeded={marked}
+      onNotNeededChange={(keys) => {
+        onChange(keys);
+        setMarked(keys);
+      }}
+    />
+  );
+}
+
+const markEmptyButton = () =>
+  screen.getByRole("button", { name: "Mark empty sections not needed" });
 
 describe("GameNotes Not needed marks", () => {
-  it("hands the template the stored marks and a change handler", () => {
-    render(<GameNotes game={game} />);
+  it("changes the form alone when a section is toggled", () => {
+    const onChange = vi.fn();
+    render(<Form onChange={onChange} />);
     expect(templateProps.notNeeded).toEqual(["lore"]);
-    expect(typeof templateProps.onNotNeededChange).toBe("function");
+    act(() => templateProps.onNotNeededChange("timeline", true));
+    expect(onChange).toHaveBeenLastCalledWith(["lore", "timeline"]);
+    act(() => templateProps.onNotNeededChange("lore", false));
+    expect(onChange).toHaveBeenLastCalledWith(["timeline"]);
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it("writes the whole set when a section is toggled", async () => {
-    global.fetch.mockReturnValue(
-      answer({ note_section_marks: { lore: "not_needed", timeline: "not_needed" } }),
+  it("adds the sections the server says are empty, and says to save", async () => {
+    global.fetch.mockReturnValue(answer({ sections: ["lore", "remark", "timeline"] }));
+    render(<Form />);
+    fireEvent.click(markEmptyButton());
+    await waitFor(() =>
+      expect(templateProps.notNeeded).toEqual(["lore", "remark", "timeline"]),
     );
-    render(<GameNotes game={game} />);
-    await act(() => templateProps.onNotNeededChange("timeline", true));
+    expect(global.fetch).toHaveBeenCalledTimes(1);
     const [url, options] = global.fetch.mock.calls[0];
-    expect(url).toBe("/api/note-section-marks/game/g1");
-    expect(options.method).toBe("PUT");
-    expect(JSON.parse(options.body)).toEqual({ sections: ["lore", "timeline"] });
-    expect(templateProps.notNeeded).toEqual(["lore", "timeline"]);
+    expect(url).toBe("/api/note-section-marks/game/g1/empty");
+    expect(options?.method ?? "GET").toBe("GET");
+    expect(showToast).toHaveBeenCalledWith(
+      "success",
+      "Marked 2 empty sections not needed. Press Save to keep them.",
+    );
   });
 
-  it("marks the empty sections through the server", async () => {
-    global.fetch.mockReturnValue(
-      answer({
-        note_section_marks: { lore: "not_needed", remark: "not_needed" },
-        marked: ["remark"],
-      }),
+  it("says so when every empty section is marked already", async () => {
+    global.fetch.mockReturnValue(answer({ sections: ["lore"] }));
+    const onChange = vi.fn();
+    render(<Form onChange={onChange} />);
+    fireEvent.click(markEmptyButton());
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith("success", "No empty section left to mark."),
     );
-    render(<GameNotes game={game} />);
-    fireEvent.click(screen.getByRole("button", { name: "Mark empty sections not needed" }));
-    await waitFor(() => expect(templateProps.notNeeded).toEqual(["lore", "remark"]));
-    const [url, options] = global.fetch.mock.calls[0];
-    expect(url).toBe("/api/note-section-marks/game/g1/mark-empty");
-    expect(options.method).toBe("POST");
-    expect(showToast).toHaveBeenCalledWith("success", "Marked 1 empty section not needed.");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("drops the answer when another game has been opened meanwhile", async () => {
+    let resolve;
+    global.fetch.mockReturnValue(new Promise((r) => (resolve = r)));
+    const onChange = vi.fn();
+    const { rerender } = render(<Form onChange={onChange} />);
+    fireEvent.click(markEmptyButton());
+    rerender(<Form onChange={onChange} entry={{ system_id: "g2" }} />);
+    await act(async () => resolve(await answer({ sections: ["remark"] })));
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("gives a viewer without manage.catalog neither control", () => {
     canCatalog = false;
-    render(<GameNotes game={game} />);
+    render(<Form />);
     expect(
       screen.queryByRole("button", { name: "Mark empty sections not needed" }),
     ).not.toBeInTheDocument();
@@ -82,10 +116,13 @@ describe("GameNotes Not needed marks", () => {
   });
 
   it("does the same for an h-game", async () => {
-    global.fetch.mockReturnValue(answer({ note_section_marks: null }));
-    render(<HGameNotes hGame={{ system_id: "h1", note_section_marks: null }} />);
-    expect(templateProps.notNeeded).toEqual([]);
-    await act(() => templateProps.onNotNeededChange("remark", false));
-    expect(global.fetch.mock.calls[0][0]).toBe("/api/note-section-marks/h-game/h1");
+    global.fetch.mockReturnValue(answer({ sections: ["remark"] }));
+    const onChange = vi.fn();
+    render(
+      <HGameNotes hGame={{ system_id: "h1" }} notNeeded={[]} onNotNeededChange={onChange} />,
+    );
+    fireEvent.click(markEmptyButton());
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(["remark"]));
+    expect(global.fetch.mock.calls[0][0]).toBe("/api/note-section-marks/h-game/h1/empty");
   });
 });
