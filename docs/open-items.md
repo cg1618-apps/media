@@ -117,7 +117,7 @@ downgrade.
 
 | Item | Why it is stuck |
 |---|---|
-| A DHCP reservation for the box | Its cable is bridged past the home router, so its address comes from the router above it, which needs that router's admin — or the cable moved onto the home router's own network. Until then the address is whatever DHCP hands out, and `ssh homelab-lan` — the LAN fallback, not the default tunnel route — failing is how you learn it moved |
+| A DHCP reservation for the box | Its cable is bridged past the home router, so its address comes from the router above it, which needs that router's admin — or the cable moved onto the home router's own network. Until then the address is whatever DHCP hands out, and `ssh homelab` (the LAN route) failing while the laptop is at home is how you learn it moved; `ssh homelab-tunnel` does not notice |
 | An idle power reading for the box | No meter |
 
 ## The two machines and the backup sheet
@@ -133,7 +133,7 @@ does not. What is not established is the *move*: before the mode-ceiling
 migration both `admin` and `cg1618` held all four modes, and nothing here says
 whether that was the correct end state or residue. That migration sets
 `cg1618` to `unrestricted` / `borderline` explicitly, and revision
-`a1d2minroot45` gives `admin` no mode at all. Compare against home before
+`a1d2minroot45` gives `admin` no mode at all. Compare against personal before
 concluding either.
 
 The ordering still matters for any future arrival: `git pull`, then
@@ -145,10 +145,10 @@ names.
 **Who emptied the backup sheet is unknown**, and only the owner can close it.
 Eliminated with evidence rather than recollection: the test suite (every test
 re-run with the Sheets accessor patched to throw, now enforced permanently by an
-autouse guard), the other sessions of that day, every database on the home
+autouse guard), the other sessions of that day, every database on the personal
 machine, and the stale codex worktree. What remains is a Backup run on the
 company machine against a freshly-migrated-but-empty database — which would
-blank every tab and be invisible from home — or a manual clear in the browser.
+blank every tab and be invisible from personal — or a manual clear in the browser.
 That machine can no longer produce the first of those: Backup refuses to
 overwrite a populated sheet with an empty database (`sheets.py`), and its
 database is populated rather than fresh.
@@ -196,7 +196,7 @@ database and grant `media_type.game` where it is missing.
 
 **Two community-adjacent measurements are unanswered.** Does any endpoint return
 a media entry's `system_id` for a type the viewer lacks? And the same for a
-label-hidden media entry — that one is demonstrable: the home database carries
+label-hidden media entry — that one is demonstrable: the personal database carries
 labelled media entries, so the case can be tested against real rows rather
 than argued.
 

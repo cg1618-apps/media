@@ -89,7 +89,7 @@ deleting a group leaves its members in place and simply ungrouped.
   one for free. It is the **only id a user ever sees**: detail-page URLs are
   `/<type>/<public_id>/<slug>`, while `system_id` stays the join key and the
   id every other endpoint speaks. It rides in the Google Sheet, so the company
-  and home databases agree on it - see
+  and personal databases agree on it - see
   [switching-environments.md](switching-environments.md).
 
   Its unique constraint is **`DEFERRABLE INITIALLY DEFERRED`**. Pull restores a whole tab in one transaction and upserts by
