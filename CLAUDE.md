@@ -40,8 +40,7 @@ folder. Most used:
 - **Docs describe the present and are not a changelog.** No phase names, dated
   announcements, commit shas or "it used to be". If old behaviour explains a
   constraint that still binds, state the constraint. History lives in git and
-  `docs/notes/` only. The exception is `docs/deployment-gcp.md`, the record of
-  a removed deployment; leave it as it is.
+  `docs/notes/` only.
 
 ## Development Commands
 
