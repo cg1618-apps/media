@@ -22,6 +22,7 @@ code is right and the doc needs the fix.
 |---|---|
 | [business-logic/](business-logic/README.md) | what the system does: rules (R01–R18), data control (D1–D7), pages (P1–P4), access. The pages below say how it is built and point here |
 | [data-model.md](data-model.md) | every table, every column, links between tables, computed fields |
+| [migrations.md](migrations.md) | adding an Alembic revision, checking there is one head, fixing a fork |
 | [options.md](options.md) | every vocabulary: code enums (Tier 1), system options (Tier 2), people/studios (Tier 3), fixed constants |
 | [api.md](api.md) | every endpoint by router — method, path, auth, params, body, response |
 | [data-actions.md](data-actions.md) | Fill, Replace, Calculate All, Clean — end to end; Backup and Pull are [external-sources/google-sheets.md](external-sources/google-sheets.md) |
