@@ -26,9 +26,9 @@ export const PLATFORM_GROUP_TYPES = ["game", "h-game"];
 // not size buckets and are absent from SIZE_GROUPS and from
 // app/utils/plan_next_kinds.py: the size override dropdown, which reads
 // SIZE_GROUPS, cannot offer them. Movie holds a Movie-airing media entry;
-// Other holds an OVA, OAD, Special, an ONA under 6 episodes, a media entry
-// with no airing type or an unknown episode total, and a series or franchise
-// row that has no size group.
+// Other holds an OVA, OAD, Special, an ONA under 6 episodes or with no
+// episode total, a media entry with no airing type, and a series or franchise
+// row that has no size group. A TV anime with no episode total is 12 EP.
 export const ANIME_AIRING_GROUPS = [
   { key: "movie", label: "Movie" },
   { key: "other", label: "Other" },

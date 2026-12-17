@@ -54,6 +54,7 @@ cd frontend && npm run build                     # writes frontend_dist/ for :80
 venv/Scripts/python.exe -m pytest -q <files>     # backend; own database per run
 venv/Scripts/ruff.exe check .
 cd frontend && npm run test:run && npm run lint
+python scripts/check_docs.py                     # doc sizes and links
 ```
 
 ## Before a pull request

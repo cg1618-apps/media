@@ -11,7 +11,7 @@ run tests the tree that lands. So the full API suite runs in the merge queue
 and on a release into `main`, and the pull request's own run is the fast
 feedback: every unit and services test, every API test file the pull request
 adds or edits, and - when it touches the schema - the migration guards and the
-tests of each revision it adds. See docs/testing.md, "What CI runs".
+tests of each revision it adds. See docs/testing/ci.md.
 
 Anything the selection cannot reason about runs everything: a change to the
 test harness, the dependencies or the workflow itself.
