@@ -17,7 +17,7 @@ Tenrai v1 is a public read-only mirror of MyAnimeList. No key is needed.
 A MAL pick on the anime, anime movie, manga, book, hentai or h-comic tab then asks
 `GET /api/<type>/mal-prefill/{mal_id}` for the rest of the record
 (`app/services/domain/mal_prefill.py`; the field list per type is in
-[api.md](../api.md#mal-prefill)), and the SPA fills only the fields the admin has not
+[api/search.md](../api/search.md#mal-prefill)), and the SPA fills only the fields the admin has not
 filled - blank, or still at the form's starting value.
 The record comes from `lookup_mal_anime` (`GET /anime/{id}/full`, anime,
 anime movie and hentai) or `lookup_mal_manga` (`GET /manga/{id}/full`, manga,
@@ -211,7 +211,7 @@ MAL's character record, fetched for a character with a `mal_id` by `POST /api/ch
 
 Deliberately dropped: `about` — the character table has no column for it.
 
-`autofill_character_from_mal(character)` is **fill-only for every column**. Unlike the person autofill there is no name-collision check: character names are not unique ([credits-and-tags.md](../systems/credits-and-tags.md#character-and-character_casting)). It runs on a saved row (the portrait is stored under the `system_id`) and swallows every failure, recording it for the fetch report; the autofill route (a 422 without a MAL link) answers the failures in `autofill_warnings`.
+`autofill_character_from_mal(character)` is **fill-only for every column**. Unlike the person autofill there is no name-collision check: character names are not unique ([systems/credits-and-tags/characters.md](../systems/credits-and-tags/characters.md#character-and-character_casting)). It runs on a saved row (the portrait is stored under the `system_id`) and swallows every failure, recording it for the fetch report; the autofill route (a 422 without a MAL link) answers the failures in `autofill_warnings`.
 
 ## Mapping for a cast — `map_tenrai_cast`
 

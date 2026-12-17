@@ -18,8 +18,8 @@ Both models are in `app/models/quote.py` and `app/models/meme.py`. Column
 declaration order is also the Google Sheets column order
 (`format_model_for_sheet` walks `__table__.columns`).
 
-Every column and constraint is in [data-model.md](../data-model.md#quote)
-([`meme`](../data-model.md#meme)). `quote.author_id` and `meme.author_id` are
+Every column and constraint is in [data-model/notes-quotes-resources.md](../data-model/notes-quotes-resources.md#quote)
+([`meme`](../data-model/notes-quotes-resources.md#meme)). `quote.author_id` and `meme.author_id` are
 provenance only: quotes and memes are universal - shared, unfiltered, no
 per-user copies - and no read consults the author. `image_file` is a file
 name under `static/quotes/` (the folder is shared by both) or a library key
@@ -85,7 +85,7 @@ and the admin account never read them. Writes
 need `manage.catalog`. The SPA asks the same feature through `hasFeature`
 for the `/quote` and `/meme` routes, their nav rows, and the Quotes and
 Memes sections of a detail page
-([authorization.md](../authorization.md#per-account-feature-switches)).
+([authorization/permissions.md](../authorization/permissions.md#per-account-feature-switches)).
 
 ### Quotes
 
@@ -196,7 +196,7 @@ feature (`components/ui/FavoriteStar.jsx`); see [Favourites](#favourites).
 `mode="modify"` lists on mount and filters per keystroke. `mode="delete"`
 queries nothing until there is a search (debounced 250 ms) or a picked entry
 or owner, and says so in its empty state - see
-[../frontend/admin-pages.md](../frontend/admin-pages.md#delete-deletejsx).
+[frontend/admin-pages/delete.md](../frontend/admin-pages/delete.md#delete-deletejsx).
 
 ### Pickers and forms (`frontend/src/components/forms/`)
 

@@ -6,7 +6,7 @@ works - carry a `content_rating`: `normal` (the default), `borderline`
 above the viewer's active access mode is hidden, on top of the shared-record
 connection rule: hidden when the rating is above the mode **or** the
 connection rule hides it. The behaviour is in
-[authorization.md](../../authorization.md#shared-records); this file keeps the
+[authorization/shared-and-gated.md](../../authorization/shared-and-gated.md#shared-records); this file keeps the
 why.
 
 ## Why a rating of the record's own

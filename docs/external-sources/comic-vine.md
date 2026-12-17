@@ -6,7 +6,7 @@ A Comic Vine **volume** is one numbered run, which is what one `comic` row is. T
 
 | Item | Value |
 |---|---|
-| Endpoints | `GET /volume/4050-{volume_id}/` (`fetch_comicvine_volume`) and `GET /search/?resources=volume&query=…&limit=…` (`search_comicvine_volumes`, the comic picker's search at `GET /api/comic/search-comicvine?q=&limit=` — single attempt, see [Add-tab picker searches](README.md#add-tab-picker-searches)). Both send `format=json` and a `field_list` (`VOLUME_FIELD_LIST`, `SEARCH_FIELD_LIST`) to keep responses small. |
+| Endpoints | `GET /volume/4050-{volume_id}/` (`fetch_comicvine_volume`) and `GET /search/?resources=volume&query=…&limit=…` (`search_comicvine_volumes`, the comic picker's search at `GET /api/comic/search-comicvine?q=&limit=` — single attempt, see [Add-tab picker searches](picker-searches.md#add-tab-picker-searches)). Both send `format=json` and a `field_list` (`VOLUME_FIELD_LIST`, `SEARCH_FIELD_LIST`) to keep responses small. |
 | User-Agent | `COMICVINE_USER_AGENT = "CG1618-Media-Tracker/1.0"` — mandatory; default agents are rejected. |
 | ID from link | `extract_comicvine_id` matches `comicvine\.gamespot\.com/[^/]+/4050-(\d+)`. `4050` is the volume prefix; an issue URL (`4000-…`) is rejected rather than stored. |
 | Rate limiter | `ComicVineRateLimiter`: 200 requests per 3600 s. A request past the cap is refused with `LimitUsedUp`, never slept on; the volume autofill turns it into the warning `Comic Vine: hourly request limit used up; skipped`. It also exposes `has_capacity()`, which `specs.py` wires in as the pipeline `budget` — Fill Comic **stops** when the hour is used up and names the comics it skipped, and the log row is `Partial`. `COMICVINE_PAUSE = 1` second between entries. |

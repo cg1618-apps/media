@@ -15,7 +15,7 @@ deletes what is no longer worth keeping.
 
 Owner: `app/models/user_request.py` (model `UserRequest`), table
 `user_request`; every column is in
-[data-model.md](../data-model.md#user_request). Named `user_request` rather than
+[data-model/requests-and-logs.md](../data-model/requests-and-logs.md#user_request). Named `user_request` rather than
 `request` because `fastapi.Request` is imported across the routers.
 
 - **`kind`** is one of `REQUEST_KINDS` in `app/utils/constants.py`: `new_entry`,
@@ -105,13 +105,13 @@ this feature asks anything else:
 | `manage.requests` | `require_handle_requests` | the inbox: read every request, set its status, delete it | `super` (locked on), `admin` (locked on). Locked off for `shared`, `user` and `guest` |
 
 A refusal is **401**, as everywhere. The locks are in
-[authorization.md](../authorization.md#locked-grants); there are exactly five
+[authorization/roles.md](../authorization/roles.md#locked-grants); there are exactly five
 roles, so neither is ever a free choice.
 
 ## API
 
 `app/routers/requests.py`, prefix `/api/requests`. Full request and response
-shapes are in [api.md](../api.md#requests--apirequests).
+shapes are in [api/requests.md](../api/requests.md#requests--apirequests).
 
 | Method + path | Gate | Does |
 |---|---|---|

@@ -2,6 +2,13 @@
 
 Last verified: 2026-12-12
 
+## Pages
+
+| Page | Holds |
+|---|---|
+| [Add-tab picker searches](picker-searches.md) | the external search boxes, per source |
+| [Which pipeline calls which service](pipelines-and-services.md) | every caller of every source |
+
 ## What this is for
 
 The app never asks you to type metadata that a public database already knows, with one exception: HowLongToBeat has no API, so a game's HowLongToBeat link and its three completion times are typed by hand ([2026-12-10-howlongtobeat-is-typed-by-hand.md](../notes/decisions/2026-12-10-howlongtobeat-is-typed-by-hand.md)). Ten outside services feed it: **Tenrai** (a mirror of MyAnimeList) fills anime, anime movies, manga, books, studios, people and characters, builds a cast from an entry's MAL character list, fills the columns an h-comic has, and four fields and two reference links of a hentai; **AniList** fills a second score and two all-time ranks on the same four title types, keyed on the `mal_id` they already carry; **TMDB** plus **OMDb** fill movies, TV shows and cartoons from an IMDb ID, and TMDB alone fills what MAL left blank on a person with an IMDb link; **Comic Vine** fills comics; **Open Library** fills books that have no MAL entry; **IGDB** and **Steam** together fill games — IGDB supplies the catalogue facts, the cover and the Steam appid, Steam fills prices, the Metacritic score and link and this collection's own playtime, and its library capsule - else its header image - is the cover when IGDB has none; **DLsite** fills an h-game's release date, studio and cover ahead of both; and **Google Sheets** is the human-readable backup and restore source. Cover images are not an outside service: they are downloaded to local disk under `static/covers/`. How those calls are strung into the Fill / Replace actions is in [data-actions.md](../data-actions.md), and Backup / Pull in [google-sheets.md](google-sheets.md); the columns themselves are in [data-model.md](../data-model.md); the "does this entry still need filling" tests are [D4](../business-logic/D4-autofill-fill-and-replace.md#what-fill-and-replace-pick-per-type) and the ids read from links [D1](../business-logic/D1-logic-that-does-work.md#ids-read-from-links).
@@ -79,7 +86,7 @@ a warning.
 What a picked search result writes into the Add form, and when a form already
 linked to another record refuses it, is the Add page's behaviour:
 [P1](../business-logic/P1-add-modify-delete.md#filling-the-form-from-an-existing-media-entry-or-an-external-search-media-entries)
-for the rules, [admin-pages.md](../frontend/admin-pages.md#add-addjsx) for how
+for the rules, [frontend/admin-pages/add.md](../frontend/admin-pages/add.md#add-addjsx) for how
 `lib/externalPick.js` does it.
 
 ## At a glance
@@ -97,7 +104,7 @@ for the rules, [admin-pages.md](../frontend/admin-pages.md#add-addjsx) for how
 | DLsite | `https://www.dlsite.com/maniax/api/=/product.json` (undocumented) | none | `app/services/integrations/dlsite.py` | `app/utils/dlsite_utils.py` | `h_game` |
 | Google Sheets | via `gspread` | `settings.google_sheet_id` ← `GOOGLE_SHEET_ID`; `settings.google_credentials_json` ← `GOOGLE_CREDENTIALS_JSON` (falls back to a local `credentials.json`; the two branches are environment-split, see [Google Sheets](google-sheets.md)) | `app/services/integrations/sheets.py` | `app/utils/formatter.py` | Backup / Pull |
 
-A missing key is never fatal: each client logs `"<NAME> environment variable is not set."` and returns `None` (or `[]`), so a Fill run simply fills nothing from that source. TMDB and OMDb report that `None` as `unavailable`, so a machine without their keys sees its movie, TV show and cartoon entries counted as failed rather than silently unfilled. A picker search is the exception: it answers 502 naming the missing key — see [Add-tab picker searches](#add-tab-picker-searches). Tenrai, AniList, Open Library and DLsite need no key, so this failure mode does not apply to them.
+A missing key is never fatal: each client logs `"<NAME> environment variable is not set."` and returns `None` (or `[]`), so a Fill run simply fills nothing from that source. TMDB and OMDb report that `None` as `unavailable`, so a machine without their keys sees its movie, TV show and cartoon entries counted as failed rather than silently unfilled. A picker search is the exception: it answers 502 naming the missing key — see [Add-tab picker searches](picker-searches.md#add-tab-picker-searches). Tenrai, AniList, Open Library and DLsite need no key, so this failure mode does not apply to them.
 
 ## Genres, themes, modes and platforms
 
@@ -129,118 +136,6 @@ The metadata clients (Tenrai, TMDB, OMDb, Comic Vine, Open Library, IGDB) are bu
 | Retry | `tenacity` decorator: `stop_after_attempt(5)`, `wait_exponential(multiplier=1, min=2, max=10)`, retried only on `requests.exceptions.RequestException` (network / timeout) and the client's own `RateLimitExceeded` (raised on HTTP 429, plus 420 for Comic Vine). `reraise=False`. |
 | Not retried | HTTP 404 → warning, returns `None`; Tenrai's record fetchers, Comic Vine's volume fetch, Open Library's work fetch and TMDB's title fetch (a 404, or a Find answer with no movie, show or episode) raise `RecordNotFound` instead, which their autofills report as "no such record"; so does OMDb's `"Response": "False"` answer, except for a season, which reads as an empty listing. HTTP 5xx → warning `"… skipping retries"`, returns `None`. Comic Vine returns `None` on 401 (bad key). OMDb reads its 401 by the error text: `Request limit reached!` marks the day's quota spent, so no further request is made that Taipei day; anything else is a rejected key, reported as a failure. IGDB's 401 additionally **clears the cached token** so the next call refetches one. IGDB answers an unknown game id or slug with `200 []`, which `fetch_igdb_game` and `fetch_igdb_id_by_slug` raise as `RecordNotFound`; Steam's storefront raises `RecordNotFound` on a 404 or a `success: false` record; DLsite raises it on a 404 or `[]`. Their autofills report it as "no such record" ([IGDB](igdb.md), [Steam](steam.md#failures), [DLsite](dlsite.md)). |
 | When the 5 attempts run out | Because `reraise=False`, tenacity raises its own `tenacity.RetryError`. Every `autofill_*` function in `app/services/domain/autofill.py` catches it, logs it and reports it with `fetch_failed`, so the other sources still run and the entry is reported as failed — see [A failed fetch](#a-failed-fetch). A source that answers 404 or 5xx without raising still reads as "nothing to fetch", except Tenrai, Comic Vine, Open Library, TMDB, OMDb, IGDB, Steam and DLsite, whose autofills report it - "no such record" for an unknown id, "unavailable" for a source that could not be asked. |
-
-## Add-tab picker searches
-
-Every Add tab can search the database Fill reads its type from, so the admin
-picks the right record and the form stores its id and link. The routes and
-the shared result shape are in [api.md](../api.md#add-tab-picker-searches);
-this section is how the searches call out.
-
-| Tab | Source | Search function | Request | Writes on pick |
-| --- | --- | --- | --- | --- |
-| anime | Tenrai | `search_mal_anime` | `GET /anime?q=&sfw=true` | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
-| anime movie | Tenrai | `search_mal_anime_movie` | `GET /anime?q=&type=movie&sfw=true` and `&type=ona`, interleaved, duplicates dropped | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
-| manga | Tenrai | `search_mal_manga` | `GET /manga?q=&sfw=true`, over-fetched, light novels and novels dropped | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
-| hentai | Tenrai | `search_mal_hentai` | `GET /anime?q=&rating=rx` | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
-| h-comic | Tenrai | `search_mal_h_comic` | `GET /manga?q=&genres=12`, over-fetched, light novels and novels dropped | `mal_id`, `mal_link` (no name: h-comic has no Romaji column), then the [MAL prefill](tenrai.md#mal-prefill) |
-| book | Tenrai | `search_mal_novel` | `GET /manga?q=&type=lightnovel` and `&type=novel`, interleaved, duplicates dropped | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
-| book | Open Library | `search_openlibrary_works` | `GET /search.json?q=&fields=key,title,subtitle,first_publish_year,author_name,cover_i` | `openlibrary_id`, `openlibrary_link` |
-| person | Tenrai | `search_mal_people` | `GET /people?q=` | `mal_link`, MAL's native name into a blank `name_jp`, and its name in western order into a blank `name_en` - skipped with a warning when the person's four names would then be another person's |
-| character | Tenrai | `search_mal_characters` | `GET /characters?q=` | `mal_link`, and the two names as for a person |
-| person (IMDb picker) | TMDB | `search_tmdb_people(q, limit)` | `GET /search/person` | `imdb_link` (and a blank `name_en`), via `resolve_tmdb_person_imdb_id` |
-| movie, TV show, cartoon | TMDB | `search_tmdb(q, limit, kinds)` | `GET /search/movie`, `/search/tv`, or `/search/multi` for cartoon (movie and TV results only) | `imdb_id`, `imdb_link`, via `resolve_tmdb_imdb_id` |
-| comic | Comic Vine | `search_comicvine_volumes` | `GET /search/?resources=volume` | `comicvine_id`, `comicvine_link` |
-| game, h-game | IGDB | `search_igdb_games` | `POST /v4/games` with `search "…";` | `igdb_id`, `igdb_link`, then a blank CN and JP name from `fetch_igdb_names` ([CN and JP names for a pick](igdb.md#cn-and-jp-names-for-a-pick)) |
-
-**A search is not a Fill, so it does not retry.** Fill runs in the background
-and can afford five attempts with exponential backoff; a search box has an
-admin watching it, and a request that retries for half a minute and then
-fails helps nobody. Every search function, through
-`app/services/integrations/external_search.py`:
-
-- makes **one** request with `SEARCH_TIMEOUT` (8 s), still through the
-  service's rate limiter (and, for IGDB, its token cache);
-- raises `ExternalSearchError` with a human message when the service is
-  unreachable, answers with an error status or an unreadable body, or its key
-  is not set. The route turns that into a **502** whose `detail` the picker
-  shows. It never returns `[]` for a failure, because an empty list reads as
-  "no such title";
-- is wrapped in `cached_search`: a successful answer is kept for
-  `CACHE_TTL_SECONDS` (ten minutes), keyed on the arguments with the query
-  stripped and case-folded, up to `CACHE_MAX_ENTRIES` (256). Failures are not
-  cached. Like the rate limiters, the cache is per-process memory.
-
-Per source:
-
-- **Tenrai** search is Jikan-compatible. The anime, anime movie, manga and
-  book searches send `sfw=true`, so Rx and Hentai-genre titles never appear in
-  them. The two gated pickers send a filter of their own instead, never
-  `sfw`: hentai asks for `rating=rx` (MAL's "Rx - Hentai"), so it lists
-  nothing but hentai; h-comic asks for `genres=12` (MAL's Hentai genre), since
-  MAL rates no manga, and so leaves out adult manga MAL files only under
-  Erotica. MAL's `type` filter takes one value, so the manga and h-comic
-  pickers over-fetch one page and drop the two novel types, and
-  the book picker (light novel and novel) and the anime movie picker (Movie
-  and ONA) each make two requests and interleave them so neither type crowds
-  the other out at a small limit. Each `link` is the record's
-  `myanimelist.net` page, which the `MAL_*_ID_PATTERN`s parse back into
-  `mal_id`.
-- **Tenrai** also answers the [MAL prefill](tenrai.md#mal-prefill) for the picked
-  record, under the same one-attempt rules.
-- **TMDB** search results carry a TMDB id, not the IMDb id these rows are
-  keyed by. Fetching `external_ids` for every result would cost ten requests
-  per search against a 40-per-10-second budget, so `external_id` is a ref
-  (`movie/603`, `tv/1399`) and only the picked result is resolved, by
-  `resolve_tmdb_imdb_id` → `GET /{kind}/{id}/external_ids`. The ref is
-  validated against `(movie|tv)/(\d+)` before any request, outside the cache.
-- **TMDB people** stand in for an IMDb search, which IMDb does not offer. A
-  row is `person/<id>` with the person's `name` as its title, a different
-  `original_name` as `title_alt`, `known_for_department` as its detail and
-  the `profile_path` thumbnail as its cover; only the picked one is resolved,
-  by `resolve_tmdb_person_imdb_id` → `GET /person/{id}/external_ids`, to an
-  IMDb name id (an `imdb_id` not starting `nm` counts as none). The ref is
-  validated against `person/(\d+)` first.
-- **Open Library**'s `link` is `https://openlibrary.org/works/OL…W`, which
-  `extract_openlibrary_id` parses back into `openlibrary_id`.
-- **Comic Vine** allows 200 requests an hour, so the comic picker searches on
-  Enter rather than as the admin types, and a search with no hourly capacity
-  left raises at once instead of waiting for the window, which could take the
-  rest of the hour. `comicvine_id` is derived from `comicvine_link` only inside
-  Fill, so the picker writes the id itself.
-- **IGDB**'s `link` is the public `www.igdb.com/games/<slug>` page, which
-  carries no id, so the picker writes `igdb_id` from `external_id`. The search
-  also asks for `platforms.abbreviation` and `platforms.name`, shown as
-  `detail`. The picked result's CN and JP names come from a second request,
-  `GET /api/<game|h-game>/igdb-names/{igdb_id}` (`fetch_igdb_names`), under
-  the same one-attempt rules but uncached: 404 when IGDB has no game with
-  the id, 502 when it cannot be asked.
-
-## Which pipeline calls which service
-
-From `PIPELINES` in `app/services/pipelines/specs.py` (the runner loop itself is in [data-actions.md](../data-actions.md)):
-
-| Pipeline key | ID extraction | Fill calls | Pause between entries | Services hit |
-|---|---|---|---|---|
-| `anime` | `apply_extract_mal_id_anime` | `autofill_anime_from_mal`, `autofill_from_anilist` | `MAL_PAUSE` (1 s) | Tenrai, AniList |
-| `anime-movie` | `apply_extract_mal_id_anime` | `autofill_anime_movie_from_mal`, `autofill_from_anilist` | 1 s | Tenrai, AniList |
-| `movie` | `apply_extract_imdb_id` | `autofill_movie_from_imdb`, for a movie with an `imdb_id` and an empty fillable column; TMDB is asked only while a TMDB column is empty, OMDb only while `imdb_rating` is, and the rating is fill-only. Bulk Replace selects every movie with an IMDb id or link, stalest `ratings_refreshed_at` first (never refreshed first), and asks both every time, OMDb within its daily quota | none | TMDB, OMDb |
-| `tv-show` | `apply_extract_imdb_id` | `autofill_tv_show_from_imdb`, as movie; on TV (or with no airing type) the TV path, a `Special` routed by TMDB's Find to the movie, TV or episode path | none | TMDB (+ season on the TV path), OMDb (+ season on the TV path) |
-| `cartoon` | `apply_extract_imdb_id` | `autofill_cartoon_from_imdb`, as movie, on every airing type: `TV` the TV path, `Movie` the movie path, `Special` and anything else routed by TMDB's Find | none | TMDB (+ season on the TV path, + the show for an episode), OMDb (+ season on the TV path) |
-| `manga` | `apply_extract_mal_id_manga_book` | `autofill_manga_from_mal`, `autofill_from_anilist` | 1 s | Tenrai, AniList |
-| `book` | `apply_extract_book_ids` (`apply_extract_mal_id_manga_book` then `apply_extract_openlibrary_id`) | `autofill_book_from_mal` + `autofill_from_anilist` when `mal_link` is present, else `autofill_book_from_openlibrary` alone (nothing for AniList to key on without a `mal_id`); Replace (bulk and single, `apply_single_replace_book`) routes the same way and also selects books linked only to Open Library | 1 s | Tenrai **or** Open Library, plus AniList on the Tenrai branch |
-| `studio` | `apply_extract_studio_ids` (MAL, and IGDB) | `autofill_studio_from_sources`: MAL for a studio with a `mal_id` and a blank MAL column, then IGDB for one with an IGDB id or page link and a blank IGDB column ([IGDB](igdb.md#a-companys-own-record)); `fill_only`, so no Replace routes exist | 1 s | Tenrai, IGDB |
-| `publisher` | `apply_extract_igdb_id_company` | `autofill_publisher_from_igdb`, for a publisher with an IGDB id or page link and a blank IGDB column; runs after `studio`; `fill_only`, so no Replace routes exist | `IGDB_PAUSE` (0.25 s) | IGDB |
-| `person-mal` | `apply_extract_mal_id_person` (every person) | `autofill_person_from_mal`, for any person with a `mal_id` and a blank MAL-fillable column; `fill_only`, so no Replace routes exist | 1 s | Tenrai |
-| `person-tmdb` | `apply_extract_imdb_id_person` (every person) | `autofill_person_from_tmdb`, for any person with an `imdb_id` and a blank `name_en`, `photo_file` or `gender`; runs after `person-mal`; `fill_only`, so no Replace routes exist | none | TMDB |
-| `character` | `apply_extract_mal_id_character` | `autofill_character_from_mal`, for a character with a `mal_id` and a blank fillable column; identities are not walked; `fill_only`, so no Replace routes exist | 1 s | Tenrai |
-| `comic` | `apply_extract_comicvine_id` | `autofill_comic_from_comicvine`; stops when `comicvine_rate_limiter.has_capacity()` is false; not in Fill All; no bulk Replace; the single Replace (Autofill button) runs the same fill; a fetch that returns nothing is reported as a failure | `COMICVINE_PAUSE` (1 s) | Comic Vine |
-| `game` | `apply_extract_game_ids` (IGDB then Steam) | `autofill_igdb_id_from_link` (the id of an entry with only a public IGDB link, by its slug), `autofill_game_from_igdb` (no budget), then `autofill_game_from_steam` (`budget=steam_store_rate_limiter.has_capacity`; Fill writes the Metacritic score and progress only where empty), then `autofill_cover_from_steam` and `autofill_cover_from_steam_header` while the cover is still empty; in Fill All; Replace (bulk and single) runs all five, IGDB fill-only, overwrites Steam's score and progress; a single Replace skips Steam with a warning when the storefront window has no room for the game | `STEAM_PAUSE` (0.5 s) | IGDB (+ Twitch for the token), Steam |
-| `h-comic` | `apply_extract_mal_id_manga_book` | `autofill_h_comic_from_mal` - manga's record, the columns `h_comic` has; all fill-only; no AniList; in Fill All and Replace All, and Replace (`apply_single_replace_h_comic`) runs the same fetch | 1 s | Tenrai |
-| `hentai` | `apply_extract_hentai_ids` (MAL, and the AniDB id from `anidb_link`, which nothing fetches) | `autofill_hentai_from_mal`; all fill-only; in Fill All; Replace (`apply_single_replace_hentai`) runs the same fetch | 1 s | Tenrai |
-| `h-game` | as game | `_fill_h_game`: `autofill_h_game_from_dlsite`, then the IGDB slug lookup and game's IGDB and Steam autofills on the `h_game` table writing only what it has (IGDB's cover held back; IGDB writes no tag - an h-game's genre and theme are the gated, alias-free `H Game Genre` / `H Game Theme`, hand-entered, and DLsite writes no genre either), then `autofill_cover_from_steam`, `autofill_game_cover_from_igdb` and `autofill_cover_from_steam_header` - the cover comes DLsite, Steam's capsule, IGDB, Steam's header (see [DLsite](dlsite.md)); in Fill All; Replace (`apply_single_replace_h_game`) runs the same order and also selects entries linked only to DLsite. `/api/h-game/search-igdb` is game's picker | `STEAM_PAUSE` (0.5 s) | DLsite, IGDB (+ Twitch), Steam (storefront and image CDN) |
-
-Fill passes `force_replace_ratings=False` and AniList `overwrite=False`, so it writes a MAL, AniList or IMDb score or rank only where the entry has none. Bulk Replace (`_linked(...)`, and `_imdb_linked(...)` for the three IMDb-keyed types) re-fetches only entries that already have an external id or link, using the same autofill functions with `force_replace_ratings=True`. A run whose OMDb quota runs out does not fail the entries it could not rate: it says how many entries' ratings were not refreshed and lists them in the log ([TMDB and OMDb](tmdb-omdb.md#omdbs-daily-quota)). On the four AniList types the batched AniList fetch covers exactly the run's entries: the spec's `prime` hook runs once Fill has read ids from links and picked its queue, and once bulk Replace has selected its entries ([AniList](anilist.md)). Backup and Pull use Sheets only; the Control Center's Check & Download Covers tools touch local disk and, for missing covers, a Fill of each media entry whose file is gone ([Cover images](cover-images.md)).
 
 ## Known rough edges
 
