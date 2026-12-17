@@ -523,7 +523,7 @@ one store nothing can re-fetch.
 
 A migration that is wrong in a way nobody notices for a week. By then every
 deploy dump either predates the damage uselessly or postdates it. That is what
-the nightly off-box backup — see [Backups](../docs/deployment-selfhost.md#backups)
+the nightly off-box backup — see [Backups](../docs/deployment-selfhost/backups-and-deploys.md#backups)
 — is for.
 
 ## Rehearsing the deploy itself

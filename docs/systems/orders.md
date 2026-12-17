@@ -2,13 +2,20 @@
 
 Last verified: 2026-12-10
 
+## Pages
+
+| Page | Holds |
+|---|---|
+| [Orders: API and pages](orders/api-and-ui.md) | endpoints, the editor, the guide |
+| [Orders: following](orders/following.md) | follows, skips, progress, what is next |
+
 ## What this is for
 
-An order is a named, ordered guide through a group of media entries — "watch A ep 1-10, then movie B, then A ep 11-12" — owned by one franchise, series or collection. Orders come in two flavours: **hand-built** lists whose steps are stored rows, and **built-in** ("generated") lists whose steps are computed from release dates every time they are read. Every viewer that reads the catalogue can read every order whose owning group it may see; every write to an order is a catalogue editor's (`manage.catalog`). A signed-in member may **follow** one order per group, at an importance of their choosing, mark steps of it to skip, and read their progress through it — see [Following](#following).
+An order is a named, ordered guide through a group of media entries — "watch A ep 1-10, then movie B, then A ep 11-12" — owned by one franchise, series or collection. Orders come in two flavours: **hand-built** lists whose steps are stored rows, and **built-in** ("generated") lists whose steps are computed from release dates every time they are read. Every viewer that reads the catalogue can read every order whose owning group it may see; every write to an order is a catalogue editor's (`manage.catalog`). A signed-in member may **follow** one order per group, at an importance of their choosing, mark steps of it to skip, and read their progress through it — see [Following](orders/following.md#following).
 
 ## Model
 
-Three tables, defined in `app/models/order.py`: `order_list` (one order), `order_section` (an optional part inside a list) and `order_item` (one step), plus the per-user `order_follow` and `order_follow_skip` described under [Following](#following). Every column and constraint is in [data-model.md](../data-model.md#order_list). `order_list.public_id` is the short id in `/order/<public_id>/<slug>`; `uq_order_list_public_id` is **DEFERRABLE INITIALLY DEFERRED** so a Pull may permute ids across rows inside one transaction - see [../external-sources/google-sheets.md](../external-sources/google-sheets.md). `list_type` is not validated server-side; the editor offers `LIST_TYPES` (`frontend/src/components/tracker/OrderEditor.jsx`).
+Three tables, defined in `app/models/order.py`: `order_list` (one order), `order_section` (an optional part inside a list) and `order_item` (one step), plus the per-user `order_follow` and `order_follow_skip` described under [Following](orders/following.md#following). Every column and constraint is in [data-model/relations-orders-planning.md](../data-model/relations-orders-planning.md#order_list). `order_list.public_id` is the short id in `/order/<public_id>/<slug>`; `uq_order_list_public_id` is **DEFERRABLE INITIALLY DEFERRED** so a Pull may permute ids across rows inside one transaction - see [external-sources/google-sheets.md](../external-sources/google-sheets.md). `list_type` is not validated server-side; the editor offers `LIST_TYPES` (`frontend/src/components/tracker/OrderEditor.jsx`).
 
 `media_type` and `entry_id` are **not stored**: the column is `media_id`, and the pair is derived — `entry_id` is a **synonym** for it and `media_type` a read-only `column_property` off the `media` row (`app/models/__init__.py`). The API wire format, the editor, the guide and the Google Sheets tab all speak the pair, and a step cannot claim a `media_type` that disagrees with the entry it points at. The FK is CASCADE, unlike `quote`'s SET NULL, and for the opposite reason: a step is almost pure pointer — `ep_start`, `ep_end`, `position` and `section_id` only mean something relative to an entry — so a step left pointing at nothing is a blank row in a curated list.
 
@@ -71,48 +78,6 @@ A step's `media_id` is nullable: a step may be written before its media entry is
 
 Reads apply RBAC (`app/services/rbac/enforcement.py`). An order whose owning collection, franchise or series the viewer's mode hides reads as missing: `/lists` and `/follows` leave it out (`apply_owner_visibility`), and its detail, follow and unfollow are 404 (`tier_visible`), because its name and owner would confirm the group. The follow row itself stays, and a wider mode lists it again. A per-type built-in order is hidden as its media type is: when the viewer's role lacks `media_type.<key>` or the mode hides a gated type, `/lists` and `/follows` leave Release Order (<type>) out and its detail, follow and unfollow are 404 (`_hidden_built_in_sources`; `TestPerTypeOrderOfAHiddenType`), so its name never tells the viewer the type is there. Candidates for a hidden owner are 404, and a collection's hidden member franchises are skipped (`visible_scope`). Inside a visible order, the list-detail endpoint passes the `Viewer` into `resolve_items`, which calls `drop_hidden_rows` for every viewer, the admin included — hidden entries are *removed* from the guide, not flagged missing. The candidates endpoint passes the viewer into `list_candidate_entries`, which wraps each table query in `apply_entry_visibility`. Built-in lists are generated for the viewer: `_resolved_steps` passes the `Viewer` to `build_release_items`, which hands it to `list_candidate_entries`, so a media entry hidden from them is left out of Release Order and the per-type orders on the detail, in a follower's progress and as a step to skip (`test_order_built_in_visibility.py`). Duplicate copies a built-in order's steps without a viewer — an editor's write, which copies every media entry as it does for a hand-built order. A reorder orders the steps the editor can see: a step whose media entry their mode hides keeps its position, and the visible steps take the remaining positions in the order sent (`drop_hidden_rows` on the list's items; naming a hidden step is the 400 a foreign id gets). The reorder reply calls the detail handler with the editor's `Viewer`, so it is filtered exactly as a read is and never names a step the editor's mode hides.
 
-## API
-
-Router: `app/routers/order.py`, prefix `/api/order`. Schemas: `app/schemas/order.py`. Writes are `Depends(require_manage_catalog)` (401 for guests, proved throughout `tests/api/test_order.py`). The six follow routes are each `Depends(require_self_list)` instead and act on the caller's own rows only (`tests/api/test_order_follow.py`).
-
-| Method | Path | Auth | Params / body | Response | Errors |
-| --- | --- | --- | --- | --- | --- |
-| GET | `/lists` | public | query `franchise_id`, `collection_id`, `series_id`, `search_query` (ilike on name), `auto` = `exclude` \| `only`, `limit` 1–2000 (500), `offset` | `[OrderListResponse]` (no items) | — |
-| GET | `/lists/{system_id}` | public (viewer-filtered) | — | `OrderListDetailResponse`: list + `items` (resolved, flat, reading order) + `sections` | 404 |
-| GET | `/candidates` | public (viewer-filtered) | exactly one of `franchise_id`, `collection_id` | `[OrderCandidate]` sorted by type then name; includes `search_names` for the picker | 400 if zero or two owners |
-| POST | `/lists` | admin | `OrderListCreate` | `OrderListResponse` | 400 owner rule; 500 on DB error |
-| PUT | `/lists/{id}` | admin | `OrderListUpdate` (unset fields untouched) | list | 404, 400 owner rule / owner change |
-| PATCH | `/lists/{id}` | admin | dict, columns whitelisted by `apply_column_patch` (`app/routers/_patching.py`) | list | 404, 400 owner change |
-| DELETE | `/lists/{id}` | admin | — | `{status, message}`; items and sections cascade; not recorded in Data History | 404 |
-| POST | `/lists/{id}/duplicate` | admin | — | new list | 404, 500 |
-| POST | `/lists/{id}/items` | admin | `OrderItemCreate` (`media_type`, `entry_id`, `section_id`, `position`, `ep_start`, `ep_end`, `importance`, `note`) | `OrderItemResponse` (no display data) | 404; 400 generated / bad type / missing entry / foreign section; 422 importance off its list, a negative `ep_start`, `ep_end` or `position`, or a refused range |
-| PUT | `/items/{id}` | admin | `OrderItemUpdate` | item | 404, 400 as above; 422 importance changed to a value off its list, a negative `ep_start`, `ep_end` or `position`, or a refused range |
-| PATCH | `/items/{id}` | admin | dict | item | 404, 400; 422 importance changed to a value off its list, a negative `ep_start`, `ep_end` or `position`, or a refused range |
-| DELETE | `/items/{id}` | admin | — | `{status, message}` | 404, 400 generated |
-| PUT | `/lists/{id}/reorder` | admin | `{item_ids: [...], section_ids?: [...], section_positions?: [{section_id, position}]}` — every step the editor can see exactly once (hidden steps keep their positions); `section_ids` parallel, null = unfiled; `section_positions` every part of the list exactly once, written in the same commit | full detail response | 400 duplicate ids / partial payload / length mismatch / foreign section / split part / duplicate or partial `section_positions` |
-| POST | `/lists/{id}/sections` | admin | `OrderSectionCreate` (`section_name`, `position`, `remark`) | `OrderSectionResponse` | 404, 400 generated |
-| PUT | `/sections/{id}` | admin | `OrderSectionUpdate` | section | 404, 400 generated |
-| PATCH | `/sections/{id}` | admin | dict | section | 404, 400 generated |
-| DELETE | `/sections/{id}` | admin | — | `{status, message}`; steps become unfiled (SET NULL) | 404, 400 generated |
-| GET | `/follows` | `self.list` | — | `[OrderFollowSummary]`: the caller's followed orders, oldest follow first, each with `list`, `owner`, `importance`, `skipped` (step ids), `done`, `total`, `now`, `up_next`, `up_next_released` | 401 |
-| GET | `/follows/entry/{entry_id}` | `self.list` | path: an entry's `media.system_id` | `[OrderEntryFollow]`: each followed order stepping through the entry, with `list`, `owner`, `importance`, `total` and one `occurrences` element per step naming it (`step`, `next`, `coming_up`, `next_released`); `[]` when none does | 401, 422 bad uuid |
-| PUT | `/lists/{id}/follow` | `self.list` | optional `OrderFollowRequest` `{importance}` (`id` is a `public_id` or UUID) | `OrderFollowSummary` for that order; replaces the caller's follow of another order in the same group, dropping its skips; idempotent. A new follow takes the body's importance or `Normal`; an existing one changes to the body's, or keeps its own when the body names none | 401, 404, 422 importance changed to a value off its list |
-| DELETE | `/lists/{id}/follow` | `self.list` | — | `{status, message}`; the follow's skips go with it | 401, 404 order unknown or not followed |
-| PUT | `/lists/{id}/follow/skips/{step_id}` | `self.list` | `step_id`: the step's `system_id` as the detail endpoint gives it (an `order_item` id, or a built-in step's entry id) | `OrderFollowSummary`; marks the step to skip; idempotent | 401, 404 order unknown, not followed, or no such step for this viewer |
-| DELETE | `/lists/{id}/follow/skips/{step_id}` | `self.list` | as above | `OrderFollowSummary`; clears the mark; idempotent | 401, 404 order unknown or not followed |
-
-Frontend endpoint map: `frontend/src/api/endpoints.js` (`endpoints.order.*`).
-
-## UI
-
-| Surface | File | Notes |
-| --- | --- | --- |
-| Hub tab (Franchise / Series / Collection page) | `frontend/src/components/tracker/OrderSection.jsx`, mounted from `pages/detail/FranchisePage.jsx`, `SeriesPage.jsx`, `CollectionPage.jsx` | Loads the owner's lists, opens the first (backend sorts most-recommended → default first). Scope filter (cross-type vs single type) when scopes differ; chips up to `CHIP_LIMIT = 6`, dropdown beyond. The chips sit on two rows, Custom above Built-in, each under its label; a row with no orders is not drawn. Draws at most `INLINE_STEP_LIMIT = 10` steps with a "See all" link. Admin gets no button that adds a built-in order (those come from the Built-in orders part of the Sync and every save), and an "Edit" link that opens the order on show in the editor (`/orders?owner=<tier>:<system_id>&order=<system_id>`); with no order yet, "Build one by hand" opens `/orders` on this group alone. |
-| Full page `/order/:publicId/:slug?` | `frontend/src/pages/detail/OrderPage.jsx` (wrapped by `pages/detail/Order.jsx`, route in `App.jsx`) | Roomy guide, owner back-link, sibling orders. Above the title, `MediaTypeFilter` (in `OrderGuide.jsx`) draws the scope as type pills. A cross-type order gets "Cross-type", **All**, and a toggle pill per type that narrows the guide to that type's steps (`OrderGuide`'s `typeFilter`). A single-type order gets "Single-type" and one static pill. The pick is page state only. Admin gets "Edit this order", to `/orders` with this order open and scoped to its owner. The owner back-link names whichever of collection, franchise or series owns the order (`ownerKeyOf`). |
-| Guide renderer | `frontend/src/components/tracker/OrderGuide.jsx` | `buildBlocks` folds the flat item list into part boxes and loose runs (tests in `OrderGuide.test.jsx`). Filters: All / Hide optional / Essentials only, shown only when they would change something; step numbers follow visible rows, 1..N across parts. Given `skips` (a follower of the order), a **Hide skipped (n)** toggle hides the follower's skipped steps. A `typeFilter` and Hide skipped are the exception: under either, each step keeps its number from the whole order (`buildBlocks`'s `numberOf`). **Clear all** (`ClearAllButton`) ends the strip while any filter is on and resets the importance filter, Hide skipped and, through `onTypeFilterChange`, the page's type filter. Badges: range, importance, type, release, total, Ep. Special; the viewer's status at the far right of the row, only for a holder of `self.list`. `colourCoded` (the standalone page) tints status and importance from `config/orderColors.js`; the hub tab keeps them in ink. Optional rows dimmed; missing rows dashed. |
-| Admin page `/orders` | `frontend/src/pages/admin/Orders.jsx` | Owner-first search over collections / franchises / series / orders. The scoped owner is `?owner=<tier>:<system_id>` and the order open in the editor is `?order=<system_id>`, so a reload or a hub's "Edit" lands on that order; opening a search hit writes both in one update. Both URL helpers (`ownerKeyOf`, `orderEditPath`) live in `frontend/src/lib/orderPaths.js`. "Show built-in" toggle (uses `auto=exclude` by default), per-order Duplicate and Delete, create form with `LIST_TYPES`. |
-| Editor | `frontend/src/components/tracker/OrderEditor.jsx` | A band across the top carries the order's scope and an "Open full page" link to `/order/:id` (drawn whenever the order has a `public_id`). Entry picker from `/candidates` (client-side search over `search_names`, type filter, hide-added). Per-step from/to inputs (hidden for whole-only types), four importance buttons, note, a typed position box, and a grip. Steps and parts are dragged by their grip (dnd-kit pointer drag, the same look and keys as `components/ui/Sortable.jsx`'s `DragHandle`; ArrowUp / ArrowDown on a grip moves it one place). A step dropped on a row takes that row's slot and part, dropped on a part's box joins that part, dropped in a gap between blocks is unfiled there; a step moved by the box or the keys adopts the part of its new neighbours. Parts are boxes: add part ("Part N"), rename, remark, "Add entry to this part", and a part is dragged whole, steps and all. Every move - a whole part included - is **one** PUT to `/reorder` carrying `item_ids`, `section_ids` and every part's `section_positions`, built by the pure `orderLayout.js`; it is applied on screen at once, and every further move is refused until it settles. Built-in lists show an explanation instead of the picker. Built-in orders have no UI button — they are created only by the Built-in orders part (Sync and every save). Per-step range refusals show under the from/to inputs. |
-
 ## Sheets
 
 Backup writes and Pull restores five tabs, registered in `app/services/pipelines/tabs.py` in restore order **Order List → Order Section → Order Item → Order Follow → Order Follow Skip** (after every media tab, since items cite entries). Columns are every model column, taken dynamically by `app/services/pipelines/backup.py` (`tab.model.__table__.columns`); parsers are `parse_order_list_from_sheet`, `parse_order_section_from_sheet`, `parse_order_item_from_sheet` in `app/utils/formatter.py`.
@@ -127,75 +92,9 @@ Backup writes and Pull restores five tabs, registered in `app/services/pipelines
 
 Sheet-sync schemas (`Order*SheetSync`) live in `app/schemas/order.py`.
 
-## Following
-
-A signed-in member holding `self.list` may follow an order. A follow is per user, and a user follows **at most one order per group** — the franchise, series or collection that owns it. Following another order of the same group replaces the first; unfollowing deletes the row. A built-in order is followed like any other.
-
-A follow carries an **importance**, one of the four rungs a step carries: the lowest rung the follower wants shown as next. A follow at `Recommended` passes over every `Normal` and `Optional` step; at `Optional` it passes over none. A new follow is `Normal` unless the follower picks another, and the follower may change it at any time. A follower may also mark any step of an order they follow to **skip**; a skipped step is never next. Both are the follower's own and read by nobody else.
-
-### `order_follow` and `order_follow_skip`
-
-Columns and constraints: [data-model.md](../data-model.md#order_follow). `uq_order_follow_group` is **UNIQUE NULLS NOT DISTINCT** `(user_id, franchise_id, series_id, collection_id)` - the one-per-group rule, held by the database; NULLS NOT DISTINCT because two of the three owner columns are NULL on every row. The owner is copied rather than read through `list_id` so the rule can be a constraint, and the copy stays true because a list's owner cannot change (see Rules). `importance` is checked by `PUT /lists/{id}/follow` when the body changes it (422 otherwise).
-
-`PUT /lists/{id}/follow` finds the caller's row for the order's group and repoints its `list_id`, or inserts one; it never deletes and re-inserts, so the unique constraint is never in question. Repointing clears the row's skips, which named the other order's steps.
-
-An `order_follow_skip` row is one step a follow skips: `item_id` for a hand-built order's step, `media_id` for a built-in order's step, named by its media entry. The API names either kind of step by one `step_id` - the `system_id` the detail endpoint gives it - and `_skip_columns` stores it in the column the order's kind calls for. Skips live and die with the follow: unfollowing, following another order of the group, deleting the step or deleting the entry each take them. Why it is a table and why it does not survive a refollow: [`../notes/decisions/2026-11-25-follow-importance-and-skips.md`](../notes/decisions/2026-11-25-follow-importance-and-skips.md).
-
-### Progress
-
-Computed on every read, per viewer, from the viewer's own `user_media_list` rows; nothing is stored. The steps counted are exactly the ones the guide draws for that viewer — `_resolved_steps` in the router serves both the detail endpoint and the follows — so a hidden entry's step is dropped for every viewer by `resolve_items`, and a built-in order's steps are generated for the viewer as they are for the page, leaving out the media entries hidden from them. The rules live in `app/services/domain/order_follow.py`:
-
-| State | When |
-| --- | --- |
-| **done** | The status is in a completed set (`COMPLETED_WATCH_STATUSES`, `_READ_`, `_PLAY_`), or is `Dropped` or `Temp Dropped`; **or** the step has an `ep_end` and the viewer's unit count for the entry is at least `ep_end` |
-| **active** | The status is an in-progress one — `Active Watching`, `Passive Watching`, `Active Reading`, `Passive Reading`, `Active Playing`, `Passive Playing` — and the step is not done by its range, and the range has been reached: a step whose `ep_start` is beyond the next unit (`units + 1 < ep_start`) stays pending, so the second half of a split run is not "now" while the first half is being watched |
-| **pending** | Everything else: no list row, `Might …`, `Plan to …`, `Watch When Airs`, `Watch When Released`, `Paused`, `Won't …` |
-
-The unit count is `UNIT_FIELDS`: `ep_fin` for anime, TV show, cartoon and hentai; `issue_fin` for comic; `ch_fin` for manga and book. A type with no unit count (movies, games, h-comic, h-game) is done by status alone.
-
-`done / total` counts only the steps the follow admits: at or above its importance and not skipped; `done` is those finished. A finished step below the follow's importance, or a skipped one, counts in neither (`summarize`). **Now** is every active step — there may be several. Each step is numbered 1..N over the steps the viewer can see, and carries its `importance`, its `step_id` and whether it is `skipped`.
-
-### What is next
-
-Decided in one place, `next_steps` in `app/services/domain/order_follow.py`, which both the dashboard and the entry page read, so the two cannot disagree. A step is a **candidate** when it is pending (not done and not already active — an active step is "now", not "next"), not skipped, and at or above the follow's importance on the ladder `Optional < Normal < Recommended < Essential`.
-
-- **Direct next** is the first candidate after the step the viewer stands on. On the dashboard (`up_next`) the viewer stands before the first step, so it is the earliest candidate in reading order, even when later steps are done: a gap is exactly what the follower needs to see.
-- **Coming up** is the lookahead behind it, also candidates only. A `Normal` or `Optional` next is followed by the first `Recommended`-or-`Essential` step after it, and, when that one is `Recommended`, by the first `Essential` after that. A `Recommended` next is followed by the first `Essential` after it. An `Essential` next is followed by nothing. So an `Essential` that comes before the next `Recommended` is shown alone.
-- **Next released** is set only when the direct next is not released yet: the first candidate after it that is out, under the same candidacy rules (`next_released` on an occurrence, `up_next_released` on the dashboard), or null when the order holds no such step. The unreleased step stays the direct next — the follower's place in the order does not move.
-
-Whether a step is out is `released` on every step, computed once per read by `is_unreleased` in `app/utils/release_date.py` against today in Taipei (`get_taipei_now`), and mirroring `isUnreleased` in `frontend/src/lib/comingNext.js`. The type's status column decides when set (`UNRELEASED_STATUS`):
-
-| Types | Column | Not out yet |
-| --- | --- | --- |
-| anime, tv-show, cartoon, hentai | `airing_status` | `Not Yet Aired` |
-| movie, anime-movie | `release_status` | `Not Released` |
-| game, h-game | `release_status` | `Unreleased` (`Early Access` is playable, so it is out) |
-| manga, book, h-comic | `serialization_status` | `未出` |
-| comic | `serialization_status` | none: a set status always means out |
-
-With no status, the entry is unreleased when its primary release date (`RELEASE_PRIORITY`) lies after today, a partial date counting from the first of its period; an undated entry with no status counts as out. A missing entry's step has `released: null`.
-
-Example, a `Normal` follow standing on F of F, G (Optional), H, I, J (Recommended), K, L (Essential): next is H, coming up J then L. `tests/unit/test_order_follow_next.py` holds it verbatim with every other case.
-
-### Entry context and split runs
-
-`GET /follows/entry/{entry_id}` answers one element per followed order that steps through the entry, with the follow's `importance`. An entry that appears in several steps of one order (a split run) gets one **occurrence** per step, each with its own `next`, `coming_up` and `next_released`, read from that step's place, because the two halves sit at different places. Each step carries `number`, `state`, `step_id`, `skipped`, `media_type`, `entry_id`, the entry's `public_id` (for its link), `display_name`, `ep_start` / `ep_end`, `importance`, `note`, `section_name` (the part it sits in, or null) and `released`.
-
-### UI
-
-| Surface | File | Notes |
-| --- | --- | --- |
-| Follow / Following toggle | `frontend/src/components/tracker/FollowOrderButton.jsx` | On `OrderPage.jsx`'s header and beside the selected order in `OrderSection.jsx`, the two places a follow is made. An importance picker sits before the button ("Every step", "Normal and up", "Recommended and up", "Essential only"; `FOLLOW_IMPORTANCE_OPTIONS`): before following it chooses the rung the follow starts at, `Normal` by default; once following, changing it changes the follow's rung at once. The section marks the group's followed order "Following" in its chips, its dropdown and its single-order label. Drawn only for `has("self.list")` |
-| Skip toggle | `frontend/src/components/tracker/SkipToggle.jsx` | "Skip" / "Skipped" (`aria-pressed`), the follower's own mark. Beside every step of the entry panel, and beside every step of the order page's guide for a viewer who follows that order (`OrderGuide`'s `skips` prop); a skipped step's row is dimmed there. Outside the step's link, never inside it |
-| Entry detail panel | `frontend/src/components/tracker/FollowedOrderPanel.jsx` | Mounted directly under the `<header>` of all twelve entry detail pages. Its eyebrow is "Following order" on every type - an order may mix watching, reading and playing. A brand-ruled band, deliberately not a `Slip` like Relations in the left column. "Following order: order (group) · step N / total · <importance>", then per occurrence the **Next** step and, under a dashed rule captioned "Coming up", the lookahead steps, each with its range, importance chip, part name, note and skip toggle. A Next step not out yet carries a **Not released** chip and is followed, under a "Next released" caption, by `next_released`, or by "No released entry ahead." when there is none. "Nothing left after this step." when there is no next. Renders nothing when no followed order holds the entry |
-| Dashboard | `frontend/src/components/tracker/FollowedOrders.jsx` | "Followed orders (n)", directly under Coming Next on `/`, collapsed by default, gated on `self.list` as Coming Next is, and listed in the contents as "Followed orders" (`schedule-follows`). One row per order: group · order (linked), `done / total` with a progress rule, every **Now** step and the **Next** step — with its Not released chip and the next released step, or "No released entry ahead.", exactly as the panel draws them — notes left to the order page |
-| Shared step line | `frontend/src/components/tracker/FollowedStep.jsx` | Used by the panel and the dashboard so a step reads the same in both; the range label is `rangeLabel` from `OrderGuide.jsx`. A step with `released: false` carries the Not released chip; `NextReleased` draws the next released step under an unreleased next. Given `listId` (the panel does, the dashboard does not), it adds the skip toggle |
-
-Hooks: `frontend/src/api/mutations/useOrderFollows.js` — `useOrderFollows`, `useEntryFollows`, `useToggleFollow`, `useSetFollowImportance`, `useToggleSkip`, all under the query key prefix `["order-follows"]`, which every follow, unfollow, importance change and skip invalidates.
-
 ## Krakoan reading orders
 
-`scripts/seed_krakoan_reading_orders.py` builds two comic reading orders on the Marvel Comics franchise (hard-coded `FRANCHISE_ID`) from `UltimateKrakoanAXEReadingOrder.pdf`: "Ultimate Krakoan × A.X.E. Reading Order" (`list_type` Recommended, `is_most_recommended=True`) and "The Combined Core 精簡整合路線". Each plan is a list of `(section_name, section_remark, entries)`; entries resolve to `comic` rows by `(comic_name_en, release_year)` and carry issue ranges (`ep_start`/`ep_end` as issue numbers), importance and notes. It is idempotent (a same-named list on the franchise is deleted and rebuilt) and rolls back if any entry is unresolved, printing the missing keys. Title mismatches between the PDF and Comic Vine are catalogued in [`../notes/comicvine-link-conflicts.md`](../notes/comicvine-link-conflicts.md).
+`scripts/seed_krakoan_reading_orders.py` builds two comic reading orders on the Marvel Comics franchise (hard-coded `FRANCHISE_ID`) from `UltimateKrakoanAXEReadingOrder.pdf`: "Ultimate Krakoan × A.X.E. Reading Order" (`list_type` Recommended, `is_most_recommended=True`) and "The Combined Core 精簡整合路線". Each plan is a list of `(section_name, section_remark, entries)`; entries resolve to `comic` rows by `(comic_name_en, release_year)` and carry issue ranges (`ep_start`/`ep_end` as issue numbers), importance and notes. It is idempotent (a same-named list on the franchise is deleted and rebuilt) and rolls back if any entry is unresolved, printing the missing keys. Title mismatches between the PDF and Comic Vine are catalogued in [`notes/comicvine-link-conflicts.md`](../notes/comicvine-link-conflicts.md).
 
 ## Related
 

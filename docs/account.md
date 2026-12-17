@@ -104,7 +104,7 @@ otherwise there is none.
 A shared account switches the same way; widening asks for the shared
 account's password. A guest has no switcher and always sees the narrowest
 mode. What each mode shows is in
-[access](business-logic/access.md#access-modes-which-media-entries-each-shows-switching-between-them).
+[access](business-logic/access/roles-and-visibility.md#access-modes-which-media-entries-each-shows-switching-between-them).
 
 ## Staying signed in and signing out
 
@@ -229,7 +229,7 @@ not listed there; they wait on the Control Center.
 - **The log** — every one of these changes adds a row to the Data Control
   Log on the Control Center.
 - **Locked out yourself** — run the reset-link command on the box, as given
-  in [authentication.md](authentication.md#from-the-box-python--m-appcli-reset-link),
+  in [authentication/accounts.md](authentication/accounts.md#from-the-box-python--m-appcli-reset-link),
   and open the link it prints.
 
 What each change is allowed to do, and what it refuses, is in

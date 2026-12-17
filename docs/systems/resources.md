@@ -17,7 +17,7 @@ One table, `resource_node` (`app/models/resource.py`, `ResourceNode`). Every
 node is a row; the tree is the `parent_id` column.
 
 Every column and constraint is in
-[data-model.md](../data-model.md#resource_node). `parent_id` is
+[data-model/notes-quotes-resources.md](../data-model/notes-quotes-resources.md#resource_node). `parent_id` is
 `ON DELETE CASCADE` and `DEFERRABLE INITIALLY DEFERRED`; NULL is the top
 level.
 

@@ -29,7 +29,7 @@ Three things make `igdb.py` a genuinely different client rather than a copy of
 
 | Item | Value |
 |---|---|
-| Endpoints | `POST /v4/games`, four ways: `fields …; where id = {igdb_id}; limit 1;` (`fetch_igdb_game`, the fill); `fields id; where slug = "{slug}"; limit 1;` (`fetch_igdb_id_by_slug`, the id of an entry that has only a public link - see [The id from a public link](#the-id-from-a-public-link)); `search "{term}"; fields …; limit {n};` (`search_igdb_games`, the game and h-game pickers' search at `GET /api/game/search-igdb` and `/api/h-game/search-igdb`); and `fields {NAMES_FIELDS}; where id = {igdb_id}; limit 1;` (`fetch_igdb_names`, the CN and JP names for a pick at `GET /api/game/igdb-names/{igdb_id}` and `/api/h-game/igdb-names/{igdb_id}` - see [CN and JP names for a pick](#cn-and-jp-names-for-a-pick)). The last two are single attempts - see [Add-tab picker searches](README.md#add-tab-picker-searches). No other IGDB resource is asked: completion times are typed by hand. |
+| Endpoints | `POST /v4/games`, four ways: `fields …; where id = {igdb_id}; limit 1;` (`fetch_igdb_game`, the fill); `fields id; where slug = "{slug}"; limit 1;` (`fetch_igdb_id_by_slug`, the id of an entry that has only a public link - see [The id from a public link](#the-id-from-a-public-link)); `search "{term}"; fields …; limit {n};` (`search_igdb_games`, the game and h-game pickers' search at `GET /api/game/search-igdb` and `/api/h-game/search-igdb`); and `fields {NAMES_FIELDS}; where id = {igdb_id}; limit 1;` (`fetch_igdb_names`, the CN and JP names for a pick at `GET /api/game/igdb-names/{igdb_id}` and `/api/h-game/igdb-names/{igdb_id}` - see [CN and JP names for a pick](#cn-and-jp-names-for-a-pick)). The last two are single attempts - see [Add-tab picker searches](picker-searches.md#add-tab-picker-searches). No other IGDB resource is asked: completion times are typed by hand. |
 | Field lists | `GAME_FIELDS` and `SEARCH_FIELDS` are the contract with `igdb_utils.py`: IGDB returns nothing you do not ask for, so a new mapped field means editing both. |
 | ID from link | `extract_igdb_id` matches `api\.igdb\.com/v\d+/games/(\d+)`. A public `www.igdb.com` URL carries only a **slug**, no id, and deliberately yields `None` — a slug URL is a link, not an identifier. `apply_extract_igdb_id` runs it over `igdb_link` on every entry at the start of a Fill run, and stays pure: it never asks IGDB. An entry left with a public link and no id has the id looked up by its slug instead, one request, inside the fill ([below](#the-id-from-a-public-link)). |
 | Search-term safety | An APIcalypse `search` term is a quoted string, so `search_igdb_games` strips every `"` from the query before interpolating it; a stray quote would terminate the term. |
@@ -83,7 +83,7 @@ the English name, then asks `GET /api/game/igdb-names/{igdb_id}` (or
 `/api/h-game/igdb-names/{igdb_id}`) for the Chinese and Japanese names, which
 the form takes only where its CN and JP fields are blank - see
 [admin-pages.md](../frontend/admin-pages.md) and
-[api.md](../api.md#add-tab-picker-searches). The route needs
+[api/search.md](../api/search.md#add-tab-picker-searches). The route needs
 `manage.catalog` and answers `{"name_cn": str | null, "name_jp": str | null}`;
 404 when IGDB has no game with the id, 502 (the `ExternalSearchError` message
 as `detail`) when IGDB cannot be asked. `fetch_igdb_names` makes one request
@@ -309,5 +309,5 @@ record drifts, so a Replace keeps every value already set, as the MAL Replace
 keeps everything but its scores. It runs because it can supply the appid
 Steam keys off: one Replace finishes an entry that carries only an IGDB link.
 See [Steam](steam.md) and the game row in [Which pipeline calls which
-service](README.md#which-pipeline-calls-which-service). Games are in Fill All — there
+service](pipelines-and-services.md#which-pipeline-calls-which-service). Games are in Fill All — there
 is no hourly quota to protect.

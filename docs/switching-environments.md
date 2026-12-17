@@ -107,7 +107,7 @@ docker exec cg1618-dev-db psql -U postgres -d media \
 
 Taken by hand before a migration that could not be undone, and kept on the
 machine named. They are **not** a backup system — production has one
-([deployment-selfhost.md](deployment-selfhost.md#backups)); these two machines
+([deployment-selfhost/backups-and-deploys.md](deployment-selfhost/backups-and-deploys.md#backups)); these two machines
 have nothing beyond the Google Sheet. Delete a dump once its database has run
 cleanly past the upgrade it protected, and take a fresh one before the next
 irreversible migration. Read them from the machines rather than from memory: a
@@ -150,7 +150,7 @@ database comes from `worktree.ps1` and is dropped when its branch is torn down.
 tab and deletes every tab it does not write. Pull is an **upsert**: every row
 the sheet carries updates its local copy or is inserted, and a row only this
 database holds is left alone - nothing a Pull does deletes a row, and only
-[Clean](data-actions.md#8-clean-delete-rows-the-sheet-has-forgotten) removes
+[Clean](data-actions/clean.md#8-clean-delete-rows-the-sheet-has-forgotten) removes
 the rows the sheet has forgotten. So:
 
 - Back up **from** the machine whose database is newer, *before* touching the
@@ -165,7 +165,7 @@ the rows the sheet has forgotten. So:
 ### Refreshing a development database from production
 
 Production backs itself up to **its own** spreadsheet every night at 04:10
-(`media-sheets`, [deployment-selfhost.md](deployment-selfhost.md#backups)), so
+(`media-sheets`, [deployment-selfhost/backups-and-deploys.md](deployment-selfhost/backups-and-deploys.md#backups)), so
 that sheet holds production's data as of last night. A development machine
 reads it through `GOOGLE_PULL_SHEET_ID` and never through `GOOGLE_SHEET_ID`:
 the second is also where Backup writes, and Backup overwrites every tab and
@@ -174,7 +174,7 @@ deletes every tab it does not write.
 1. Add `GOOGLE_PULL_SHEET_ID=<the production sheet's id>` to this machine's
    `.env` (the id is `GOOGLE_SHEET_ID` in the box's `.env`). The production
    sheet is shared with the `client_email` in `credentials.json`
-   ([setup-selfhost.md](setup-selfhost.md#step-17--the-production-google-sheet)
+   ([setup-selfhost/deploy.md](setup-selfhost/deploy.md#step-17--the-production-google-sheet)
    step 17); if Pull reports it cannot open the sheet, share it with this
    machine's service account, as Viewer - reading is all it needs.
 2. `alembic upgrade head`, then restart uvicorn so the setting is read.
@@ -246,7 +246,7 @@ picture.
    > saying *"Pull completed with warnings: N unresolved reference(s)"* means
    > those rows did **not** restore - a role, a username or an entry the sheet
    > named that this database does not have. See
-   > [google-sheets.md](external-sources/google-sheets.md#pull-all--execute_pull_all).
+   > [external-sources/google-sheets/pull.md](external-sources/google-sheets/pull.md#pull-all--execute_pull_all).
 6. If `static/covers/` still holds loose `<uuid>.jpg` files rather than
    owner-typed folders, run
    `venv/Scripts/python.exe -m scripts.migrate_cover_layout` and then the same

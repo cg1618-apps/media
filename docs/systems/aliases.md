@@ -27,7 +27,7 @@ alternatives that were rejected, is
 
 ## The tables
 
-Every column is in [data-model.md](../data-model.md#vocabulary-and-configuration).
+Every column is in [data-model/vocabulary.md](../data-model/vocabulary.md#vocabulary-and-configuration).
 
 - **`source_value`** - one row per value a source returned for an entry:
   `media_id`, `media_type`, `source`, `kind`, `value`, `first_seen_at`,
@@ -227,7 +227,7 @@ hold its genres. Two consequences are accepted:
 tag (above). The reviewed MAL and TMDB aliases themselves are data, set up by
 revision `a1l2iasetup3`, which tags the media entries that had recorded them
 as Map does
-([options.md](../options.md#tier-2-system-options)).
+([options/system-options.md](../options/system-options.md#tier-2-system-options)).
 
 ## Pending
 

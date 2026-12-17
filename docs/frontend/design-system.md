@@ -209,7 +209,7 @@ counts). `h1` is display by default.
     its row; the flags are not in the body but in the marks section the
     page draws above it. A new field goes where the
     detail page shows it, in the body, so both pages gain it. The section list
-    is in [Admin Pages](admin-pages.md#entry-form-layout), and
+    is in [Admin Pages](admin-pages/add.md#entry-form-layout), and
     `pages/add-tabs/FormLayout.test.jsx` guards it.
 11. **One clear button per search field.** Chrome and Safari draw a native
     cross on every `<input type="search">`, desktop included. A search field
@@ -367,7 +367,7 @@ Dropdowns: every list that opens under an input is the one `SuggestList`
 `border`, `rounded-md`, `shadow-lg` (a popover, so it may be elevated), options
 in the body face at `text-sm`, the highlighted one `bg-brand-soft text-brand`.
 A dropdown never draws its own panel; see
-[components.md](components.md#dropdown-lists) for its behaviour.
+[frontend/components/config-and-filters.md](components/config-and-filters.md#dropdown-lists) for its behaviour.
 
 ## Changing it
 

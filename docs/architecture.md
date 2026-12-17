@@ -189,7 +189,7 @@ see `authorization.md`.
    `OWNER_TABLES`) so notes, credits and visibility can address it.
 5. A `PipelineSpec` in `app/services/pipelines/specs.py` and a `SheetTab` in
    `tabs.py` if it has Fill/Replace/Backup.
-6. Tests: see [testing.md](testing.md#adding-tests-for-a-new-media-type).
+6. Tests: see [testing/writing-tests.md](testing/writing-tests.md#adding-tests-for-a-new-media-type).
 
 ## The pipeline runner
 
