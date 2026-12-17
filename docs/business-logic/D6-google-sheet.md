@@ -51,7 +51,7 @@
 8. After-steps for the tab pulled: H-Comic: fields its region does not use cleared; gated types: content labels re-synced; Franchise: retired ACG type split; label tags reconciled; stashed remarks turned into Remark notes [rule → R9, R1, R17]
 9. Log row: Success with rows added and updated; rows skipped or links unresolved → Partial, each named
 
-- An empty tab under its new name falls back to its old name (Novel, Novel Unit, Studio Relation, Watch Order …)
+- A tab is read under its current name only; an older sheet whose tab carries a retired name (Novel, Novel Unit, Studio Relation, Watch Order …) has that tab renamed by hand first
 - Unknown header → reported as unresolved
 - Ambiguous credit name → that link skipped, reported
 

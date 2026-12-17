@@ -1,6 +1,6 @@
 # Phase D — Install Ubuntu
 
-Last verified: 2026-12-10 (steps 1-11 followed on the box; phase F checked
+Last verified: 2026-12-10 (steps 1-11 followed on the box)
 
 *At the box, monitor and keyboard, for the last time. SSH is switched on during
 this phase, inside the installer — not afterwards.*
@@ -122,11 +122,22 @@ Navigation is keyboard-only: arrow keys to move, `Space` to toggle a checkbox,
 | Mirror | Accept the default, or a `tw.archive.ubuntu.com` mirror if offered | Only affects download speed. |
 | Storage: guided | **Use an entire disk**; tick **Set up this disk as an LVM group**; leave **encrypt the LVM group with LUKS** unticked | LVM is free flexibility: it makes it possible to grow the filesystem onto one of the two spare M.2 slots later without a reinstall. **Encryption must stay off** — it demands a passphrase typed on a physical keyboard at every boot, which directly defeats the "After Power Loss → Power On" BIOS setting and makes an unattended reboot impossible. |
 | Storage: summary | Read it once, then confirm the destructive-write warning | This is the point of no return for the existing Windows install. |
-| Profile | Your name; **server name `homelab`**; a username that is **not** `admin`, `ubuntu` or `root`; a real password | The server name becomes the shell prompt and the hostname on the network. It names the **machine**, not the app: several apps share this box ([the domain](../deployment-selfhost.md#the-domain)), so `media` would name the host after one of its tenants. It is unrelated to the `*.cg1618.com` names, which Cloudflare resolves and the tunnel maps to ports. `admin` and `ubuntu` are the two names automated scanners try first. |
+| Profile | Your name; **server name `homelab`**; a username that is **not** `admin`, `ubuntu` or `root`; a real password | The server name names the **machine**, not the app — below. `admin` and `ubuntu` are the two names automated scanners try first. |
 | Ubuntu Pro | **Skip for now** | Free for personal use on up to five machines and can be enabled at any time later with `sudo pro attach`. It is not needed to get running. |
 | **Install OpenSSH server** | **Tick it.** Then choose **Import SSH identity → from GitHub** and enter the GitHub username | This is the most important checkbox in the installer. Without it the machine has no remote access and the rest of the setup happens hunched over a keyboard. Importing the GitHub key means logging in from the dev machine with no password at all. |
 | Allow password authentication over SSH | **No**, if the key import succeeded | Key-only login removes the entire class of password-guessing attacks. Say yes only if no key was imported, and then fix it later. |
-| Featured server snaps | **Select nothing.** Press `Done` | Nothing on the list belongs here. `lxd` and `microk8s` are container runtimes that would compete with Docker; `prometheus` is worth having one day, but as a container alongside everything else rather than a snap outside the compose file. Docker itself is **not** on the 26.04 list, and would be the wrong choice if it were — the snap is confined in ways that make bind mounts and volumes behave differently from every tutorial. It comes from apt in step 7. |
+| Featured server snaps | **Select nothing.** Press `Done` | Nothing on the list belongs here. Docker comes from apt in step 7 — below. |
+
+**The server name** becomes the shell prompt and the hostname on the network.
+Several apps share this box ([the domain](../deployment-selfhost.md#the-domain)),
+so `media` would name the host after one of its tenants. It is unrelated to the
+`*.cg1618.com` names, which Cloudflare resolves and the tunnel maps to ports.
+
+**The snaps.** `lxd` and `microk8s` are container runtimes that would compete
+with Docker; `prometheus` is worth having one day, but as a container alongside
+everything else. Docker itself is **not** on the 26.04 list, and would be the
+wrong choice if it were — the snap is confined in ways that make bind mounts and
+volumes behave differently from every tutorial.
 
 Then it installs. When the log stops and the button reads **Reboot Now**, take
 it, and **pull the USB stick out** when asked. If the machine boots back into the

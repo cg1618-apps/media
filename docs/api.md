@@ -11,6 +11,8 @@ All endpoints are prefixed under `/api/`. The app is a SPA — all non-API route
 | Page | Holds |
 |---|---|
 | [API conventions](api/conventions.md) | authentication, and the rules many routers share |
+| [API: what every media entry route shares](api/media-entry-routes.md) | the routes, refusals, body keys, merge and `/name-matches` of all twelve media types |
+| [API: what entity and group routes share](api/entity-and-group-routes.md) | hidden records, autofill, delete, merge and related records of people, studios, publishers, characters and groups |
 | [API: accounts and sign-in](api/accounts.md) | `/api/auth`, `/api/account`, `/api/users` |
 | [API: authorization](api/authorization.md) | `/api/auth/me`, access modes, roles, content labels, what gating touches |
 | [API: collections, franchises and series](api/groups.md) | `/api/collection`, `/api/franchise`, `/api/series` |
@@ -33,5 +35,6 @@ All endpoints are prefixed under `/api/`. The app is a SPA — all non-API route
 | [API: announcements, requests and needs work](api/requests.md) | `/api/announcements`, `/api/requests`, `/api/needs-work` |
 | [API: defaults and completeness](api/defaults.md) | form defaults, random picker defaults, data completeness |
 | [API: data control](api/data-control.md) | Clean, Fill, Replace, Backup, Pull |
-| [API: calculate and checks](api/calculate.md) | Calculate All and every check under `/api/data-control` |
+| [API: calculate](api/calculate.md) | Calculate All, Calculate & Review, the cover runs |
+| [API: checks](api/checks.md) | every `/api/data-control/check/…`, and the runs that fix what a check lists |
 | [API: system and health](api/system.md) | `/api/health`, configuration, logs, deleted records |

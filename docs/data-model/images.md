@@ -5,9 +5,10 @@ Last verified: 2026-12-16
 An uploaded file (`image`) and what it is being used for (`image_attachment`)
 — a two-table library on the Rails ActiveStorage / Django shape: one row per
 stored file, joined polymorphically to whatever uses it. This is the source
-of truth for an uploaded image; `cover_image_file` and the entity photo/logo
-columns above are kept written-through by the attach, detach and clear
-endpoints, so a reader of those columns never needs the library.
+of truth for an uploaded image; `cover_image_file` and the entity
+[photo and logo columns](#image-focal-points) are kept written-through by the
+attach, detach and clear endpoints, so a reader of those columns never needs the
+library.
 
 One use has no attachment: a cast photo. `character_casting.photo_file` holds
 the storage key itself, because its rows are re-inserted on every cast save
@@ -66,7 +67,7 @@ string, not a migration. Model: `ImageAttachment`.
 | `system_id` | UUID | no | uuid4 | PK |
 | `image_id` | UUID | no | | FK `image.system_id` ON DELETE CASCADE, indexed |
 | `owner_type` | String | no | | Hyphenated for media types (`anime-movie`, `tv-show`, matching `app/utils/media_resolver.py`), plain for the rest: `staff`, `character`, `character-identity`, `publisher`, `studio`, `quote`, `meme`, and `book-unit` for a book unit's cover |
-| `owner_id` | UUID | no | | **Not a foreign key** - there is no single table to point at, so nothing in the database stops an attachment outliving its owner. The delete code removes them: deleting a media entry, a studio, a publisher or an uncast character deletes its attachments (`app/services/domain/image_release.py`) |
+| `owner_id` | UUID | no | | **Not a foreign key** - there is no single table to point at, so the delete code removes the rows: deleting a media entry, a studio, a publisher or an uncast character deletes its attachments (`app/services/domain/image_release.py`) |
 | `role` | String | no | `"cover"` | What the image is for: `cover` for every media/entity owner, `quote`/`quote-image`-shaped roles for quote and meme (see `app/routers/images.py`'s `NON_COVER_ROLE_OWNERS`), and `work` for a picture in a person's gallery of works (below) |
 | `position` | Integer | no | `0` | Order within one owner's role. 0 for every single-image role; a `work` gallery numbers its pictures 0, 1, 2 … with no gaps |
 | `caption` | String | yes | | What a gallery picture shows. NULL for every single-image role, and for an uncaptioned picture |
@@ -80,9 +81,9 @@ the cover" never leaves two attachments behind.
 `author` or `illustrator` (in any scope) has attachments with `owner_type`
 `staff`, `role` `work`, ordered by `position`, each with an optional
 `caption` (`app/services/domain/person_work_images.py`). Its rows are kept
-gapless: removing a picture renumbers the rest, and a reorder or a merge
-renumbers in two passes so no row ever lands on a position another still
-holds. Unlike a cover, a gallery picture is the person's own rather than
+gapless: removing a picture renumbers the rest.
+
+Unlike a cover, a gallery picture is the person's own rather than
 library stock: removing it - one at a time, or with the person - deletes the
 `image` row and its file too, unless another attachment or a cast row still
 uses the same image (`image_library.drop_if_unused`). Deleting the person
@@ -93,8 +94,8 @@ still editable, and the API stops taking uploads for it.
 
 ## Image focal points
 
-Covers, photos and logos are drawn cropped (CSS `object-fit: cover`), which
-shows the middle of the picture. A focal point says where to aim the crop
+Covers, photos and logos are drawn cropped, which shows the middle of the
+picture. A focal point says where to aim the crop
 instead, and how far to zoom. It is stored beside the image column it qualifies, named by
 replacing `_file` with `_focus`:
 
@@ -105,8 +106,7 @@ replacing `_file` with `_focus`:
 | `studio.logo_file`, `publisher.logo_file` | `logo_focus` on the same table |
 
 - **Value.** One of three forms, X and Y each a whole number 0-100:
-  - `"X% Y%"` fills the frame aimed at that point (`"50% 20%"`), applied as
-    the CSS `object-position`.
+  - `"X% Y%"` fills the frame aimed at that point (`"50% 20%"`).
   - `"X% Y% Z"` is the same zoomed in by Z, above 1 and at most 4, with at
     most two decimals and no trailing zeros (`"50% 20% 1.5"`, `"30% 15%
     2.25"`). Zoom 1 is written by leaving Z out, so an explicit `1` is
@@ -133,5 +133,3 @@ replacing `_file` with `_focus`:
 - **Not `image_attachment.position`.** That column is ordering within an
   owner's images; the focal-point columns avoid the word "position" for that
   reason.
-
----

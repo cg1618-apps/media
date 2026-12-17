@@ -40,11 +40,11 @@ in that entry, so it beats the entry's cover at every step:
 6. `null`; the SPA draws its placeholder.
 
 An **identity's** displayed photo is simpler: its own `photo_file`, else the
-character's `display_photo_file` as resolved above (`display_photo_focus` with
-it). A **cast row's** displayed photo is not this chain at all - it resolves at
-read time as `display_photo_file`: the row's own `photo_file`, then its
-identity's `photo_file`, then the character's own `photo_file`, and is never run
-through the entry fallbacks. The row's own `photo_file` is returned beside it
+character's `display_photo_file` as resolved above, focus included.
+
+A **cast row's** displayed photo is not this chain at all: it is the row's own
+`photo_file`, then its identity's, then the character's own, never run through
+the entry fallbacks. The row's own `photo_file` is returned beside it
 unresolved, so the cast editor round-trips only what was chosen for the row.
 
 Person - a casting photo is the character's picture, not the seiyuu's, so

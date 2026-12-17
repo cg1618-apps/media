@@ -15,12 +15,14 @@ Incrementing `session_version` ends every session the account holds, at once, wi
 | --- | --- |
 | A reset link spent | yes |
 | The admin disabling the account on `/users` | yes |
-| The admin setting the account's password on `/users` | yes - `ADMIN_SET_PASSWORD_REVOKES_SESSIONS = True`, the owner's decision; it matters most for a leaked shared login. When the account is the admin's **own**, every session still ends, but the browser that made the change gets a fresh login cookie at the new counter, so it stays signed in and every other device is signed out (`KEEP_OWN_SESSION_ON_ADMIN_SET_PASSWORD`, the owner's decision). `/users` is the admin's only way to change its own password, because the admin role has `self.password` locked off. The fresh cookie keeps the **original deadline**, so a password change never extends a login |
+| The admin setting the account's password on `/users` | yes, the owner's decision; it matters most for a leaked shared login. The admin's own browser stays signed in - below |
 | Enabling a disabled account | no - its sessions ended when it was disabled, and enabling does not revive them |
 | Changing your own password (`PUT /api/account/password`) | no - the person changing it is the one holding the session |
 | Logging out | no - it clears one browser's cookie |
 | Renaming the account | no - a token names the account by id, so every session carries on under the new name, the admin's own included |
 | Deleting the account | not through the counter: the account is gone, so every token naming it resolves to the guest |
+
+When the admin sets its **own** password on `/users` - its only way to, because the admin role has `self.password` locked off - every session still ends, but the browser that made the change gets a fresh login cookie at the new counter, so it stays signed in and every other device is signed out. The fresh cookie keeps the **original deadline**, so a password change never extends a login. Both decisions are constants, `ADMIN_SET_PASSWORD_REVOKES_SESSIONS` and `KEEP_OWN_SESSION_ON_ADMIN_SET_PASSWORD`.
 
 After the commit, each of these routes calls `rbac.cache.bump()`, because the cover route caches a resolved viewer per cookie (`cover_viewer.py`).
 
@@ -36,13 +38,13 @@ A reset link lets one account set a new password without being signed in. Only t
 | Check | `GET /api/auth/reset?code=` | `{username}` without spending the code, so the page can say whose password is being set |
 | Spend | `POST /api/auth/reset` `{code, password}` | Spends the code, sets the password and increments `session_version`, in one transaction. Clears this browser's login and mode cookies. Returns `{username}` so the SPA can pre-fill the sign-in form |
 
-**Codes.** `app/services/domain/account_codes.py` over the `account_code` table ([data-model.md](../data-model.md)). A code is 32 random bytes (`secrets.token_urlsafe(32)`), and only its **SHA-256** is stored - a fast hash is the standard choice for a high-entropy token, since there is nothing to brute-force, and it lets the row be found by its hash; bcrypt is for low-entropy passwords. The link is `PUBLIC_BASE_URL` + `/reset?code=<code>` and cannot be shown again. It expires 24 hours after it is issued.
+**Codes.** `app/services/domain/account_codes.py` over the [`account_code`](../data-model/access-control.md#account_code) table. A code is 32 random bytes, and only its **SHA-256** is stored - a fast hash is the standard choice for a high-entropy token, since there is nothing to brute-force, and it lets the row be found by its hash. The link is `PUBLIC_BASE_URL` + `/reset?code=<code>` and cannot be shown again. It expires 24 hours after it is issued.
 
 **Refusals are one message.** An unknown code, a spent one, an expired one, one minted for another purpose, and one whose account has since been disabled or made shared all answer **404** `This link is not valid. Ask the admin for a new one.` - telling them apart would let someone holding a guessed or stale link learn which codes ever existed.
 
 **Spending** is `spend_code(db, code, purpose)`: `SELECT ... FOR UPDATE` on the row by hash, refuse it if unusable, set `spent_at`. The new password is checked in the same transaction, so a refused password (**422**) rolls the spend back and a typo does not burn the link. Two requests racing with one link cannot both spend it: the second waits on the lock, then reads `spent_at`.
 
-**Shared accounts** (role `shared`) never get one: several people know such an account's password, so whoever opened the link would take the account from the rest. The admin sets its password on `/users`. The check keys on the role name through `SHARED_ROLE_NAME` in `permissions.py`.
+**Shared accounts** (role `shared`) never get one: several people know such an account's password, so whoever opened the link would take the account from the rest. The admin sets its password on `/users`.
 
 ### From the box: `python -m app.cli reset-link`
 
@@ -52,7 +54,7 @@ When nobody can sign in to `/users` - the admin included - the box issues the sa
 docker compose exec media-app python -m app.cli reset-link <username>
 ```
 
-`app/cli.py` (argparse, one subcommand) finds the account ignoring case and calls the same `issue_reset_link`, with no issuer recorded (`created_by_id` is null). It prints the link and its expiry and exits 0; an unknown account, or one that may not have a link, prints why on stderr and exits 1. The link's host comes from `PUBLIC_BASE_URL` - there is no request to read one from - whose default is production's address, so the box needs no variable for it.
+`app/cli.py` finds the account ignoring case and issues the link with no issuer recorded (`created_by_id` is null). It prints the link and its expiry and exits 0; an unknown account, or one that may not have a link, prints why on stderr and exits 1. The link's host comes from `PUBLIC_BASE_URL` - there is no request to read one from - whose default is production's address, so the box needs no variable for it.
 
 ## Invite links and registration
 
@@ -79,9 +81,7 @@ Approve and decline each write a Data Control Log row, `Account` / `Approve Regi
 
 ## Changing your own password
 
-`PUT /api/account/password` `{current_password, new_password}` on `app/routers/account.py`, gated on **`self.password`** ([authorization.md](../authorization.md)). A wrong current password is **400** `Your current password is not right.`, not 401, which the SPA reads as a lost session, and counts one failure against the username, as a failed sign-in does: the two share the username's [limit](../authentication.md#rate-limiting). Once the username is locked, the change answers **429** before checking anything, as the login does. The new password passes `validate_new_password` (422 otherwise). It returns `{"message": "Password changed."}` and does **not** touch `session_version`.
-
-The admin does not hold `self.password` - its role has every `self.*` key locked off - so the admin sets its own password on `/users`.
+`PUT /api/account/password`, gated on **`self.password`**; its body and answers are [api/accounts.md](../api/accounts.md#account--apiaccount). A wrong current password counts one failure against the username, as a failed sign-in does: the two share the username's [limit](../authentication.md#rate-limiting). Once the username is locked, the change answers **429** before checking anything, as the login does. It does **not** touch `session_version`.
 
 ## Admin seeding at boot
 
@@ -90,7 +90,7 @@ The admin does not hold `self.password` - its role has every `self.*` key locked
 1. `ensure_rbac_seed(db)` creates any of the five roles that is missing and reconciles their locked grants; `ensure_access_mode_seed(db)`, `ensure_labels(db)` and `ensure_shared_accounts(db)` follow, for the mode rows, the label rows and the two shared accounts (all idempotent - see [authorization.md](../authorization.md)).
 2. If a `users` row named `admin` exists with a `NULL` `role_id` (a row restored from a backup), it is attached to the `admin` role.
 3. If no `admin` user exists at all, one is created with `ADMIN_PASSWORD` hashed via `get_password_hash` and `role_id` = the admin role.
-4. `ensure_admin_accounts_modeless(db)` sets every `admin`-role account's mode ceiling and default to NULL - the admin has no mode. It is an UPDATE after the INSERT because the INSERT takes the columns' `normal` default even when None is passed, and it runs on every boot, so a Pull or a hand edit that gave the account a mode is undone on the next start.
+4. `ensure_admin_accounts_modeless(db)` sets every `admin`-role account's mode ceiling and default to NULL - the admin has no mode ([Assigning modes](../authorization/access-modes.md#assigning-modes-put-apiusersidaccess-modes)).
 5. `ensure_no_admin_installation_owner(db)` clears the installation-owner flag from any admin-role account.
 
 Any exception during seeding is logged and swallowed so the server still starts; check the boot log for `Critical Error during seeding`.

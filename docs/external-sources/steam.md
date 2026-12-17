@@ -5,44 +5,46 @@ Last verified: 2026-12-10
 Steam fills the columns IGDB cannot: list prices, the Metacritic critic score,
 the achievement total, and — for this collection specifically — hours played
 and achievements earned. It never writes `steam_appid` or `steam_link`
-itself; those are IGDB's job (see [IGDB](igdb.md) and the mapping table there) —
-Steam only ever *reads* the appid IGDB (or a hand-typed link) already put on
-the row.
+itself; those are [IGDB's job](igdb.md#mapping--map_igdb_to_game_data). Steam
+only ever *reads* the appid IGDB (or a hand-typed link) already put on the row.
+
+## The covers
 
 **`autofill_game_from_steam` writes no cover**, on either table. Steam's cover
-comes through two separate functions, `autofill_cover_from_steam` (the
-portrait capsule) and `autofill_cover_from_steam_header` (the landscape header
-image), which both tables' Fill and Replace and the Control Center's
-Download missing covers call, and which do nothing while the entry already has a
-cover - an upload included, which is never replaced. The order is what
-differs: a game calls it after IGDB, so the capsule is only the fallback for a
-game IGDB has no cover for, or one linked to Steam alone; an h-game calls it
-before IGDB's cover (see [DLsite](dlsite.md)). It asks
-`fetch_steam_library_capsule_url(appid)` for the portrait library capsule on
-Steam's image CDN -
-`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/<appid>/library_600x900_2x.jpg`,
-then `library_600x900.jpg` - probing each with a `HEAD` and downloading the
-first that answers 200. The CDN is not the storefront, so the probe neither
-spends nor waits on the storefront window. Both answering 404 means no
-capsule: an app whose store assets live at a hashed path has none at the
-unhashed one.
+comes through two separate functions, which both tables' Fill and Replace and
+the Control Center's Download missing covers call. Both do nothing while the
+entry already has a cover - an upload included, which is never replaced.
 
-That is what the header image is for. `autofill_cover_from_steam_header` runs
-last in both cover chains - after the capsule on a game, after IGDB's cover on
-an h-game - and only while the entry still has no cover, including when the
-capsule existed but its download failed. It asks the storefront for
-`appdetails?cc=us` and reads `header_image` out of the data block
-(`steam_header_image_url` in `app/utils/steam_utils.py`). That URL is handed
-over rather than built, so it names the hashed path a newer app uses: every
-app has one. It is the 460x215 landscape capsule, which is why every portrait
-source comes first. The lookup is one more storefront request, spent only on
-an entry still coverless at that point, and it is throttled like any other.
-An app the storefront has no record of, or a storefront that could not be
-asked, is not reported again by the header lookup: `autofill_game_from_steam`
-asked the storefront for the same app first and already reported it. A single
-action that found the storefront window spent skips the header lookup
-altogether (see [Throttling](#throttling)); the capsule, on the image CDN, is
-still tried.
+**`autofill_cover_from_steam`**, the portrait library capsule:
+
+- `fetch_steam_library_capsule_url(appid)` probes Steam's image CDN with a
+  `HEAD` -
+  `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/<appid>/library_600x900_2x.jpg`,
+  then `library_600x900.jpg` - and the first that answers 200 is downloaded.
+- The CDN is not the storefront, so the probe neither spends nor waits on the
+  storefront window.
+- Both answering 404 means no capsule: an app whose store assets live at a
+  hashed path has none at the unhashed one.
+
+**`autofill_cover_from_steam_header`**, the landscape header image, is for
+those apps. It runs last in both cover chains, also when the capsule existed
+but its download failed.
+
+- It asks the storefront for `appdetails?cc=us` and reads `header_image`
+  (`steam_header_image_url` in `app/utils/steam_utils.py`). That URL is handed
+  over rather than built, so it names the hashed path a newer app uses: every
+  app has one.
+- It is the 460x215 landscape capsule, which is why every portrait source comes
+  first.
+- The lookup is one more storefront request, spent only on an entry still
+  coverless at that point, and it is throttled like any other.
+- A missing record or an unreachable storefront is not reported again here:
+  `autofill_game_from_steam` asked for the same app first and already reported
+  it.
+
+The order differs by table: a game takes IGDB's cover first, then the capsule,
+then the header image; an h-game takes the capsule before IGDB's cover (see
+[DLsite](dlsite.md#the-h-game-order-and-why-the-cover-comes-dlsite-steam-igdb-steams-header)).
 
 ## Two hosts, two auth stories
 
@@ -54,13 +56,10 @@ still tried.
 This split is deliberate and gives graceful degradation: **the storefront
 half needs no configuration whatsoever.** A missing key, a missing steamid, or
 a private profile skips only the progress half (`hours_played`,
-`achievements_earned`); an app the account does not own skips
-`achievements_earned` silently (see
-[An app the account does not own](#an-app-the-account-does-not-own)); prices,
-the Metacritic score and the achievement total keep filling normally. The
-skip is not silent: when the progress would be read and either credential is
-missing, the entry is reported as `Steam: fetch failed (Web API credentials
-not set)` (see [Failures](#failures)), and no Web API request is made.
+`achievements_earned`); prices, the Metacritic score and the achievement total
+keep filling normally. The skip is reported, not silent (see
+[Failures](#failures)), and no Web API request is made without both
+credentials.
 The progress columns stay `null` until both variables are set, which is a
 per-machine `.env` matter and not a property of the code — do not read a
 `null` `hours_played` as a bug before checking them.
@@ -107,9 +106,8 @@ completes, leaves the Steam columns alone and says nothing about Steam. The
 header-image cover lookup gets the storefront's `None` and writes nothing.
 
 The guard sits in the two request helpers as well as in the autofill so that
-no future call site can route around it. Note that this is the only switch
-that stops the storefront half — `STEAM_API_KEY` / `STEAM_ID` gate the Web
-API alone, and `store.steampowered.com` needs neither.
+no future call site can route around it. This is the only switch that stops the
+storefront half: `STEAM_API_KEY` / `STEAM_ID` gate the Web API alone.
 
 Why it exists: Steam is the one integration whose hosts sit behind TLS
 interception on some corporate networks. There, the `key=` and `steamid=`
@@ -153,41 +151,40 @@ per game, not four:
 | `GetOwnedGames` | **once per run**, not per game |
 
 `GetOwnedGames` returns the whole library's `playtime_forever` in a single
-response, so `app/services/pipelines/specs.py` fetches and caches it once at
-the start of a Fill or Replace run (`_start_game_run`, wired as `pre_run` on
-the game spec) rather than once per entry — playtime therefore costs nothing
-extra per game. A run that outlives the in-memory cache's `OWNED_CACHE_TTL`
-(300 s) pays one more library request and gets fresher data in exchange.
+response, cached in memory, so playtime costs nothing extra per game. A Fill or
+Replace run starts by dropping the cache (`_start_game_run`, `pre_run` on the
+game spec); a run that outlives `OWNED_CACHE_TTL` (300 s) pays one more library
+request and gets fresher data in exchange.
 
 ## Throttling
 
 The storefront's ceiling is ~200 requests per 5 minutes per IP — observed,
-not published, so `SteamStoreRateLimiter` (the shape of `IGDBRateLimiter`) is
-deliberately conservative. At three calls per game that is ~66 games per 5
-minutes, so **Steam, not IGDB, sets the pace of Fill Game and Replace Game.**
-`STEAM_PAUSE = 0.5` seconds in `specs.py` is polite spacing on top of the
-limiter, not the guard itself; the guard is the `budget` hook
-(`steam_store_rate_limiter.has_capacity`), which stops a run cleanly and
-names the remainder once the window is spent — the same bargain Comic Vine
-makes with its hourly quota — and the log row is `Partial`. The limiter never
-sleeps on a spent window: `wait_if_needed` raises `LimitUsedUp` for a request
-that does not fit, and `autofill_game_from_steam` records it as the warning
-`Steam: storefront limit used up; skipped` (the header-image lookup stays
-silent, as Steam's autofill already reported it).
+not published, so `SteamStoreRateLimiter` is deliberately conservative. At
+three calls per game that is ~66 games per 5 minutes, so **Steam, not IGDB,
+sets the pace of Fill Game and Replace Game.** `STEAM_PAUSE = 0.5` seconds in
+`specs.py` is polite spacing on top of the limiter, not the guard itself.
 
-`has_capacity(requests=1)` answers whether that many more storefront requests
-fit in every window without waiting. The bulk run calls it with the default
-of one, between entries. **A single action** - the detail page's Autofill
-button, the Add page's save, Modify's Save & Replace - asks
-`_steam_store_open` (`app/services/domain/post_processing.py`) before the
-Steam step, which calls `has_capacity(len(REGIONS) + 1)`: room for a whole
-game's storefront requests - one per region, plus the header-image fallback. When there is none, the single action does
-not wait on the window, which could take minutes inside an admin's request:
-it skips `autofill_game_from_steam` and the header-image lookup, saves the
-entry with whatever IGDB wrote, and records the warning
-`Steam: storefront limit reached; try again later`, which the answer carries
-as a yellow toast. The library capsule is on the image CDN, not the
-storefront, so it is still tried. An entry with no appid skips the check.
+- **A run** stops cleanly once the window is spent and names the remainder: the
+  spec's `budget` is `steam_store_rate_limiter.has_capacity`, asked between
+  entries, and the log row is `Partial`. `has_capacity(requests=1)` answers
+  whether that many more storefront requests fit in every window without
+  waiting.
+- **A request that does not fit** is never slept on: `wait_if_needed` raises
+  `LimitUsedUp`, and `autofill_game_from_steam` records it as the warning
+  `Steam: storefront limit used up; skipped`. The header-image lookup stays
+  silent, as Steam's autofill already reported it.
+- **A single action** - the detail page's Autofill button, the Add page's save,
+  Modify's Save & Replace - first asks `_steam_store_open`
+  (`app/services/domain/post_processing.py`) whether a whole game's storefront
+  requests fit (`has_capacity(len(REGIONS) + 1)`: one per region, plus the
+  header-image fallback).
+  - When they do not, it skips `autofill_game_from_steam` and the header-image
+    lookup, because waiting could take minutes inside an admin's request. It
+    saves the entry with whatever IGDB wrote, and the answer carries the
+    warning `Steam: storefront limit reached; try again later` as a yellow
+    toast.
+  - The library capsule is on the image CDN, so it is still tried.
+  - An entry with no appid skips the check.
 
 ## The SteamDB link is derived, not fetched
 
@@ -205,22 +202,24 @@ fill-only: a hand-entered SteamDB row is left alone. See
 `appdetails` carries `metacritic.url` beside the score, so the link costs no
 request of its own. Steam answers Metacritic's legacy per-platform form with a
 tracking query — `https://www.metacritic.com/game/pc/elden-ring?ftag=MCD-06-10aaa1f`
-— and Metacritic answers that with a 301 to `https://www.metacritic.com/game/elden-ring/`,
-one page per game. `metacritic_link_for` (`app/utils/steam_utils.py`) stores the
-page it redirects to: the query and fragment dropped, a known platform segment
-(`METACRITIC_LEGACY_PLATFORMS`) removed, the host made `www.metacritic.com`. A
-Metacritic path of any other shape keeps its path; another host is no link.
+— which Metacritic 301s to `https://www.metacritic.com/game/elden-ring/`, one
+page per game. `metacritic_link_for` (`app/utils/steam_utils.py`) stores that
+page:
+
+- The query and fragment are dropped, a known platform segment
+  (`METACRITIC_LEGACY_PLATFORMS`) removed, the host made `www.metacritic.com`.
+- A Metacritic path of any other shape keeps its path; another host is no link.
+
 `autofill_game_from_steam` writes it as the `Metacritic` reference row, on a
 game and an h-game alike — an h-game has no score column, but the page is still
-the game's. Fill-only, through `upsert_main_source`: a hand-entered Metacritic
-row is left alone. A game Steam has no Metacritic block for gets no row. See
-[D4](../business-logic/D4-autofill-fill-and-replace.md#what-fill-and-replace-pick-per-type).
+the game's. It is fill-only, through `upsert_main_source`: a hand-entered
+Metacritic row is left alone. A game Steam has no Metacritic block for gets no
+row.
 
 ## Mapping — `map_steam_to_game_data`
 
 Columns, plus the Metacritic link above. Steam writes no tag and no credit, so
-it never touches the alias layer. `header_image` is not mapped here: it is a cover source, read by
-`steam_header_image_url` for `autofill_cover_from_steam_header`.
+it never touches the alias layer.
 
 | Steam field | Column | Rule | Note |
 |---|---|---|---|
@@ -305,28 +304,24 @@ ownership is unknown.
 
 ## Eligibility and Replace
 
-`has_missing_values_game_steam` (`app/services/domain/checking.py`) is
-deliberately **not** folded into `GAME_FIELDS_TO_FILL`: a free game has no
-price, an obscure one no Metacritic score, and many have no achievements, so
-testing those columns individually would leave such an entry eligible
-forever. It instead asks whether the entry has an appid and Steam has written
-**nothing at all** yet — `steam_appid is not None and metacritic_score is
-None and price_original_us is None and achievements_total is None` — which
-bounds the retry to the genuinely empty case. Game's `fill_eligible` is an OR
-of this, IGDB's own missing-values check, the IGDB slug lookup
-(`needs_igdb_id_lookup`) and the unlinked-company clause
-(`has_unlinked_igdb_companies`), but
-the sources are not independent in practice: `_fill_game` always calls every
-autofill, and `autofill_game_from_igdb` only skips on a missing `igdb_id`, not
-on already-complete columns. So an entry admitted *solely* by the Steam clause
-(IGDB columns already full) still spends `autofill_game_from_igdb`'s one IGDB
-request before Steam's three run. Fill calls `autofill_game_from_steam` with
-`overwrite=False`, so it never rewrites a score or progress figure already
-stored.
+`has_missing_values_game_steam` (`app/services/domain/checking.py`) asks whether
+the entry has an appid and Steam has written **nothing at all** yet —
+`steam_appid is not None and metacritic_score is None and price_original_us is
+None and achievements_total is None`. It is deliberately **not** folded into
+`GAME_FIELDS_TO_FILL`: a free game has no price, an obscure one no Metacritic
+score, and many have no achievements, so testing those columns one by one would
+leave such an entry eligible forever. Asking for all three bounds the retry to
+the genuinely empty case.
 
-Refreshing what is already there is Replace's job: **game's Replace**,
-`replace_select = _linked(Game, Game.steam_appid, Game.steam_link,
-Game.igdb_id, Game.igdb_link)`, runs `autofill_game_from_igdb` (fill-only,
-so it only fills gaps) and then `autofill_game_from_steam` with
-`overwrite=True`, which overwrites the Metacritic score and the two progress
-columns; the list prices and the achievement total stay fill-only.
+Game's `fill_eligible` is an OR of this and IGDB's clauses
+([Fill](../data-actions/fill.md)), but the sources are not independent in
+practice: `_fill_game` always calls every autofill, and
+`autofill_game_from_igdb` only skips on a missing `igdb_id`, not on
+already-complete columns. So an entry admitted *solely* by the Steam clause
+still spends one IGDB request before Steam's three run.
+
+Refreshing what is already there is **Replace's** job: it selects every game
+with a Steam or IGDB id or link (`_linked(Game, Game.steam_appid,
+Game.steam_link, Game.igdb_id, Game.igdb_link)`), runs
+`autofill_game_from_igdb`, which only fills gaps, and then
+`autofill_game_from_steam` with `overwrite=True`.

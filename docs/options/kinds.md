@@ -74,11 +74,10 @@ scope): `watch_next` and `to_rewatch` on anime, anime-movie, movie, tv-show,
 cartoon and hentai; `read_next` and `to_reread` on manga, book, comic and
 h-comic; `play_next` and `to_replay` on game and h-game.
 
-Naming a field here is only half the wiring: the router factory sets it on
-every listed entry, but pydantic drops a field the response schema does not
-declare, **silently**. `GameBase` therefore declares `play_next` and
-`to_replay` outright, the same failure mode the link-field tripwire
-(`tests/unit/test_link_fields_schema.py`) guards against.
+Naming a field here is only half the wiring: the response schema must declare it
+too, because pydantic drops an undeclared field **silently**. `GameBase`
+therefore declares `play_next` and `to_replay` outright, the same failure mode
+the link-field tripwire (`tests/unit/test_link_fields_schema.py`) guards against.
 
 `SIZE_GROUPS` (key and label, from `SIZE_THRESHOLDS` and `_LABELS`):
 
@@ -89,7 +88,7 @@ declare, **silently**. `GameBase` therefore declares `play_next` and
 | `movie` | `standalone` "Standalone", `2_3movies` "2-3 Movies", `4movies_plus` "4+ Movies" |
 | `comic` | `1_3` "1-3 Issues", `4_10` "4-10 Issues", `11_plus` "11+ Issues" |
 
-`anime-movie`, `manga`, `book` and `game` have no bucket vocabulary. Games
+`anime-movie`, `manga`, `book`, `game` and the gated types have no bucket vocabulary. Games
 are deliberately unbucketed for now: length is hours, not a count of
 episodes or issues, and no threshold has been agreed.
 
@@ -105,22 +104,18 @@ derives them and the size override cannot set them.
 
 ## Common option scopes
 
-Unlike the Tags split, the Common Options one is not navigation only: a
-common option category owns its values' scope, so the Common Options
-sub-tab draws no **Scopes** picker on Add, and the Modify editor draws none
-for a common option. `COMMON_OPTION_SCOPES` (`app/utils/credit_roles.py`)
-gives each category the media types its field is read on - for a note
-category, the owners of the note sections that name it; for `Guide Source`,
-the types that carry guide rows; for `Needs Work
-Note` (read on every type) and `Country` (a studio's or a publisher's, not
-a media type's), none:
+A common option category owns its values' scope, so neither the Add nor the
+Modify form draws a **Scopes** picker for one. `COMMON_OPTION_SCOPES`
+(`app/utils/credit_roles.py`) gives each category the media types its field is
+read on - for a note category, the owners of the note sections that name it;
+for `Guide Source`, the types that carry guide rows:
 
 | Category | Scope a new value is given |
 |---|---|
 | `Song Type`, `Song Source` | `anime` |
 | `Easter Egg Group` | the types that keep 彩蛋: every entry type but h-comic, hentai and h-game, plus `series` and `franchise` |
 | the seven game guide categories, `Guide Source` | `game`, `h-game` |
-| `Needs Work Note`, `Country` | none (offered everywhere) |
+| `Needs Work Note`, `Country` | none (offered everywhere): the first is read on every type, the second belongs to a studio or a publisher, not a media type |
 
 `POST /api/options` applies it whatever the body's `scopes` say, so the API
 rather than the form keeps a new `Song Type` from being offered on every
@@ -129,26 +124,33 @@ row a seed gave it that the category would not (the game guide values
 seeded unscoped stay unscoped; a note field only asks for its category on
 the owner types its sections apply to, so the two read the same).
 
-`FILTER_ONLY_CATEGORIES`: `Reference Source` (a Tier 2 category with no
-`TagField` behind it — it backs `media_source` `kind='reference'` `main` rows
-directly, resolved by `option_id` the same way `main`-bucket access rows are,
-never through `media_tag`). `NOTE_OPTION_CATEGORIES` (`app/utils/note_sections.py`):
-`Easter Egg Group`, `Weapon & Gear Type`, `Item Type`, `Collectible Type`, `Character Group`,
-`Enemy Tier`, `Side Quest Type`, `Geography Group`, `Song Type` and `Song Source`, derived from the note sections that name them (a field's
-`option_category`, a section's `kind_category` and `link_text_category`)
-rather than listed, so a section that names a new category offers it with no
-second edit. `OPTION_CATEGORIES` = the tag-field categories, the two character
-tag categories (`CHARACTER_OPTION_CATEGORIES`), `Reference Source`, these ten,
-`H-Comic Highlight Label` (`NOTE_TAG_CATEGORIES`), and
-`Guide Source` (`GUIDE_CATEGORY`), `Needs Work Note` (`NEEDS_WORK_NOTE_CATEGORY`) and `Country` (`COUNTRY_CATEGORY`), served as `/api/constants` `option_categories` and unioned with the
-categories present in the stored options to build the category picker on the
-Add and Modify pages. Without it a declared category holding no values yet
-could not be picked at all, so the first value of a new tag field had nowhere
-to go — and since that picker is closed (`OptionCategorySelect`, no typing
-a name in), declaring one here is the only way an admin brings a new category
-into existence through the UI. A Pull still writes whatever categories the
-sheet holds. Delete's picker unions nothing: it lists the categories that have
-rows, because an empty one has nothing to delete.
+## Option categories
+
+`OPTION_CATEGORIES`, served as `/api/constants` `option_categories`, is:
+
+| Part | Categories |
+|---|---|
+| tag fields | every `TAG_FIELDS` category ([the list](credits-and-tags.md#credit-roles-and-tag-fields-apputilscredit_rolespy)) |
+| `CHARACTER_OPTION_CATEGORIES` | `Character Appearance`, `Character Trait` |
+| `FILTER_ONLY_CATEGORIES` | `Reference Source` - a Tier 2 category with no `TagField` behind it: it backs `media_source` `kind='reference'` `main` rows directly, resolved by `option_id` the same way `main`-bucket access rows are, never through `media_tag` |
+| `NOTE_OPTION_CATEGORIES` (`app/utils/note_sections.py`) | `Easter Egg Group`, `Weapon & Gear Type`, `Item Type`, `Collectible Type`, `Character Group`, `Enemy Tier`, `Side Quest Type`, `Geography Group`, `Song Type`, `Song Source` |
+| `NOTE_TAG_CATEGORIES` | `H-Comic Highlight Label` |
+| `GUIDE_CATEGORY`, `NEEDS_WORK_NOTE_CATEGORY`, `COUNTRY_CATEGORY` | `Guide Source`, `Needs Work Note`, `Country` |
+
+- `NOTE_OPTION_CATEGORIES` is derived from the note sections that name them (a
+  field's `option_category`, a section's `kind_category` and
+  `link_text_category`) rather than listed, so a section that names a new
+  category offers it with no second edit.
+- The category picker on the Add and Modify pages is this list unioned with the
+  categories present in the stored options. Without it a declared category
+  holding no values yet could not be picked at all, so the first value of a new
+  tag field had nowhere to go.
+- That picker is closed (`OptionCategorySelect`, no typing a name in), so
+  declaring one here is the only way an admin brings a new category into
+  existence through the UI. A Pull still writes whatever categories the sheet
+  holds.
+- Delete's picker unions nothing: it lists the categories that have rows,
+  because an empty one has nothing to delete.
 
 `LEGACY_SHEET_COLUMN` maps a `(media_type, key)` to the Google Sheets header
 it is written under when that is not the key (e.g. `("anime", "composer")` ->
@@ -162,8 +164,8 @@ it is written under when that is not the key (e.g. `("anime", "composer")` ->
 | `ITEM_IMPORTANCE` | `Essential`, `Recommended`, `Normal`, `Optional` (served as `/api/constants` `order_importance`) |
 | `DEFAULT_IMPORTANCE` | `Normal`; the Sheets parser's `normalize_importance` coerces anything unrecognised (NULL, a bad cell) to it. The API does not: an importance is a fixed choice, and a save changing it to a value off `ITEM_IMPORTANCE` is a 422 |
 | `MEDIA_TYPE_MODELS` / `VALID_ORDER_MEDIA_TYPES` | all twelve hyphenated media types, games and the three gated types included, so one order can mix watching, reading and playing. Hand-written, not derived from `MEDIA_TABLES`: a new type is not an order step until it is added here |
-| `_STATUS_FIELDS` | `watching_status` for anime, anime-movie, movie, tv-show, cartoon; `reading_status` for manga, book, comic |
-| `_TOTAL_FIELDS` | `ep_total` (anime, tv-show, cartoon), `ch_total` (manga, book), `issue_total` (comic); movies and anime movies have none |
+| `_STATUS_FIELDS` | `watching_status` for anime, anime-movie, movie, tv-show, cartoon, hentai; `reading_status` for manga, book, comic, h-comic; `playing_status` for game, h-game |
+| `_TOTAL_FIELDS` | `ep_total` (anime, tv-show, cartoon), `ch_total` (manga, book), `issue_total` (comic); the other types have none |
 
 Generated release orders have no `order_item` rows, so every step of
 one is `Normal`. See [systems/orders.md](../systems/orders.md).
@@ -171,8 +173,9 @@ one is `Normal`. See [systems/orders.md](../systems/orders.md).
 ## RBAC permissions and field groups
 
 `app/services/rbac/permissions.py` declares the permission vocabulary; only
-grants (`role_permission` rows) are stored. A name is `<family>.<key>`, except
-the bare `admin`, which implies everything.
+grants (`role_permission` rows) are stored. A name is always `<family>.<key>`;
+every name and what it allows is in
+[authorization/permissions.md](../authorization/permissions.md).
 
 | Constant | Value |
 |---|---|
@@ -194,13 +197,11 @@ labels.
 
 ## Media type and owner keys (`app/utils/media_resolver.py`)
 
-`MEDIA_TYPE_KEYS` (hyphenated, stored in `media_relation`, `order_item`,
-`plan_next`, `media_credit`, `media_tag`, `system_option_scope`; served as
+`MEDIA_TYPE_KEYS` (hyphenated, stored in `media`, `media_relation`,
+`plan_next`, `character_casting`, `system_option_scope`; served as
 `/api/constants` `media_type`): `anime`, `anime-movie`, `movie`, `tv-show`,
 `cartoon`, `manga`, `book`, `comic`, `game`, `h-comic`, `h-game`, `hentai`. `OWNER_TYPE_KEYS` adds the grouping
 tiers `series`, `franchise`, `collection` for note and meme owners.
 `REQUEST_TARGET_TABLES` adds the five entities `studio`, `publisher`,
 `person`, `character`, `identity` (`ENTITY_TABLES`) to those, for
 `user_request.target_type` only.
-
----

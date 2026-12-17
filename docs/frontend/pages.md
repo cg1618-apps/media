@@ -54,7 +54,7 @@ are a large share of the bundle and never needed on first paint.
 | `/library/studio` | `StudioLibrary` — `library/StudioLibrary.jsx` (matched before `/library/:type`) | lazy, **`view.studio`** |
 | `/library/publisher` | `PublisherLibrary` — `library/PublisherLibrary.jsx` (matched before `/library/:type`) | lazy, **`view.publisher`** |
 | `/library/person` | `PersonLibrary` — `library/PersonLibrary.jsx` (matched before `/library/:type`) | lazy, **`view.person`** |
-| `/library/seiyuu` | `<Navigate to="/library/person" replace>` — there is no seiyuu library; a seiyuu is a person, found under the Person library's Type filter (聲優), and an old link lands there (matched before `/library/:type`) | **`view.person`** |
+| `/library/seiyuu` | `<Navigate to="/library/person" replace>` — there is no seiyuu library; a seiyuu is found under the Person library's Type filter (聲優) (matched before `/library/:type`) | **`view.person`** |
 | `/library/character` | `CharacterLibrary` — `library/CharacterLibrary.jsx` (matched before `/library/:type`) | lazy, **`view.character`** |
 | `/library/h-comic` | `Library type="h-comic"` — same file, declared on its own inside `<ProtectedRoute gatedType="h-comic">` (matched before `/library/:type`) | eager, **gated** |
 | `/library/h-game` | `Library type="h-game"` — the same, inside `<ProtectedRoute gatedType="h-game">` | eager, **gated** |
@@ -62,7 +62,7 @@ are a large share of the bundle and never needed on first paint.
 | `/library/novel` | `NovelToBookRedirect` (`App.jsx`) — `<Navigate replace>` to `/library/book`, keeping the query and hash; matched before `/library/:type` | eager |
 | `/library/:type` | `Library` — `library/Library.jsx` (anime, anime-movie, movie, tv-show, cartoon, manga, book, comic, game; anything else redirects to `/under-development`) | eager |
 | `/anime/:publicId/:slug?` … `/game/:publicId/:slug?` | `detail/Anime.jsx`, `AnimeMovie.jsx`, `Movie.jsx` (`/movie`), `TV.jsx` (`/tv-show`), `Cartoon.jsx`, `Manga.jsx`, `Book.jsx`, `Comic.jsx`, `Game.jsx` | eager |
-| `/novel/:publicId/:slug?` | `NovelToBookRedirect` — `<Navigate replace>` to `/book/:publicId/:slug?`, swapping only the type segment so the id, slug, query and hash survive and the old URL leaves no history entry | eager |
+| `/novel/:publicId/:slug?` | `NovelToBookRedirect` — `<Navigate replace>` to `/book/:publicId/:slug?`, keeping the id, slug, query and hash | eager |
 | `/h-comic/:publicId/:slug?` | `detail/HComic.jsx`, inside `<ProtectedRoute gatedType="h-comic">` | eager, **gated** |
 | `/h-game/:publicId/:slug?` | `detail/HGame.jsx`, inside `<ProtectedRoute gatedType="h-game">` | eager, **gated** |
 | `/hentai/:publicId/:slug?` | `detail/Hentai.jsx`, inside `<ProtectedRoute gatedType="hentai">` | eager, **gated** |
@@ -77,10 +77,10 @@ are a large share of the bundle and never needed on first paint.
 | `/character/:publicId/:slug?` | `detail/Character.jsx` | lazy, **`view.character`** |
 | `/identity/:publicId/:slug?` | `detail/Identity.jsx` | lazy, **`view.character`** — an identity is a page of a character |
 | `/order/:publicId/:slug?` | `detail/Order.jsx` → `OrderPage.jsx` | lazy |
-| `/watch-order/:publicId/:slug?`, `/watch-orders` | `WatchOrderToOrderRedirect` (`App.jsx`) — `<Navigate replace>` to `/order/…` and `/orders`, swapping only the path's first segment, as `NovelToBookRedirect` does | eager |
+| `/watch-order/:publicId/:slug?`, `/watch-orders` | `WatchOrderToOrderRedirect` (`App.jsx`) — `<Navigate replace>` to `/order/…` and `/orders`, as `NovelToBookRedirect` does | eager |
 | `/seasonal` | `public/SeasonalOverall.jsx` — the viewer's own season with a list, the catalogue's without | lazy, **any ordinary `media_type.*`** (`anyPermission={LIBRARY_MEDIA_TYPE_PERMISSIONS}`, the list the Library tab asks) |
-| `/seasonal/:seasonal_id` | `public/SeasonalDetail.jsx` — likewise | lazy, **any ordinary `media_type.*`** (`anyPermission={LIBRARY_MEDIA_TYPE_PERMISSIONS}`, the list the Library tab asks) |
-| `/future-releases` | `public/FutureReleases.jsx` — reads the open `/api/seasonal/current-season` | lazy, **any ordinary `media_type.*`** (`anyPermission={LIBRARY_MEDIA_TYPE_PERMISSIONS}`, the list the Library tab asks) |
+| `/seasonal/:seasonal_id` | `public/SeasonalDetail.jsx` — likewise | lazy, **any ordinary `media_type.*`**, as above |
+| `/future-releases` | `public/FutureReleases.jsx` — reads the open `/api/seasonal/current-season` | lazy, **any ordinary `media_type.*`**, as above |
 | `/statistics` | `public/Statistics.jsx` — the viewer's own numbers and the catalogue sections with a list, the catalogue sections alone without | lazy, **`view.statistics`** |
 | `/completions` | `public/Completions.jsx` | lazy, **`self.list`** |
 | `/random` | `public/RandomPicker.jsx` — the general mode | lazy, **`view.random_picker`** |
@@ -90,20 +90,30 @@ are a large share of the bundle and never needed on first paint.
 | `/quote` | `public/Quotes.jsx` | lazy, **feature `quotes_memes`** (`<ProtectedRoute feature>`) |
 | `/meme` | `public/Memes.jsx` | lazy, **feature `quotes_memes`** |
 | `/resources` | `public/Resources.jsx` | lazy, **`manage.resources`** — the admin's and super's alone |
-| `/settings` | `public/Settings.jsx` — the account's username and role, a line saying the list, ratings and personal notes are visible to that account only, and the Password card for an account holding `self.password` | lazy, **`self.list`** |
+| `/settings` | `public/Settings.jsx` ([other pages](pages/other-pages.md#settings--settings)) | lazy, **`self.list`** |
 | `/requests` | `public/MyRequests.jsx` | lazy, **`self.requests`** |
 | `/under-development` | `public/UnderDevelopment.jsx` | eager |
 | `/guide` | `public/UnderDevelopment.jsx` — the Guide is not written yet | eager, open to everyone; only the nav link is limited to guest, shared and user |
 
-**Gated routes.** The two h-comic routes sit inside
-`<ProtectedRoute gatedType="h-comic">`, the two h-game routes inside
-`<ProtectedRoute gatedType="h-game">`, and the two hentai routes inside
-`<ProtectedRoute gatedType="hentai">`; each asks `canSeeGatedType`
-(`lib/gatedTypes.js`) for its own type - the question its nav row asks too. A signed-in session
-that cannot see the type is sent to `/`, as for a path that does not exist; a
-signed-out visitor is sent to log in, since an account may bring a mode that
-carries the label. Every other `ProtectedRoute` refuses the same way: signed
-in → `/`, signed out → `/login`.
+### Route gates
+
+`ProtectedRoute` (`components/layout/ProtectedRoute.jsx`) shows a spinner
+while `auth.loading`, then asks one question, set by its prop:
+
+- `permission` — `has(permission)`; `anyPermission={[...]}` — any one of a list
+- `feature` — `hasFeature(feature)`
+- `gatedType` — `canSeeGatedType` (`lib/gatedTypes.js`), the question the
+  type's nav row asks too
+- `requireAuth` — anyone signed in
+
+**With none of those props the route is open**: a page that needs a
+capability names its permission.
+
+A refused session that is signed in is sent to `/`, as for a path that does
+not exist; a signed-out one is sent to `/login`, since an account may bring
+the permission, or a mode that carries a gated type's label. There is no
+`?next=`: a login always lands on `/`. This is a redirect, not a security
+boundary — the API enforces.
 
 ## The guest scope
 
@@ -123,9 +133,9 @@ key gates in the SPA:
 | `view.search` | `/search` | `NavSearch` is not drawn — not the inline slot, the phone button or its sheet |
 | `view.random_picker` | every `/random` route | the picker asks `/api/plan-next/` for plan marks only with `self.list` (`useViewScope().ownData`), so a shared account's picker draws no plan weight and never gets a 401 |
 
-A personal note section is not behind a `view.*` key either: the registry
-lists it for every viewer and the rows are only the viewer's own, so a guest
-sees it empty and without write controls.
+A personal note section is not behind a `view.*` key either. The registry
+lists it for every viewer and the rows are only the viewer's own, so a guest,
+who has none and can write none, is never drawn one, not even empty.
 
 The viewer's **own** ratings and expectations are not behind a `view.*` key:
 they are drawn for a holder of `self.list` (`useViewScope().ownData`), since
@@ -140,18 +150,15 @@ rows that link there — the SPA's two permission surfaces have to agree, and
 `App.routes.test.jsx` and `navigation.test.js` pin the two halves. The server
 answers 401 on the gated endpoints and strips the personal fields, so the UI's
 half is to draw nothing rather than an empty slot, and not to ask for what it
-would be refused: `useViewScope()` (`hooks/useViewScope.js`) is where a
-component reads the flags. A guest is sent to a plain
-`/login` from any member route.
+would be refused. A component reads the flags from `useViewScope()`
+(`hooks/useViewScope.js`).
 
 **Quotes and memes are not a `view.*` key** but the account's
 `quotes_memes` feature switch, which only a `user` or `super` account can
-have on; no role holds it without the switch. `/quote` and `/meme` sit
-inside `<ProtectedRoute feature="quotes_memes">`, their nav rows carry
-`feature: "quotes_memes"`, and without it `NotesContext.jsx` drops the
-Quotes and Memes note sections, so neither renders nor fetches. Each surface
-asks `hasFeature("quotes_memes")` (`AuthContext`), which reads `/me`'s
-`features`.
+have on; no role holds it without the switch. The `/quote` and `/meme` routes,
+their nav rows and the Quotes and Memes note sections each ask
+`hasFeature("quotes_memes")` (`AuthContext`, from `/me`'s `features`).
+Without it the two note sections neither render nor fetch.
 
 `App.jsx` also calls `useConstants()` once: it fetches `/api/constants` and
 overwrites the bundled `config/fieldOptions.js` arrays in place so every
@@ -162,18 +169,18 @@ overwrites the bundled `config/fieldOptions.js` arrays in place so every
 | Piece | File | Notes |
 |---|---|---|
 | `Layout` | `components/layout/Layout.jsx` | `<Nav/>`, `<Outlet/>`, footer, `<Toast/>`, `ScrollButtons` (to-top after 300 px, to-bottom when >300 px from the end) |
-| `ProtectedRoute` | `components/layout/ProtectedRoute.jsx` | spinner while `auth.loading`; `has(permission)`, or with `anyPermission={[...]}` any one of a list, or `hasFeature(feature)` when a `feature` prop is passed, or `requireAuth` (anyone signed in), or `gatedType` (`canSeeGatedType`) → `<Outlet/>`, else `<Navigate to="/" replace/>` for a signed-in session and `<Navigate to="/login" replace/>` for a signed-out one (no `?next=`: a login always lands on `/`). **With none of those props the route is open**: a page that needs a capability names its permission. A redirect, not a security boundary — the API enforces. |
+| `ProtectedRoute` | `components/layout/ProtectedRoute.jsx` | [Route gates](#route-gates) |
 | `MediaLoadingState` | `components/layout/MediaLoadingState.jsx` | spinner + `loadingText`, or red error card |
-| Tab title | `contexts/PageTitleContext.jsx`, `lib/pageTitle.js` | the page's name alone: the nav row's label (`<label> Library` on a library row), a record page's displayed name via `usePageTitle`, an open Modify editor `✎ <name>` (the record's saved name), and while a record loads or fails the nav row it lights up ("Anime"). See [frontend/components/data-layer.md](components/data-layer.md#contexts) |
+| Tab title | `contexts/PageTitleContext.jsx`, `lib/pageTitle.js` | the page's name alone, by the rules in [frontend/components/data-layer.md](components/data-layer.md#contexts) |
 | Toasts | `hooks/useToast.jsx`, `components/layout/Toast.jsx` | `showToast(type, message)`, auto-dismiss 3.5 s, bottom-left stack |
 | Data hooks | `hooks/useMediaList` (`["media-list", type, params]`), `useMediaItem` (`["media-item", type, id]`), `useApiQuery`, `useStatusToggle`, `useMediaCacheUpdate` | `LIST_OPTIONS = { params: { limit: 2000 } }` — every library-sized list uses it |
 
 Pages that read with `fetch()` directly instead of React Query: the three
 group libraries, the four entity libraries, the three hubs, the five entity
 pages, both seasonal pages, OrderPage, `RelationsSection` and `NotesProvider`.
-Of those, only the hubs, the entity pages, OrderPage, RelationsSection and
-NotesProvider carry a `cancelled` flag so a fast id change cannot paint stale
-data.
+Of those, the hubs, the entity pages, OrderPage, RelationsSection and
+NotesProvider drop a late response, so a fast id change cannot paint stale
+data; `SeasonalDetail` refetches on id change without that guard.
 
 ## Known rough edges
 
@@ -183,8 +190,6 @@ data.
   `getFranchiseCover()` gets the full set it requires. The gap is
   `CollectionPage`, which fetches eight entry lists and so can never draw a
   collection cover from a game or a gated type.
-- `SeasonalDetail` refetches on id change without a cancellation flag;
-  `SeasonalOverall`, `CollectionLibrary`, `FranchiseLibrary` fetch once.
 - The Anime and Anime Movie detail pages' **Edit** omits `&type=`; every
   other detail page adds it.
 - `StatsCompletions` lives under `pages/statistics/` but is rendered only by

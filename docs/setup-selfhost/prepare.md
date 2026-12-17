@@ -1,6 +1,6 @@
 # Phases A to C: USB stick, inspection, BIOS
 
-Last verified: 2026-12-10 (steps 1-11 followed on the box; phase F checked
+Last verified: 2026-12-10 (steps 1-11 followed on the box)
 
 ## Phase A — Prepare the USB stick
 
@@ -20,7 +20,7 @@ crawls, use a Taiwan mirror; `free.nchc.org.tw/ubuntu-cd/` is the NCHC one.
 | Part | Why |
 | --- | --- |
 | `26.04.1` | The point release. Plain `26.04` sits in the same directory. |
-| `live-server` | `desktop` is the GUI image decided against above. A name with no `live-` at all — `ubuntu-...-server-amd64.iso` — is a pre-18.04 image, which means you are on the wrong release entirely. |
+| `live-server` | `desktop` is the GUI image, [decided against](../setup-selfhost.md#which-ubuntu-and-why-server-rather-than-desktop). A name with no `live-` at all — `ubuntu-...-server-amd64.iso` — is a pre-18.04 image, which means you are on the wrong release entirely. |
 | `amd64` | x86-64, which is what the i5-8500T is. |
 
 `netboot` and `mini` images are not what this is.
@@ -83,14 +83,20 @@ What each check is for, and its result:
 | --- | --- | --- | --- |
 | **Is it the machine that was advertised?** i5-8500T, 16 GB, 512 GB | Right-click the taskbar → **Task Manager** → **Performance**, and **Settings → System → About** | The listing promised specific parts. Confirming them is the entire point of booting Windows first: a mismatch is a return, and only while the window is open. | ✅ All three match. 6C/6T, 9 MB L3, 16.0 GB at 2667 MHz, 477 GB SSD. |
 | **Is the 16 GB `1×16 GB` or `2×8 GB`?** | Task Manager → Performance → **Memory**; read **"已使用插槽: 2 (總共 2)"** | One stick leaves the second SO-DIMM slot free, so 32 GB later costs one module instead of two. Two sticks means any upgrade is a full replacement. Worth knowing before RAM prices move again. | ⚠️ **2 × 8 GB, both slots used.** 32 GB means buying 2 × 16 GB and retiring both existing sticks. The consolation is that it runs dual-channel. |
-| **SSD health and power-on hours** | [CrystalDiskInfo](https://crystalmark.info/) — free, portable, no install needed | It is a used drive of unknown age, and it will hold the only local copy of the images: covers can be re-fetched from the metadata APIs, but anything uploaded into `static/library/` cannot be recovered from anywhere. Read **Health Status**, **Power On Hours** and **Total Host Writes**. Anything other than a Good/正常 health status is a return, not a risk to accept. Over ~20,000 hours is a well-used drive — fine, but plan the backup accordingly. | ✅ 97 %, 4,325 h, zero reallocated or uncorrectable sectors — see [Condition of the drive](../deployment-selfhost/machine.md#condition-of-the-drive). |
+| **SSD health and power-on hours** | [CrystalDiskInfo](https://crystalmark.info/) — free, portable, no install needed | It is a used drive of unknown age, and it will hold the only local copy of the images. What to read, and what is a return, is below the table. | ✅ 97 %, 4,325 h, zero reallocated or uncorrectable sectors — see [Condition of the drive](../deployment-selfhost/machine.md#condition-of-the-drive). |
 | **SATA mode** | `Get-CimInstance Win32_IDEController \| Select-Object Name` | If it reports RAID or Intel RST, the Ubuntu installer will find no disks. Knowing now turns [step 3](#step-3--bios-settings) into a confirmation instead of a surprise at the disk screen. | ✅ Already AHCI. |
 | **Is anything on the disk worth keeping?** | `Get-ChildItem D:\ -Force`, and `Get-Partition` | The installer takes the whole disk. A used machine occasionally arrives with the previous owner's files still on a second partition. | ✅ Nothing. `D:` holds an empty recycle bin; there is no recovery partition. |
 | **Does the hardware physically work?** | Plug something into each USB port, both DisplayPort outputs, and the headphone jack. Leave it running 30 minutes and listen | Used-machine faults are usually dead ports, a noisy or seized fan, or thermal shutdown under load — none of which a spec sheet shows. A machine that is loud on a desk is a machine that gets unplugged. | ✅ USB, both DisplayPorts and the headphone jack all work; quiet and 25 °C after 30 minutes. |
-| **Which WiFi card is fitted?** | **Device Manager → Network adapters** | Intel cards work in the Ubuntu installer; several Realtek ones need a driver compiled after install, which cannot be done without a network. This decides whether the first setup can happen over WiFi at all — see [if no cable can reach the box](install.md#if-no-cable-can-reach-the-box). Windows is much the easiest place to learn this, and the answer is gone once it is erased. | ✅ Intel **Dual Band Wireless-AC 8265** — supported by the installer. |
+| **Which WiFi card is fitted?** | **Device Manager → Network adapters** | It decides whether the first setup can happen over WiFi at all — see [what the WiFi-card answer decides](#what-the-wifi-card-answer-decides). | ✅ Intel **Dual Band Wireless-AC 8265** — supported by the installer. |
 | **The Ethernet MAC address** | Device Manager, or the PowerShell block below | Needed for the DHCP reservation in [step 10](configure.md#step-10--give-it-a-fixed-address-on-the-router). Writing it down now saves a trip back to the console later. | ✅ I219-LM, `B0-5C-DA-34-A2-0C`. |
 | **PSU is the genuine HP unit** | Look at the label on the brick | Listed as 原廠; third-party bricks on these are a known source of instability, and the proprietary barrel plug makes a replacement awkward. | ✅ Genuine HP, 19.5 V. |
 | **Serial number and BIOS version** | **Settings → System → About**, or the block below | The serial dates the machine on HP's support site, which is the only honest answer to "how old is this really". The BIOS version tells you whether an update is worth applying before Linux goes on. | ✅ Serial `8CC0201TF9`, BIOS `Q22 Ver. 02.35.00` (2026-07-28). |
+
+**Reading the SSD.** Read **Health Status**, **Power On Hours** and **Total Host
+Writes**. Anything other than a Good/正常 health status is a return, not a risk
+to accept. Over ~20,000 hours is a well-used drive — fine, but plan the backup
+accordingly. Covers can be re-fetched from the metadata APIs, but anything
+uploaded into `static/library/` has no other source.
 
 **All of it passes; the machine is kept, and nothing further needs the bundled
 Windows.** The BIOS is already the current release, which was the last reason

@@ -24,7 +24,7 @@ Every route needs `manage.pipelines`, as on [Data Control](data-control.md#every
 
 The other `system_configs` key with an endpoint of its own, `fx_rates`, is
 served from `/api/fx-rates` rather than here, because its read has to reach
-members who are not admins. See that section.
+members who are not admins ([FX Rates](games.md#fx-rates--apifx-rates)).
 
 ### Data Control Logs
 
@@ -37,7 +37,7 @@ members who are not admins. See that section.
 
 Fill All, Replace All, Pull All, an area Pull, Calculate All and Calculate & Review each log one
 row per operation as it finishes (`Fill Anime`, ..., the closing `Backup`;
-`Pull Anime`, ...; `Post-processing`, ..., `Check Cover Images`), then their own
+`Pull Anime`, ...; `Ids Read from Links`, `Post-processing`, `Seed Sequel Relations`, `Sync`), then their own
 row once the outcome is known, and point the operations' `parent_id` at it.
 A run that fails or is aborted keeps the operations it finished.
 
@@ -51,7 +51,12 @@ recorded it), beside `timestamp`, when it ended.
 
 | Method | Path       | Description |
 | ------ | ---------- | ----------- |
-| `GET`  | `/history` | The newest adds and edits across every media type, group (collection, franchise, series) and entity (studio, publisher, person, character), newest first (`limit`, default 50, max 500). Each is `{change, type, route, public_id, name_cn, name_en, timestamp}`: `change` `Added` at the record's `created_at`, or `Edited` at its `updated_at` when that is more than a second later; `route` is the detail page's URL segment (`tv-show`, `person`, …). Not filtered by the caller's mode, so the admin account sees it too. |
+| `GET` | `/history` | The newest adds and edits across every media type, group (collection, franchise, series) and entity (studio, publisher, person, character), newest first (`limit`, default 50, max 500). |
+
+**`GET /history`**
+
+- Each is `{change, type, route, public_id, name_cn, name_en, timestamp}`: `change` `Added` at the record's `created_at`, or `Edited` at its `updated_at` when that is more than a second later; `route` is the detail page's URL segment (`tv-show`, `person`, …).
+- Not filtered by the caller's mode, so the admin account sees it too.
 
 ### Deleted Records
 
@@ -60,5 +65,3 @@ recorded it), beside `timestamp`, when it ended.
 | `GET`    | `/deleted`             | Get the 50 most recent `DeletedRecord` entries.                                       |
 | `DELETE` | `/deleted`             | Delete all deleted record entries except the 5 most recent. Returns `{deleted: int}`. |
 | `DELETE` | `/deleted/{record_id}` | Delete a single deleted record entry by integer ID.                                   |
-
----

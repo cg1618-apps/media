@@ -22,9 +22,9 @@ Nothing derives the graph. It exists because somebody drew it.
 
 ## Model
 
-Four tables, `app/models/game_choice.py`: every column and constraint is in [data-model/games.md](../data-model/games.md#game_choice_group-game_choice_node-game_choice_edge-game_choice_mark). All four hang off `media.system_id`, as `game_copy` does, so one set of tables covers game and h-game. Each table's primary key is `system_id`; the API sends it as `id`. Column order is the Sheets column order (`format_model_for_sheet` walks `__table__.columns`).
+Four tables, `app/models/game_choice.py`; every column and constraint is in [data-model/games.md](../data-model/games.md#game_choice_group-game_choice_node-game_choice_edge-game_choice_mark). All four hang off `media.system_id`, as `game_copy` does, so one set of tables covers game and h-game. Each table's primary key is `system_id`; the API sends it as `id`. Column order is the Sheets column order (`format_model_for_sheet` walks `__table__.columns`).
 
-An item is a `game_choice_node` row (`type`, and `kind` on a block only - a CHECK). A connection is a `game_choice_edge` row: two items, an order among the connections leaving the first, nothing else; an item never connects to itself and two items connect at most once (a CHECK and a unique constraint). A group is a `game_choice_group` row, and an item's `group_id` names it (NULL: the main story). A mark (`game_choice_mark`) is one person's mark on one item.
+An item is a `game_choice_node` row, a connection a `game_choice_edge` row, a group a `game_choice_group` row (an item's `group_id` names it; NULL is the main story), and a mark a `game_choice_mark` row.
 
 ### The revision is irreversible
 
@@ -34,16 +34,13 @@ An item is a `game_choice_node` row (`type`, and `kind` on a block only - a CHEC
 
 ### Items, groups and connections - `app/routers/game_choice.py`
 
-| Rule | Behaviour | Where |
-| --- | --- | --- |
-| Owner | The game must exist, be visible to the caller and be a `game` or `h-game` (`GRAPH_OWNER_TYPES`, which is `GAME_OWNERS`). Hidden or missing → `404` "Game not found."; a visible entry of another type → `422` | `_require_game` (`require_visible_media`) |
-| Type and kind | `type` is `block`, `choice` or `condition` (default `block`), else `422` "Unknown item type …". A block's `kind` is `start`, `part` or `ending` (default `part`), else `422` "Unknown block kind …"; a choice or a condition stores no kind, whatever was sent. A PATCH turning a block into a choice drops its kind; turning one into a block gives it the kind sent, or `part` | `_validate_type_kind` |
-| Title | Trimmed; blank → `422` "An item needs a title." A group's name likewise: "A group needs a name." | `_validate_title`, `_validate_name` |
-| Group | A new item's `group_id` must be one of the game's groups, else `422` "The group must be one of this game's groups."; an item never changes group | `_validate_group` |
-| Connection | Both ends items of the edge's game (`422` "Both ends of a connection must be items of the same game."), in the same group (`422` "… in the same group."), not the same item (`422` "An item cannot connect to itself."), and not already connected (`409` "These items are already connected.") | `create_edge` |
-| Blank text | An item's `content` and a mark's `note` are trimmed, and a blank one is stored as NULL | `_blank_to_none`, `write_mark` |
-| Order | A new item takes `sort_index` after every item of the game; a new connection after the connections already leaving its item; a new group after the game's groups | `_last_node_sort`, `connect`, `create_group` |
-| Bad path id | Not a uuid, or names no row → `404` "Node not found." / "Edge not found." / "Group not found." | `_uuid_or_404` and the `_get_*_or_404` helpers |
+What is refused, and with which words, is in [api/games.md](../api/games.md#game-choice--apigame-choice). The rules behind it:
+
+- The graph's owner must be a game or an h-game (`GRAPH_OWNER_TYPES`) the caller can see; a hidden one answers as a missing one.
+- A choice or a condition stores no kind, whatever was sent. Turning a block into one drops its kind; turning one into a block gives it the kind sent, or `part`.
+- An item never changes group, and a connection joins two items of one game and one group, never an item to itself, and two items at most once.
+- A title and a group's name are trimmed and may not be blank; a blank `content` or mark `note` is stored as NULL.
+- A new item takes `sort_index` after every item of the game, a new connection after the connections already leaving its item, a new group after the game's groups.
 
 ### Rewiring an item - `app/services/domain/game_choice.py`
 
@@ -72,7 +69,7 @@ An item is a `game_choice_node` row (`type`, and `kind` on a block only - a CHEC
 | A game | All four tables' rows for it (foreign keys onto `media`). |
 | A user | Their marks (foreign key onto `users`). |
 
-`clear_save_links` is one `UPDATE note SET fields = fields - 'choice_node' WHERE fields->>'choice_node' = :node_id`, so the rest of each save's fields are left as they were. Saves are personal, so this rewrites other users' rows; that is correct, because the item they named no longer exists.
+`clear_save_links` removes that one key and leaves the rest of each save's fields as they were. Saves are personal, so this rewrites other users' rows; that is correct, because the item they named no longer exists.
 
 ### Personal marks - `write_mark` in `app/services/domain/game_choice.py`
 
@@ -80,7 +77,7 @@ The graph is shared, but whether you have reached an item, and what you thought 
 
 - **Who may write one**: a signed-in account holding `self.personal_notes` - the same gate as a personal note. Anyone else gets `401` "You may not write personal notes." (`_authorize_mark`). The `admin` role has every `self.*` key locked off, so the admin account holds no marks and cannot write one, as it holds no personal notes.
 - **Who sees one**: only its owner. The graph read returns the caller's own marks, and `[]` for a caller who may not hold any (a guest, the `admin` account) (`_viewer_marks_user`).
-- **An upsert of the whole mark**: `PUT` sends `{done, note}`; the row is created or overwritten. A mark that is not done and has no note says nothing, so it is deleted rather than stored, and the response carries `id: null`.
+- **An upsert of the whole mark**: a mark that is not done and has no note says nothing, so it is deleted rather than stored.
 - Marking needs the game visible, as reading it does.
 
 ### The save link
@@ -99,38 +96,15 @@ The graph endpoint does not send saves. The page already holds the viewer's own 
 
 ## API
 
-Router: `app/routers/game_choice.py`, prefix `/api/game-choice`, kept apart from the generic media factory as `media_relation` is. Schemas: `app/schemas/game_choice.py`. Frontend endpoint map: `endpoints.gameChoice` in `frontend/src/api/endpoints.js`.
-
-| Method & path | Auth | Params / body | Response | Errors |
-| --- | --- | --- | --- | --- |
-| `GET /graph` | public, viewer-aware | query `game_id` | `GameChoiceGraphResponse` `{groups, nodes, edges, marks}`. Group: `id, game_id, name, sort_index`. Item: `id, game_id, group_id, type, kind, title, content, sort_index`. Connection: `id, game_id, from_node_id, to_node_id, sort_index`. Mark: `id, node_id, done, note`. Each list ordered by `sort_index`, then creation; marks are the caller's own | `404` game hidden or unknown; `422` not a game |
-| `GET /nodes/{node_id}/tree` | public, viewer-aware | — | `{node_ids}`: the item first, then the rest of its tree in graph order | `404` |
-| `POST /groups` | `manage.catalog` | `game_id, name, sort_index?` | `201` group | `404`; `422` name / not a game |
-| `PATCH /groups/{group_id}` | `manage.catalog` | any of `name, sort_index` | group | `404`; `422` |
-| `DELETE /groups/{group_id}` | `manage.catalog` | — | `204`; its items deleted | `404` |
-| `POST /nodes` | `manage.catalog` | `game_id, group_id?, type? = "block", kind?, title, content?, sort_index?` | `201` item, connected to nothing | `404`; `422` type / kind / title / group / not a game |
-| `PATCH /nodes/{node_id}` | `manage.catalog` | any of `type, kind, title, content, sort_index` | item | `404`; `422` |
-| `DELETE /nodes/{node_id}` | `manage.catalog` | query `with_tree? = false` | `204` | `404` |
-| `POST /nodes/{node_id}/next` | `manage.catalog` | `type? = "block", kind?, title, content?` | `201` the new item | `404`; `422` |
-| `POST /nodes/{node_id}/insert` | `manage.catalog` | as `/next`, plus `position` (`after` / `before`) | `201` the new item | `404`; `422` position / type / kind / title |
-| `POST /nodes/{node_id}/unlink` | `manage.catalog` | `with_tree? = true` | `204` | `404` |
-| `PUT /nodes/{node_id}/mark` | `self.personal_notes` | `done, note?` | `GameChoiceMarkResponse`; `id: null` when the write removed the mark | `401`; `404` |
-| `POST /edges` | `manage.catalog` | `game_id, from_node_id, to_node_id, sort_index?` | `201` connection | `404`; `409` already connected; `422` per the connection rule |
-| `DELETE /edges/{edge_id}` | `manage.catalog` | — | `204` | `404` |
-
-A missing capability is `401`, as everywhere ([authorization.md](../authorization.md)).
+Router: `app/routers/game_choice.py`, prefix `/api/game-choice`, kept apart from the generic media factory as `media_relation` is. Schemas: `app/schemas/game_choice.py`. Every route, its body and its errors are in [api/games.md](../api/games.md#game-choice--apigame-choice). Reading the graph is public and viewer-aware, every graph write needs `manage.catalog`, and a mark needs `self.personal_notes`.
 
 ## Sheets
 
-Four tabs, registered in `app/services/pipelines/tabs.py` right after "Game Copy", for the same reason: each table's `game_id` is a real FK onto `media`. Order: **"Game Choice Group"**, **"Game Choice Node"** (an item may name a group), **"Game Choice Edge"** (both ends are FKs onto items), then **"Game Choice Mark"** (it names one item). Parsers: `parse_game_choice_group_from_sheet`, `parse_game_choice_node_from_sheet`, `parse_game_choice_edge_from_sheet`, `parse_game_choice_mark_from_sheet` in `app/utils/formatter.py`.
+Four tabs, right after "Game Copy": **"Game Choice Group"**, **"Game Choice Node"**, **"Game Choice Edge"**, then **"Game Choice Mark"**. Their order, their parsers, how an older sheet's tabs are read or refused, and how marks are matched are in [google-sheets/tabs-catalogue.md](../external-sources/google-sheets/tabs-catalogue.md). What follows from the model:
 
-- **Groups, items and connections travel with their uuid.** They are written by hand on one machine, and a save's `fields.choice_node` names an item by that uuid, so the Note tab, further down the list, needs nothing translated. A sheet row breaking a CHECK fails the tab at its commit.
-- **An older node tab still Pulls.** A row without `type` is a block, and a block of the old kind `choice` or `scene` reads as a `part`.
-- **An older edge tab is refused.** A tab backed up while an edge could be a branch carries `kind`, `title` or `option`; a branch is now an item, which the node tab has already restored without it, so Pull refuses the whole tab with "This Game Choice Edge tab was backed up before choices and conditions became items. Back up from a machine that has the new graph first, then Pull." (`_refuse_stale_shape` in `pull.py`) rather than restore half a graph.
-- **An older mark tab still Pulls.** A row naming `edge_id` marked a branch, which is now the item carrying the same uuid, so the parser reads it as `node_id`; `RENAMED_HEADERS` lists `edge_id` for the tab, so the header is not reported as unexpected.
-- **Marks are personal and restored like Game Copy.** Pull files every mark under the installation owner (`installation_owner_id`) rather than the `user_id` the sheet carries, which names whichever database wrote it; with no installation owner the row is skipped and reported as `no installation owner` ([google-sheets.md](../external-sources/google-sheets.md#the-installation-owner)). Marks are written through the page on each machine, so the same person's mark carries a different `system_id` here and there: "Game Choice Mark" is in `DERIVED_IDENTITY_KEYS` (`app/services/pipelines/pull.py`) with the natural key `(user_id, node_id)` - what the unique constraint names - so a mark whose uuid is unknown here updates the local mark on the same item rather than inserting beside it.
-
-The full tab list and its ordering contract are in [external-sources/google-sheets.md](../external-sources/google-sheets.md).
+- **Groups, items and connections travel with their uuid**, because they are written by hand on one machine and a save's `fields.choice_node` names an item by that uuid.
+- **An edge tab backed up while an edge could be a branch is refused whole**, rather than restoring half a graph.
+- **Marks are personal and restored like Game Copy**: every mark is filed under the installation owner, whatever `user_id` the sheet carries.
 
 ## Related
 

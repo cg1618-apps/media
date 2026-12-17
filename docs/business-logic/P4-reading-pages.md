@@ -25,7 +25,7 @@
     - Two blocks: This season · not yet out; Next season; each split into Watch when airs / released and Planned to; grouped by type; by release date
     - Not out yet: the type's own status (Not Yet Aired, Not Released, Unreleased); no status → primary release date after today
     - Year-only date: no season → left out; reading types and gated types never shown
-- Followed orders: one row per followed order; done / total; steps in progress; step up next (following an order → below, Orders)
+- Followed orders: one row per followed order; done / total; steps in progress; step up next (following an order → [Orders](P4-reading-pages/entries-and-groups.md#orders-reading-and-following))
 - Pinged: every pinned entry, any status; grouped Watching / Reading / Playing
 - Watching / Reading / Playing: entries whose viewer status is Active, Passive or Paused (games also Anytime); sorted by my rating S..F, then unrated
 

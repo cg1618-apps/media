@@ -38,8 +38,7 @@ whose `else` means "person" mints a `Person` row for a publisher credit.
 than a separate `developer` role: one company that made the work is the same fact
 the anime role records, and a separate key would split one studio's anime and
 game credits across two vocabularies. `director` and `composer` cover `game`
-the same way. `publisher` covers all six types that credit one (anime,
-anime-movie, manga, book, comic, game) for the same reason - see below.
+the same way. `publisher` covers all six types that credit one for the same reason.
 
 **There is no `publisher_tw` or `comic_publisher` vocabulary.** A publisher is
 an entity with a page, not a tag: every such value is a `publisher` credit on
@@ -48,7 +47,7 @@ an entity with a page, not a tag: every such value is a `publisher` credit on
 imprint is arguably a sub-entity of a publisher and the flat `publisher` table
 cannot express that.
 
-**One role, six reader-facing words.** `credit_label("publisher", media_type)`
+**One role, four reader-facing words.** `credit_label("publisher", media_type)`
 returns 台灣代理商 on anime and anime-movie, 台灣出版社 on manga and book,
 出版商 on comic (a comic's publisher is Marvel - the work's *original*
 publisher, not a TW licensor) and 發行商 on game. All six types have an
@@ -64,16 +63,13 @@ exists because a distributor list that offers 木棉花 on a game is wrong in a
 way a studio list is not. `system_option_scope`'s opposite rule (zero rows =
 everywhere) is what makes the two tables read differently.
 
-`seiyuu` is the one row whose credits are **not** stored in `media_credit`:
-`CreditRole` carries a `credited_via` field, `"media_credit"` for every
-other role and `"character_casting"` for `seiyuu`, and `credit_roles_for(media_type)`
-filters to `credited_via == "media_credit"` so `/api/credits` and the sheet
-link-column builder never go looking for seiyuu rows there. A seiyuu still
-gets a `person_role` row (so they appear in dropdowns and under the person library's 聲優 type
-before their first casting exists), but their actual work is
-read through `/api/casting`, keyed off `character_casting` and its
-`character_casting_voice` rows - see
-[systems/credits-and-tags.md](../systems/credits-and-tags.md).
+**`seiyuu` is the one row whose credits are not stored in `media_credit`.** Its
+`credited_via` is `"character_casting"` (`"media_credit"` for every other
+role), so `credit_roles_for(media_type)`, `/api/credits` and the sheet link
+columns leave it out. A seiyuu still gets a `person_role` row (so they appear
+in dropdowns and under the person library's 聲優 type before their first
+casting exists), but their actual work is read through `/api/casting` - see
+[characters.md](../systems/credits-and-tags/characters.md#character-and-character_casting).
 
 The reader-facing word is **derived, not stored**:
 `credit_label(role, media_type)` reads 原作 / Author / Writer for `author` on
@@ -82,21 +78,29 @@ on manga / book / comic / h-comic. One vocabulary, several words.
 
 **Person scope is not option scope.** A person is offered in the union of
 their `person_role` rows' media-type scopes; there is no "offered everywhere"
-state, and a role held with a NULL scope is offered in no dropdown at all. A `system_option` with **zero**
-`system_option_scope` rows, by contrast, IS offered everywhere. The asymmetry
-is deliberate, not an oversight to tidy up: person credits are auto-scoped on
-write, so an "everywhere" state would let the first credit silently narrow the
-person, the way giving an unscoped "Disney+" a `tv-show` row because one TV
-show used it would hide it from the Cartoon dropdown. An option value gains
-scope rows from its uses only once it already carries one (below), so its
-"everywhere" state is safe. `legal_scopes(role)` says
-which media types a role may be scoped to - the types credited with it, then
-its `extra_scopes`; `GET /api/person/role-scopes` serves the map to the admin
-form. An extra scope files a person under a type whose entries carry no such
-credit field: `director` adds `tv-show` and `cartoon`, and `producer` and
-`composer` add `anime-movie`, `movie`, `tv-show` and `cartoon`. It gives no
-entry form a field and no sheet tab a column; it only decides which dropdowns
-would offer the person once such a field exists.
+state, and a role held with a NULL scope is offered in no dropdown at all. A
+`system_option` with **zero** `system_option_scope` rows, by contrast, IS
+offered everywhere. The asymmetry is deliberate, not an oversight to tidy up:
+person credits are auto-scoped on write, so an "everywhere" state would let the
+first credit silently narrow the person to one type. An option value gains
+scope rows from its uses only once it already carries one
+([Scopes](option-rules.md#scopes)), so its "everywhere" state is safe.
+
+**A role may be scoped only to its legal types.** `legal_scopes(role)` is the
+types credited with it, then its `extra_scopes`; `GET /api/person/role-scopes`
+serves the map to the admin form. An extra scope files a person under a type
+whose entries carry no such credit field:
+
+| Role | Extra scopes |
+|---|---|
+| `director` | `tv-show`, `cartoon` |
+| `producer`, `composer` | `anime-movie`, `movie`, `tv-show`, `cartoon` |
+
+An extra scope gives no entry form a field and no
+sheet tab a column; it only decides which dropdowns would offer the person once
+such a field exists.
+
+## Tag fields
 
 `TAG_FIELDS` is the vocabulary of `media_tag.field`; each field reads one
 Tier 2 category:
@@ -131,50 +135,44 @@ label on each entry, so editing one changes who can see the entry. They are
 scoped to all nine `label` types. See
 [systems/credits-and-tags.md](../systems/credits-and-tags.md).
 
-The three H genre fields are shared by the gated types - one vocabulary per
-axis, not one per type - and serve gated types alone, so their **category
-itself is a connection**: every value in `H Genre Plot`, `H Genre Appearance`
-or `H Genre Relation` is hidden from a session that can see none of those
-types, whatever scope rows it has - an unscoped, unused value
-included ([authorization/shared-and-gated.md](../authorization/shared-and-gated.md#shared-records)). They have no
-`LEGACY_SHEET_COLUMN` header; h-comic and hentai credits and tags all surface under
-their own keys.
+### Gated and ungated vocabularies
 
-**Gated and ungated vocabularies are separate.** No tag field's category
-serves a gated type and an ungated one at once, with the one deliberate
-exception of `Platform` (below), so a gated entry never shares a genre or
-theme value, its usage count or its picker with an ungated one. h-game's genre and theme are therefore their own
-fields, `h_game_genre` and `h_game_theme`, reading the gated categories
-`H Game Genre` and `H Game Theme`, while `game_genre` and `game_theme` read
-`Game Genre` and `Game Theme` and serve game alone. The two H Game categories
-serve h-game alone, so they too are a connection of every value in them: a
-value is hidden from a session that cannot see h-game whatever its scopes or
-uses, and both categories are left out of `/api/constants` for such a session
-(`gated_tag_categories` and `hidden_option_categories` in
-`app/services/rbac/gated_types.py`, both derived from `TAG_FIELDS`, so
-nothing else declares the two as gated). They carry **no aliases**: a gated
-type's vocabulary is hand-entered, so IGDB fills neither field on an h-game
-and no source value ever creates or tags one of their values (the alias axis
-under [Tier 2](system-options.md#tier-2-system-options); neither is in `ALIAS_CATEGORIES`).
-DLsite, the h-game's other source, writes no genre either. A fresh database starts both empty - nothing seeds
-them, as nothing seeds the three H Genre categories. Their sheet header and
-API attribute are their keys, `h_game_genre` and `h_game_theme`; Pull also
-reads an older H-Game tab's `game_genre` and `game_theme` columns into them
-(`OLDER_SHEET_HEADERS`), so such a sheet restores its genres into the H
-categories
-([google-sheets.md](../external-sources/google-sheets.md)).
+**They are separate.** No tag field's category serves a gated type and an
+ungated one at once, with the one deliberate exception of `Platform`, so a
+gated entry never shares a genre or theme value, its usage count or its picker
+with an ungated one.
 
-`Platform` is the exception that keeps the ordinary rule. It serves h-comic's
-`original_source` beside ungated types' fields and access rows, so its
-category is not a connection: a value is hidden only through its uses and its
-gated scopes.
+- **The three H genre fields** are shared by the gated types - one vocabulary
+  per axis, not one per type.
+- **h-game's genre and theme are their own fields**, reading `H Game Genre` and
+  `H Game Theme`, while `game_genre` and `game_theme` serve game alone.
+- **A gated category is itself a connection**: every value in the five is
+  hidden from a session that can see none of the types it serves, whatever its
+  scopes or uses - an unscoped, unused value included
+  ([shared records](../authorization/shared-and-gated.md#shared-records)) - and
+  the category is left out of `/api/constants` for such a session. Both follow
+  from `TAG_FIELDS` (`gated_tag_categories` and `hidden_option_categories` in
+  `app/services/rbac/gated_types.py`), so nothing else declares one as gated.
+- **The two H Game categories carry no aliases** and nothing seeds any of the
+  five: a gated type's vocabulary is hand-entered, so IGDB fills neither field
+  on an h-game, and DLsite, its other source, writes no genre either.
+- **Headers.** The gated fields have no `LEGACY_SHEET_COLUMN` header; their
+  sheet header and API attribute are their keys, as for every h-comic and
+  hentai credit and tag. Pull also reads an older H-Game tab's `game_genre` and
+  `game_theme` columns into the H fields (`OLDER_SHEET_HEADERS`).
+- **`Platform` keeps the ordinary rule.** It serves h-comic's `original_source`
+  beside ungated types' fields and access rows, so its category is not a
+  connection: a value is hidden only through its uses and its gated scopes.
 
-The five game fields mirror IGDB's own four fields plus one that is not an
-IGDB field: genre, theme, mode and platform carry `system_option_alias` rows
-against source `igdb`, while combat mode (PvE / PvP) is hand-entered and
-alias-free. All five serve game alone. None of the five has a `LEGACY_SHEET_COLUMN` entry - **`LEGACY_SHEET_COLUMN`
-has no `game` rows at all**, so every game credit and tag surfaces under its
-own key, in the API and in the sheet alike.
+### Game fields
+
+Genre, theme, mode and platform mirror IGDB's own four fields and carry
+`system_option_alias` rows against source `igdb`; combat mode (PvE / PvP) is
+not an IGDB field and is hand-entered. **`LEGACY_SHEET_COLUMN` has no `game`
+rows at all**, so every game credit and tag surfaces under its own key, in the
+API and in the sheet alike.
+
+### Character tags
 
 `CHARACTER_TAG_FIELDS` is the vocabulary of `character_tag.field`: a
 character's two tag lists, each reading one Tier 2 category.
@@ -185,11 +183,13 @@ character's two tag lists, each reading one Tier 2 category.
 | `trait` | Trait | `Character Trait` |
 
 They are deliberately not `TagField`s. `TAG_FIELDS` is keyed by entry media
-types, and `gated_tag_categories`, `extract_system_options` and the entry
-tabs' sheet columns all walk it; a character belongs to no media type, so
-each of these is one vocabulary for every character - never gated, never
-scoped. The key is also the character's API attribute and its Character-tab
-sheet header. See [systems/credits-and-tags/characters.md](../systems/credits-and-tags/characters.md#character-tags).
+types, and `gated_tag_categories`, `extract_system_options` and the entry tabs'
+sheet columns all walk it; a character belongs to no media type, so each of
+these is one vocabulary for every character - never gated, never scoped. The
+key is also the character's API attribute and its Character-tab sheet header.
+See [characters.md](../systems/credits-and-tags/characters.md#character-tags).
+
+### The source fields
 
 `original_source` and `exclusive_source` both read `Platform`, the
 vocabulary that also serves `media_source` access rows, and
@@ -201,22 +201,25 @@ the sheet header `source_official` (`LEGACY_SHEET_COLUMN`), while `movie`
 surfaces it as `original_source` — see the response-attribute note in
 [data-model/virtual-fields.md](../data-model/virtual-fields.md#virtual-fields-on-media-entries).
 
+## Tags and common options in the admin
+
 `TAG_CATEGORIES` (served as `/api/constants` `tag_categories`): `Genre Main`,
 `Genre Sub`, `Label`, `Game Genre`, `Game Theme`, `H Game Genre`,
 `H Game Theme`, `H Genre Plot`, `H Genre Appearance`, `H Genre Relation`,
-`Character Appearance`, `Character Trait` and `H-Comic Highlight Label` — the subset of the categories below that the admin Add /
+`Character Appearance`, `Character Trait` and `H-Comic Highlight Label` — the subset of the [option categories](kinds.md#option-categories) that the admin Add /
 Modify / Delete pages offer under their **Tags** sub-tab instead of
-**Options**. The split is navigation only: every sub-tab is the same form
+**Options**.
+
+The split is navigation only: every sub-tab is the same form
 over the same `system_option` rows, and nothing in the data or the API marks
 a category as a tag. The list is written out, not derived — what puts a
 category here is that its values read as tags *on* the work or the character
 they are attached to, while `Platform` and the Comic vocabularies name an
 outside party and `Game Mode`, `Combat Mode`, `Game Platform` and `Exclusive
 Platform` say how or where a game is played. A new category is therefore not
-automatically a tag. The two H Game and the three H Genre categories are
-withheld from `tag_categories` as from `option_categories` for a session that
-can see none of the types they serve - h-game alone for the H Game two. The
-Tags sub-tab's picker reads its categories under five headings - **Tags**,
+automatically a tag.
+
+The Tags sub-tab's picker reads its categories under five headings - **Tags**,
 **Game**, **H Game**, **H Genre** and **Character** - the `TIER2_GROUPS` they
 belong to.
 
@@ -228,8 +231,7 @@ its values are added on the Add page and edited on the Modify page, and
 nothing creates one from what was typed into the field it suggests for - the
 field stores its text as typed whether or not the list holds it. That is what
 separates it from a tag category, whose typed values are created on save. It
-is every category the note registry suggests from (`NOTE_OPTION_CATEGORIES`,
-below) plus `Guide Source`, `Needs Work Note` and `Country`, and the sub-tab's picker groups them:
+is every category the note registry suggests from ([`NOTE_OPTION_CATEGORIES`](kinds.md#option-categories)) plus `Guide Source`, `Needs Work Note` and `Country`, and the sub-tab's picker groups them:
 
 | Group | Categories |
 |---|---|

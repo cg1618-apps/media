@@ -32,40 +32,35 @@ unreadable (`sheet_unavailable`) rather than empty. Procedure:
 [switching-environments.md](../../switching-environments.md#refreshing-a-development-database-from-production).
 
 **One Pull at a time, and never during a Backup, a Fill, a Replace or a
-Calculate.** `start_pull` takes `PULL_LOCK_KEY`, then refuses if
-`BACKUP_LOCK_KEY` is held — a Backup rewrites the sheet tab by tab, so a Pull
-reading it then would restore from a sheet half old and half new — or if
-`PIPELINE_LOCK_KEY` is held, since a Fill, Replace or Calculate would write over
-the rows the Pull restores ("A fill, replace or calculation is running. Pull
-once it has finished."). Each refusal raises `PullAlreadyRunning` before any tab is
-read, and the route answers **409**. The held lock is read from `pg_locks`
-rather than by taking it, so checking never refuses the lock's owner. Of a
-Pull and a Backup that start in the same instant, each takes its own lock
-first and then sees the other's, so both refuse; neither can run beside the
-other. A running Pull also refuses every Fill, Replace and Calculate, and
-Clean Orphans' delete ([data-actions.md](../../data-actions.md#which-runs-refuse-which)).
+Calculate**, in either direction
+([which runs refuse which](../../data-actions.md#which-runs-refuse-which)): the
+route answers **409** before any tab is read (`PullAlreadyRunning`: "A fill,
+replace or calculation is running. Pull once it has finished."). A Backup
+rewrites the sheet tab by tab, so a Pull reading it then would restore from a
+sheet half old and half new; a Fill, Replace or Calculate would write over the
+rows the Pull restores. The held lock is read from `pg_locks` rather than by
+taking it, so checking never refuses the lock's owner.
 
-**Calculate All follows a Pull.** A Pull derives nothing, so a Pull - all or
-an area - that returned, neither crashed nor left a tab unread, is followed by
-Calculate All, trigger `Auto`, on the same thread and still under the Pull's
-lock: it is part of the Pull and never refused by it. Rows not restored,
-ambiguous names and every other warning still trigger it; a crash or an unread
-tab does not, and derived values wait for the next Calculate All. The stream
-sends one more `processing` event, `current_entry` `Calculate All`, before the
-result; a Calculate that fails turns the result into a `warning` whose message
-ends `Calculate All failed: {error}`, and its own rows say which step.
+**Calculate All follows a Pull**, because a Pull derives nothing
+([when it runs](../../data-actions/calculate.md#when-it-runs-and-when-it-is-refused)):
+on the same thread, under the Pull's lock, trigger `Auto`.
 
-**The routes stream, and the Pull outlives them.** A Pull All reads every tab
-of the sheet, longer than the tunnel's ~100-second idle window, so `/pull` and
-`/pull/areas/{area}` work as Backup's route does: `start_pull` checks the area
-(an unknown one is **400** before anything starts), claims the lock, and runs
-the Pull on a thread with its own session, and `_relay` streams what it emits
-with the same 15-second keepalive. Both emit one `processing` event per tab
-they pull (through `on_progress`). The last event is the run's own result
-dict, unchanged - the shape under [Pull All](#pull-all--execute_pull_all) -
-or `{"status": "error", "message"}` when the run raised. A dropped connection
-stops the events, not the Pull, which finishes and writes its log rows
-anyway.
+- Rows not restored, ambiguous names and every other warning still trigger it.
+  A crash or an unread tab does not, and derived values wait for the next
+  Calculate All.
+- The stream sends one more `processing` event, `current_entry` `Calculate
+  All`, before the result.
+- A Calculate that fails turns the result into a `warning` whose message ends
+  `Calculate All failed: {error}`, and its own rows say which step.
+
+**The routes stream, and the Pull outlives them**, as
+[Backup's](backup.md) does and for the same reason. `start_pull` checks the
+area (an unknown one is **400** before anything starts), claims the lock, and
+runs the Pull on a thread with its own session. One `processing` event goes out
+per tab. The last event is the run's own result dict, unchanged - the shape
+under [Pull All](#pull-all--execute_pull_all) - or `{"status": "error",
+"message"}` when the run raised. A dropped connection stops the events, not the
+Pull, which finishes and writes its log rows anyway.
 
 ## Pull All — `execute_pull_all`
 

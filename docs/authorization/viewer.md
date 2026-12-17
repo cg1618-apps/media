@@ -23,12 +23,14 @@ database"; only the cover route's viewer
 per-user read and write keys on, and it is why a guest sees no list at all —
 see [What a guest sees](guests.md#what-a-guest-sees).
 
-- Reads the `access_token` cookie, decodes the JWT (which carries `sub`,
-  `sv` and a decorative `role` and `mode`), loads the user, and **drops it -
-  resolving as the guest - unless the account is `active` and the token's
-  `sv` equals `users.session_version`** (`session_is_current`; see
-  [authentication/accounts.md](../authentication/accounts.md#sessions-and-their-revocation)). Then
-  it takes `user.role_ref` or the guest role, and resolves the access mode.
+- Reads the `access_token` cookie, loads the user, and **drops it - resolving
+  as the guest - unless the session is still current**
+  ([Sessions and their revocation](../authentication/accounts.md#sessions-and-their-revocation)).
+  Then it takes the account's role, or the guest role, and resolves the access
+  mode.
+- **Never raises.** Missing/garbage/expired cookie, deleted user, deleted role,
+  any exception → `GUEST_FALLBACK` (no permissions). Fails closed; this is what
+  lets `/api/auth/me` and the public routes share it.
 - **Which mode**: the `access_mode` cookie's mode if that cookie holds a live
   override minted for this account, otherwise the mode keyed by the account's
   `mode_default`, read from the database. The login token's `mode` claim is not read. An
@@ -46,9 +48,9 @@ no token    ->  the `safe` mode by key, or EMPTY SET if it is missing
 ```
 
 An override **names a choice, not a grant**: whether the account may still use
-that mode is re-resolved from the database on every request, exactly as the
-role already is, so lowering a ceiling or ticking a denial takes effect on the
-viewer's next request even with a live cookie. A ceiling lowered under a
+that mode is re-resolved from the database on every request, so lowering a
+ceiling or adding a denial takes effect on the viewer's next request even with
+a live cookie. A ceiling lowered under a
 switched-to mode drops the switch: the session falls back to the account's
 default, which `set_mode_ceiling` never lets sit above the new ceiling, and
 `/api/auth/me` clears the `access_mode` cookie so raising the ceiling again
@@ -67,54 +69,38 @@ Fallbacks that go to the **empty set**, each for a reason worth keeping:
   account's. The admin account is always this case.
 - A missing `safe` mode gives a guest nothing, rather than everything. A
   misconfiguration must hide, not publish.
-- **Never raises.** Missing/garbage/expired cookie, deleted user, deleted role,
-  any exception → `GUEST_FALLBACK` (no permissions). Fails closed; this is what
-  lets `/api/auth/me` and the public routes share it.
+
+**The dependencies:**
+
 - `get_viewer` is the `Depends` form (deduped per request);
   `require_permission(name)` is a dependency factory.
-- `app/services/rbac/resolver.py` binds the capability gates at import time,
-  one per capability: `require_admin_authz`, `require_manage_catalog`,
-  `require_manage_pipelines`, and the admin's pages'
-  `require_manage_announcements`, `require_manage_options`,
-  `require_manage_images` and `require_manage_resources` — each
-  `require_permission(<name>)`, else **401**. The view gates and the two
-  request gates, `require_file_requests` (`self.requests`) and
-  `require_handle_requests` (`manage.requests`), are bound the same way. There is no single "is an admin" dependency, deliberately: routers
-  depend on these by name rather than calling `require_permission` inline, so
-  swapping a router's gate is a one-word edit and grepping for a capability
-  finds every route holding it. A valid token for a deleted user, or for a
-  role that lost the permission, is rejected.
-- `app/dependencies.py::get_current_user_id` asks a different question from
-  the other three: not "does this viewer hold a permission" but "is there an
-  account at all". It returns `viewer.user_id` or **401**. Routes under
-  `/api/plan-next` and `/api/seasonal` take it *in addition to* their
-  `self.list` gate, because they need the id to scope the row they read or
-  write, not because being signed in is sufficient.
-  `app/services/rbac/resolver.py::viewer_user_id(viewer)` is the non-raising
-  companion for the handful of routes that stay public and must simply show
-  nothing per-user - the entry `watch_next` / `read_next` flags and the
-  `seasonal` bucket of `/api/search`. It returns the viewer's own id or `None`,
-  and there is deliberately **no fallback to another account**.
-- The frontend counterpart is `ProtectedRoute`'s `requireAuth` prop
-  (`frontend/src/components/layout/ProtectedRoute.jsx`), which gates on
-  `username` rather than on `has(permission)`. No route uses it: `/plan`,
-  `/completions` and `/settings` ask `permission="self.list"`, and
-  `/seasonal`, `/seasonal/:seasonal_id` and `/future-releases` ask any
-  ordinary `media_type.*`, since each has a catalogue version for a viewer
-  without a list; `/statistics` asks `view.statistics`.
-- `/api/auth/me` returns `is_admin` (`manage.catalog`, so false for the
-  admin account), `username`, `role`, `permissions` (sorted);
-  `AuthContext.jsx` builds a `Set` and exposes `has()`, a plain membership
-  test.
-  It also returns `visible_gated_types`, the sorted gated media types this
-  session may see (`gated_types.visible_gated_types`) - `["h-comic", "h-game",
-  "hentai"]` in `unrestricted`, which shows every label, and `[]` in every
-  other mode, none of which shows a gated type's label. It names
-  only the seeable
-  ones, so a session that cannot see a gated type is not told it exists.
-  And it returns `features`, the account's feature switches by name
-  ([Per-account feature switches](permissions.md#per-account-feature-switches));
-  `AuthContext.jsx` exposes `hasFeature()` over it.
+- The capability, view and request gates are bound at import time in
+  `app/services/rbac/resolver.py`, each `require_permission(<name>)`, else
+  **401** — see
+  [The capability gates](../authentication.md#the-capability-gates-appservicesrbacresolverpy).
+  The two request gates are `require_file_requests` (`self.requests`) and
+  `require_handle_requests` (`manage.requests`).
+- `app/dependencies.py::get_current_user_id` asks a different question: not
+  "does this viewer hold a permission" but "is there an account at all". It
+  returns `viewer.user_id` or **401**. Routes under `/api/plan-next` and
+  `/api/seasonal` take it *in addition to* their `self.list` gate, because they
+  need the id to scope the row they read or write.
+- `resolver.viewer_user_id(viewer)` is the non-raising companion for the routes
+  that stay public and must simply show nothing per-user - the entry
+  `watch_next` / `read_next` flags and the `seasonal` bucket of `/api/search`.
+  It returns the viewer's own id or `None`, and there is deliberately **no
+  fallback to another account**.
+
+**What the SPA is told** is `/api/auth/me`
+([api/authorization.md](../api/authorization.md#get-apiauthme-extended)).
+`AuthContext.jsx` exposes `has()`, a plain membership test over `permissions`,
+and `hasFeature()` over `features`.
+
+`ProtectedRoute`'s `requireAuth` prop gates on `username` rather than on a
+permission. No route uses it: `/plan`, `/completions` and `/settings` ask
+`permission="self.list"`; `/seasonal`, `/seasonal/:seasonal_id` and
+`/future-releases` ask any ordinary `media_type.*`, since each has a catalogue
+version for a viewer without a list; `/statistics` asks `view.statistics`.
 
 ### Cache (`cache.py`)
 
@@ -130,13 +116,10 @@ and one `bump()` that clears all of them:**
 
 The role and mode caches are keyed on the thing that is SHARED, never on the
 account: adding the user to a key would make them unbounded in accounts and
-destroy the sharing that makes them worth having. Denials belong to the
-account, so that cache is keyed by user id and bounded by the accounts that
-have signed in. `cache.bump()` clears all three — a
-`bump()` that cleared only the first would leave an edited mode or a pruned denial live until
-restart, and would leak mode state between tests in a way whose failures are
-random and order-dependent — and advances `cache.generation()`, which the
-cover route's cache below keys its validity on.
+destroy the sharing that makes them worth having. `cache.bump()` clears all
+three — one that cleared only the first would leave an edited mode or a pruned
+denial live until restart — and advances `cache.generation()`, which the cover
+route's cache below keys its validity on.
 
 **Who calls `bump()`:** every write in `roles.py`, `access_modes.py`, and
 `users.py` (create, update, delete, and `PUT /{id}/access-modes`);
@@ -151,20 +134,14 @@ until its own restart and would need a short TTL instead.
 
 ### The cover route's viewer cache (`cover_viewer.py`)
 
-A library page fires a hundred or more `GET /api/covers/...` at once. Each one
-resolving its own viewer cost two to four queries (account, default grant,
-active grant, mode — or for a guest, the guest role and `safe`) and its hiding
-state one or two more (`content_label` for `hidden_label_ids`, then the
-gated-type key lookup for a shared-record cover), before the one or two queries
-about the image itself; each held a worker thread and a pooled connection
-while it did, so ordinary API requests queued behind the images. So
+A library page fires a hundred or more `GET /api/covers/...` at once. If each
+resolved its own viewer, that would be three to six queries before the ones
+about the image itself, each holding a worker thread and a pooled connection,
+and ordinary API requests would queue behind the images. So
 `routers/covers.py` depends on `cover_viewer.get_cover_viewer` instead of
 `get_viewer`, which keeps the resolved viewer **and** its precomputed
 `hidden_labels` / `hidden_gated` for **5 seconds**. Every other route still
-resolves on every request — the cache is scoped to the one route where the
-repetition is, and no route that writes ever sees a cached viewer. A warm cover
-request runs only its own queries: the `media` lookup and, when the session
-hides anything, the one probe.
+resolves on every request, so no route that writes ever sees a cached viewer.
 
 | | |
 |---|---|
@@ -187,26 +164,21 @@ need one there; this cache's TTL bounds only this cache.
 
 ## Admin routes
 
-| Method & path | Notes |
-|---|---|
-| `GET /api/roles/`, `GET /api/roles/{id}` | with `permissions` and `user_count` |
-| `GET /api/roles/catalog` | the vocabulary grouped by family — the editor grid is built from it, never mirrored in the SPA. **Five families only**: `admin`, `manage`, `media_type`, `self`, `view`. Content labels and field groups are not offered, because a role cannot express "minus this label" — permission resolution is a union |
-| `PATCH /api/roles/{id}` | label/description/sort_order only; no role can be renamed |
-| `PUT /api/roles/{id}/permissions` | replaces the set; 422 unknown, 409 if the payload holds a locked-off grant or drops a locked-on one — so any change at all to the `admin` role, whose row is wholly locked |
-| `GET/POST/PATCH/DELETE /api/users/…` | `role_id` must exist (422), and on create or a role change must be `user` or `super` (422); a new username or password that fails the checks in `security.py` 422; a username taken ignoring case 409; `PATCH` takes `status` `active` / `disabled` and the four `feature_*` switches, 409 for switching one on for an account that is not `user` or `super` |
-| `POST /api/users/{id}/reset-link` | a one-time reset link, returned once; 409 for an account that is not active or is shared. See [authentication/accounts.md](../authentication/accounts.md#reset-links) |
-| `GET /api/content-labels/` | the label reference, read with `admin.authz` **or** `manage.catalog` — see [api/authorization.md](../api/authorization.md#apicontent-labels). No route creates, renames or deletes a label |
-| `GET/PUT /api/content-labels/entry/{media_type}/{entry_id}` | list / replace an entry's label keys; `nsfw` is added beside a label that brings it. 400 unknown type, 404 entry, 422 unknown label, 422 a set dropping `nsfw` while a label that brings it stays, 422 a set naming a gated label the type may not carry (`h-game` on a hentai, any gated label on an ungated type), 422 a set without the required label on a gated entry (`h-comic` on an h-comic, `h-game` on an h-game, `hentai` on a hentai) |
-| `GET/PUT /api/content-labels/collection/{collection_id}` | the same for a collection, `nsfw` rule included; 404 a missing or hidden collection. No gated-type rule: a collection has no type |
-| `GET/PUT /api/content-labels/franchise/{franchise_id}` | the same for a franchise, `nsfw` rule included; 422 a set without the required label on a franchise whose type includes `H-Comic` / `H-Game` / `Hentai` |
-| `GET/PUT /api/content-labels/series/{series_id}` | the same for a series, `nsfw` rule included; 404 a missing or hidden series. No gated-type rule |
+| Routes | Gate | Reference |
+|---|---|---|
+| `/api/roles*` | `admin.authz` | [api/authorization.md](../api/authorization.md#apiroles--admin) |
+| `/api/users*` | `admin.authz` | [api/accounts.md](../api/accounts.md#apiusers--admin), [access modes](../api/authorization.md#put-apiusersidaccess-modes--admin-adminauthz) |
+| `/api/access-modes*` | `admin.authz` | [api/authorization.md](../api/authorization.md#apiaccess-modes--admin-adminauthz) |
+| `GET /api/content-labels/` | `admin.authz` **or** `manage.catalog` | [api/authorization.md](../api/authorization.md#apicontent-labels) |
+| `GET` / `PUT /api/content-labels/{entry,collection,franchise,series}/...` | `manage.catalog` | the same |
 
-`ContentLabelResponse` carries no `permission` field: a label is not a
-permission. It decides which objects a mode shows, on the object axis; no role
-holds one. The reference shows the label's `key`.
-
-The role and user routes are behind `require_admin_authz`, and every write
-calls `cache.bump()`; the label routes are gated as their rows say.
+- The role editor's grid is built from `GET /api/roles/catalog`, never mirrored
+  in the SPA. It offers five families only: content labels and field groups are
+  left out, because a role cannot express "minus this label" — permission
+  resolution is a union.
+- `ContentLabelResponse` carries no `permission` field: a label is not a
+  permission, and no role holds one.
+- A collection and a series have no gated-type rule, because neither has a type.
 
 ### The pipeline routers gate on the ROLE only
 
@@ -237,35 +209,26 @@ either needs closing, close it at the route (filter the report, add an
 other four pipelines never read.
 
 This does **not** contradict "a mode never changes which kinds of operation an
-account may perform". A pipeline's object set is every entry, declared and not
-negotiable; the mode still only decides which objects an operation reaches, and
-it is the *operation* that refuses to run against a subset, because a partial
-Backup is not a smaller version of the job. `viewer.has(manage.pipelines)`
-answers the same in `safe` as in `unrestricted`.
+account may perform". A pipeline's object set is every entry, and it is the
+*operation* that refuses to run against a subset, because a partial Backup is
+not a smaller version of the job.
 
 ### Guards on users (`app/routers/users.py`)
 
-- **Self-delete:** deleting your own account → **409**.
-- **Self-disable:** disabling your own account → **409** `You cannot disable
-  yourself.`
-- **The admin account is never deleted** → **409** `The admin account cannot
-  be deleted.` Together with its fixed role, this is what keeps an
-  installation administrable; there is no count of administering accounts.
-- **The admin account has no mode**: `PUT /api/users/{id}/access-modes` on it
-  → **409** `The admin account has no mode.`
-- **A pending registration is not edited here** → **409**; it is approved or
-  declined.
-- **An account is given `user` or `super`, nothing else** (`ASSIGNABLE_ROLE_NAMES`):
-  creating an account in, or moving one to, `admin`, `guest` or `shared` →
-  **422**.
-- **The admin account's role and a shared account's role are fixed**:
-  changing either — the admin's own included — → **409** `The admin account's
-  role is fixed.` / `A shared account's role is fixed.`
-- **A shared account is never deleted** → **409** `A shared account cannot be
-  deleted. Disable it instead.`; disabling it is allowed.
-- **Setting a shared account's password is allowed** — the admin is the only
-  one who can, since the role cannot hold `self.password`.
-- **A feature switch is a `user` or `super` account's**: switching one on
-  for any other account — the admin's, a shared one — → **409** `Only a user
-  or super account can have a feature switched on.` Switching one off is
-  always allowed, and a role change between `user` and `super` keeps them.
+The status code and message of each refusal is
+[api/accounts.md](../api/accounts.md#apiusers--admin). What is refused, and why
+where it is not obvious:
+
+- Deleting or disabling your own account.
+- Deleting the admin account. Together with its fixed role, this is what keeps
+  an installation administrable; there is no count of administering accounts.
+- Giving the admin account a mode, and changing its role or a shared account's
+  role.
+- Deleting a shared account; disabling it is allowed. Setting its password is
+  allowed too — the admin is the only one who can, since the role cannot hold
+  `self.password`.
+- Editing a pending registration: it is approved or declined.
+- Giving any account a role but `user` or `super` (`ASSIGNABLE_ROLE_NAMES`).
+- Switching a feature on for an account that is not `user` or `super`.
+  Switching one off is always allowed, and a role change between `user` and
+  `super` keeps them.

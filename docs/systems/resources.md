@@ -9,7 +9,8 @@ The page: [P4](../business-logic/P4-reading-pages.md#resources-page).
 The Resources page is one site-wide page of notes: links, plain text, and
 text with links in it, organised into groups that nest to any depth. It
 belongs to no entry, franchise or user - there is exactly one page, and
-everyone who can read it reads the same tree. The page itself is described in `docs/frontend/pages.md`.
+everyone who can read it reads the same tree. The page itself is in
+[frontend/pages/other-pages.md](../frontend/pages/other-pages.md#resources--resources).
 
 ## Model
 
@@ -17,9 +18,7 @@ One table, `resource_node` (`app/models/resource.py`, `ResourceNode`). Every
 node is a row; the tree is the `parent_id` column.
 
 Every column and constraint is in
-[data-model/notes-quotes-resources.md](../data-model/notes-quotes-resources.md#resource_node). `parent_id` is
-`ON DELETE CASCADE` and `DEFERRABLE INITIALLY DEFERRED`; NULL is the top
-level.
+[data-model/notes-quotes-resources.md](../data-model/notes-quotes-resources.md#resource_node).
 
 Groups and items are one table rather than two because they share one order:
 inside a group, a sub-group can sit between two items, and two tables would
@@ -45,14 +44,14 @@ string as given.
 - **A new node appends** after its siblings, at `max(sort_index) + 1.0`
   among the children of its parent (or among the top level).
 - **Reorder names the whole sibling list.** `PATCH /reorder` takes a parent
-  and the complete new order of its children; every listed node is moved
-  under that parent and given its position (0.0, 1.0, …) as `sort_index`. So
-  one call reorders siblings, and one call moves a node into another group -
-  the list is the target group's children with the arrival placed where it
-  landed. The list must name **every** node already under the parent: a partial
-  list would leave the unnamed nodes at stale indexes interleaved with the new
-  ones, so it is refused (422) rather than half-applied. The group a node left
-  keeps its remaining indexes, gaps included, which orders them the same.
+  and the complete new order of its children, so one call reorders siblings,
+  and one call moves a node into another group - the list is the target group's
+  children with the arrival placed where it landed.
+  - It must name **every** node already under the parent: a partial list would
+    leave the unnamed nodes at stale indexes interleaved with the new ones, so
+    it is refused (422) rather than half-applied.
+  - The group a node left keeps its remaining indexes, gaps included, which
+    orders them the same.
 - **No cycles.** A group cannot be moved under itself or under any of its
   descendants (422): the target parent's ancestor chain must not contain any
   node being moved.
@@ -65,21 +64,9 @@ string as given.
 
 ## API
 
-Router: `app/routers/resources.py`, prefix `/api/resources`. Full table in
-`docs/api.md`.
-
-| Method | Path | Gate |
-|---|---|---|
-| GET | `/api/resources` | `manage.resources` (`require_manage_resources`) |
-| POST | `/api/resources` | `manage.resources` |
-| PATCH | `/api/resources/reorder` | `manage.resources` |
-| PATCH | `/api/resources/{system_id}` | `manage.resources` |
-| DELETE | `/api/resources/{system_id}` | `manage.resources` |
-
-Every node in a response has the same shape: `system_id`, `parent_id`,
-`kind`, `title`, `content`, `sort_index`, `created_at`, `updated_at` and
-`children` (always `[]` on a write's response). `/reorder` is declared before
-`/{system_id}` so the dynamic route does not take "reorder" as an id.
+Router: `app/routers/resources.py`, prefix `/api/resources`. Every route needs
+`manage.resources`; bodies, refusals and the node's shape:
+[api/quotes-memes-resources.md](../api/quotes-memes-resources.md#resources--apiresources).
 
 ## Who may read and write
 
@@ -90,7 +77,7 @@ every route, reads included. It is its own key rather than `manage.catalog`
 so that the admin, which writes no catalogue row, keeps the page. There is
 nothing for a content label to hide - a node names no entry, franchise or
 series - so no visibility filter applies, and every holder reads the whole
-tree. See `docs/authorization.md`.
+tree.
 
 ## Sheets
 
@@ -116,8 +103,4 @@ Details of the tab registry and Pull are in
 
 ## Related
 
-- `docs/data-model.md` — `resource_node`
-- `docs/api.md` — Resources
-- `docs/authorization.md` — `manage.resources`
-- `docs/external-sources/google-sheets.md` — the `Resources` tab
 - `tests/api/test_resources.py`, `tests/api/test_resources_sheets.py`

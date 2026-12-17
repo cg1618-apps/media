@@ -36,28 +36,26 @@ sending back what it was served) is not stored, and a write naming any other
 value is refused (422) - it could not take effect while the relation stands.
 
 The SPA follows `animation_status_source` (`frontend/src/lib/hComicAnimation.js`).
-While it is `derived`, the h-comic detail page shows the status with "Derived
-from" and a link to each adapting hentai - read from the rows its Related
-entries card already loaded (`RelationsSection`'s `onRows`), so naming them
-costs no request - and the h-comic form shows the value read-only and leaves
-`animation_status` out of the body it sends (`hComicFieldsPayload`). A
-hand-set status is an ordinary select.
+While it is `derived`, the detail page shows the status with "Derived
+from" and a link to each adapting hentai, and the form shows the value
+read-only and does not send it. A hand-set status is an ordinary select.
 
 ## H-Game fields (`app/services/domain/h_game.py`)
 
-The fixed-choice fields carry closed vocabularies from `app/utils/constants.py`
-([options.md](../options.md)), not system options:
+The fixed-choice fields carry closed vocabularies from `app/utils/constants.py`,
+not system options; the values are in
+[options/constants.md](../options/constants.md#apputilsconstantspy):
 
-| Column | Shape | Values |
+| Column | Shape | Vocabulary |
 |---|---|---|
-| `playstyle` | single | `H_GAME_PLAYSTYLES`: `ADV`, `VN`, `RPG`, `SLG`, `ACT`, `Other` |
-| `language_availability` | single | `H_GAME_LANGUAGE_AVAILABILITY`: `官方中文`, `非官方中文`, `中文補丁`, `無中文` |
-| `dialogue_audio` | JSONB list | `H_GAME_AUDIO_AVAILABILITY`: `一般對話`, `H場景` - which parts are voiced |
+| `playstyle` | single | `H_GAME_PLAYSTYLES` |
+| `language_availability` | single | `H_GAME_LANGUAGE_AVAILABILITY` |
+| `dialogue_audio` | JSONB list | `H_GAME_AUDIO_AVAILABILITY` - which parts are voiced |
 | `sound_effect` | JSONB list | `H_GAME_AUDIO_AVAILABILITY` - which parts have sound effects |
-| `h_presentation` (H 演出形式) | JSONB list | `H_GAME_H_PRESENTATIONS`: `靜態`, `動態`, `間接互動`, `直接互動`, `null`, `unknown` - `null` and `unknown` are options the owner picks, stored as those strings - not the column's null |
-| `art_style` | JSONB list | `H_GAME_ART_STYLES`: `2D`, `2.5D`, `3D`, `Pixel`, `Live2D`, `Live-action-like`, `Live-action` - what the game looks like; `h_presentation` is how the H scenes are delivered, and the two are recorded independently |
-| `h_art_style` (H 演出 art style) | JSONB list | `H_GAME_H_ART_STYLES`: `2D`, `Live2D`, `2.5D`, `3D模型`, `Pixel`, `Live-action-like`, `Live-action`, `null`, `unknown` - what the H scenes look like, beside `art_style`, which is the whole game's look |
-| `platform` | JSONB list | `H_GAME_PLATFORMS`: `Steam`, `DLsite`, `Nintendo`, `Other` - hand-set, never filled from IGDB, and not Game's `game_platform` tag field |
+| `h_presentation` (H 演出形式) | JSONB list | `H_GAME_H_PRESENTATIONS` - how the H scenes are delivered |
+| `art_style` | JSONB list | `H_GAME_ART_STYLES` - what the whole game looks like, recorded independently of `h_presentation` |
+| `h_art_style` (H 演出 art style) | JSONB list | `H_GAME_H_ART_STYLES` - what the H scenes look like |
+| `platform` | JSONB list | `H_GAME_PLATFORMS` - hand-set, never filled from IGDB, and not Game's `game_platform` tag field |
 | `all_cg` | string | `GAME_COMPLETION_FLAGS`, as Game's `all_endings` |
 
 Each is a fixed choice
@@ -70,24 +68,18 @@ have: `hours_played`, `metacritic_score`, `metacritic_user_score`,
 `all_achievements`, `all_collected`.
 
 An h-game's tag fields are five, each a gated vocabulary hidden whole from a
-session that cannot see h-game: **Genre** (`h_game_genre`, `H Game Genre`),
-**Theme** (`h_game_theme`, `H Game Theme`), and the three H genres shared
-with h-comic and hentai (`h_genre_plot`, `h_genre_appearance`,
-`h_genre_relation`). Genre and theme are h-game's own, separate from game's
-`game_genre` / `game_theme` (`Game Genre` / `Game Theme`, game alone), so an
-h-game never shares a genre value or its usage count with a game. All five
-are hand-entered: IGDB tags an h-game with nothing, since none of the five
-has an alias to resolve an IGDB name through, and DLsite writes no genre. A
-value typed into the form that its vocabulary lacks is created on save, as
-on every tag field ([options/credits-and-tags.md](../options/credits-and-tags.md#credit-roles-and-tag-fields-apputilscredit_rolespy)).
+session that cannot see h-game: **Genre** (`h_game_genre`), **Theme**
+(`h_game_theme`), and the three H genres shared with h-comic and hentai
+(`h_genre_plot`, `h_genre_appearance`, `h_genre_relation`). All five are
+hand-entered, and no value is shared with a game
+([options/credits-and-tags.md](../options/credits-and-tags.md#gated-and-ungated-vocabularies)).
 
 ## Book unit structure (`book_unit`, `BOOK_UNIT_KINDS_BY_TYPE`)
 
 A book is not one flat progress counter — it optionally holds `book_unit`
 child rows (volume / arc / story / chapter), and `book.type` decides which
-kinds it holds - the kinds the editor (`BookUnitsEditor`) offers, and the
-kinds the server accepts on a unit a save changes, or on every unit when the
-type changes ([R12](../business-logic/R12-personal-tracking.md#book-units-volumes-arcs-stories-chapters)):
+kinds ([R12](../business-logic/R12-personal-tracking.md#book-units-volumes-arcs-stories-chapters);
+how a save is checked: [options/constants.md](../options/constants.md#book-unit-kinds-apputilsconstantspy)):
 
 | `book.type` | Kinds offered | Structure |
 |---|---|---|
@@ -119,7 +111,7 @@ The five counters render as:
 | `arc_ch` | `Arc / Chapter`: the arc being read and the chapters read inside it, both typable, with a chapter stepper | `Chapters`, the derived absolute pair |
 
 Every `arc_ch` display - the tracker row, the dashboard card and the library
-card's progress line (`getBookProgress`) - names **the arc being read**, not
+card's progress line - names **the arc being read**, not
 the arcs finished, through `arcProgressView` (`lib/bookUnits.js`): arc
 `arc_fin + 1`, with `ch_fin_in_arc` chapters read in it. With every recorded
 arc finished and nothing read past them it shows the last arc, complete
@@ -152,11 +144,10 @@ edits them: no chapter row in `BookTrackerBlock`, no chapter total on the
 cover rule (it counts volumes instead), and no arc/chapter inputs in the Add
 and Modify forms.
 
-The rule is enforced where the data is, not only in the UI.
-`derive_book_catalog()` and `derive_book_list()` clear those five columns for these types on every
-write path — the forms, the tracker's inline PATCH, Pull, Fill and Calculate —
-so a value cannot come back in through any of them, including a sheet that
-still carries one. Arc rows arriving from a Pull are ignored for derivation and
+The rule is enforced where the data is, not only in the UI:
+`derive_book_catalog()` and `derive_book_list()` clear those five columns on
+every write path — the forms, the tracker's inline PATCH, Pull, Fill and
+Calculate — so a sheet that still carries a value cannot bring it back. Arc rows arriving from a Pull are ignored for derivation and
 listed by the Book Totals and Unit Rows check; the editor cannot create them.
 
 The type list is `BOOK_VOLUME_ONLY_TYPES` (`app/utils/constants.py`), derived
@@ -165,11 +156,12 @@ in `frontend/src/lib/bookUnits.js` as `countsChapters()`. An unset or
 unrecognised type is *not* volume-only: it keeps its chapter pair, on both
 sides.
 
+## What every unit carries
+
 Every unit also carries the reader's own `my_rating`, on the same S..F
-scale as the book's - a per-volume or per-arc grade - and the reader's own
-`remark`, both kept per account in `user_book_unit_rating` rather than on
-the unit. A holder of `self.list` sets both on the detail page, from a rating
-select and a remark field beside each unit, through
+scale as the book's, and the reader's own `remark`, both kept per account in
+[`user_book_unit_rating`](../data-model/personal-data.md#user_book_unit_rating).
+A holder of `self.list` sets both on the detail page, through
 `PUT /api/me/book-units/{unit_id}`; the catalogue editor (`BookUnitsEditor`)
 and the book's `units` write carry neither. The rating is independent:
 nothing derives from it, and the book's own rating stays hand-set.
@@ -181,9 +173,8 @@ either date is still ahead, which is what puts it on Future Releases under
 its book. The cover is attached through the image library (owner type
 `book-unit`) from the same row, once the unit has been saved.
 
-Manga has no unit table. What it records about volumes still to come is its
-next volume's `next_vol_release_date_jp` and `next_vol_release_date_tw`,
-edited by hand on the manga form and shown on its detail page.
+Manga has no unit table. It records only its next volume's dates
+([data-model/books-and-comics.md](../data-model/books-and-comics.md#manga)).
 
 Only `arc` rows are authoritative for derivation; every other kind is
 enrichment shown on the detail page via `display_key` (`unit_display_key` /

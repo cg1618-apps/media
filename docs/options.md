@@ -22,7 +22,8 @@ code.
 | [Options: note sections](options/note-sections.md) | the keys and kinds in `note_sections.py` |
 | [Options: credit roles and tag fields](options/credits-and-tags.md) | `credit_roles.py` |
 | [Options: relation, plan, order and permission vocabularies](options/kinds.md) | the smaller closed enums and common scopes |
-| [Options: system options](options/system-options.md) | Tier 2 categories and how they behave |
+| [Options: system options](options/system-options.md) | Tier 2 categories and their values |
+| [Options: option rules](options/option-rules.md) | scopes, usage, aliases, hidden values and writes of Tier 2 |
 | [Options: game platforms](options/game-platforms.md) | platform families and consoles |
 
 ## The three tiers
@@ -72,12 +73,9 @@ book, `MANGA_SERIALIZATION_STATUSES` on comic and
 `H_COMIC_SERIALIZATION_STATUSES` on h-comic; `is_main` reads
 `GAME_IS_MAIN` on game and h-game and `IS_MAIN` elsewhere.
 
-Which saves check which fields:
+Which saves check which fields, and what each is compared with:
 [R08](business-logic/R08-fixed-choices-and-options.md#fixed-choice-fields-checked-against-their-list).
-Add checks every fixed-choice field it sends; Modify (`PUT`), the catalogue
-`PATCH` and the tracker's `PUT /api/me/list/{media_id}` compare the value sent
-with the entry's column, or for a personal value the caller's own list row. A
-list field or `franchise_type` checks each value it adds and none it keeps.
+A list field or `franchise_type` checks each value it adds and none it keeps.
 A value off its list that the save changes to is a **422 naming the field,
 the value and the list**: `Airing status 'Airng' is not on its list (Not Yet
 Aired, Airing, Finished Airing, Canceled).` Two fields are required and may
@@ -90,14 +88,12 @@ for a stored value the list lacks, one extra option marked
 **Values Not on Their List** lists every such stored value
 ([below](#the-values-not-on-their-list-check)).
 
-`frontend/src/config/fixedChoices.json` is the registry written out
-(`python -m app.services.domain.fixed_choices`);
-`tests/unit/test_fixed_choices.py` pins it to the Python registry and
-`frontend/src/config/fixedChoices.test.js` pins every form's select to it.
 Tags (genres, labels, the game tag fields) are not fixed choices: their
 values are system options. Suggestion-style categories (Song Type, Character
 Group, ...) stay free text. Book unit kinds follow the same rule through
-their own check ([below](options/constants.md#book-unit-kinds-apputilsconstantspy)).
+their own check ([book unit kinds](options/constants.md#book-unit-kinds-apputilsconstantspy)).
+The frontend's copy of the registry is under
+[Frontend copies](#frontend-copies-of-backend-vocabulary).
 
 #### The Values Not on Their List check
 
@@ -131,7 +127,7 @@ A rating of a person, studio, publisher or character is the viewer's own
 `user_rating` row, on `MY_RATINGS` and enforced on every write; `gender` is
 enforced against `GENDERS` on `character` and against `PERSON_GENDERS` on
 `person`
-([above](options/constants.md#apputilsconstantspy)).
+([values](options/constants.md#apputilsconstantspy)).
 
 ---
 
@@ -195,7 +191,7 @@ upper bound inclusive, `None` = everything above):
 | `movie` | `count` | 1 -> `standalone`, 3 -> `2_3movies`, None -> `4movies_plus` |
 | `comic` | `sum_issue_total` | 3 -> `1_3`, 10 -> `4_10`, None -> `11_plus` |
 
-**Weekdays.** `WEEKDAYS` above (Monday-first) is the dropdown list;
+**Weekdays.** [`WEEKDAYS`](options/constants.md#apputilsconstantspy) (Monday-first) is the dropdown list;
 `frontend/src/config/weekdays.js` also exports `SCHEDULE_DAYS` (Sunday-first,
 so the index matches `Date.prototype.getDay()`) for the dashboard schedule.
 
@@ -230,15 +226,52 @@ anime-movie, manga, book) and comic.
 |---|---|---|
 | `frontend/src/config/fieldOptions.js` | every `/api/constants` list (`WATCHING_STATUSES`, `FRANCHISE_TYPES`, `PERSON_ROLES`, `MEDIA_TYPES`, ...) plus `CONSTANTS_FALLBACK` | a pre-fetch **fallback only**. `frontend/src/config/useConstants.js` fetches `/api/constants` once and `applyConstants()` overwrites each array's contents in place, so every Add/Modify `<select>` shows API values after the first paint. `App.jsx` calls the hook at the root to force that re-render. |
 | `frontend/src/config/weekdays.js` | `WEEKDAYS` | same in-place overwrite via `day_of_week` |
-| `frontend/src/config/planNextGroups.js` | `SIZE_GROUPS`, `ALLOWED_SCOPES`, `KINDS`, `PLATFORM_GROUPS` and `PLATFORM_GROUP_MEDIA_TYPES` (as `PLATFORM_GROUP_TYPES`) from `plan_next_kinds.py` | **hand-maintained**; `GET /api/plan-next/kinds` is not called. `planNext.test.js` guards `ALLOWED_SCOPES`, `KINDS`, the five types' `SIZE_GROUPS` keys and `PLATFORM_GROUP_TYPES` against drift. It also adds three frontend-only groupings: manga by `serialization_status` (`完結`, `連載中`, `腰斬`, `停更`, ungrouped label `其他`), book by `type` (`網路小說` first, then `輕小說`, `小說`, `短篇集`, `指南/設定集`, `其他`; an empty type falls into `其他`), and anime's `movie` "Movie" and `other` "Other" by the media entry's own airing type and episode total, after its size buckets (`planNextGroups(mediaType)` returns a tab's whole list). |
+| `frontend/src/config/planNextGroups.js` | `SIZE_GROUPS`, `ALLOWED_SCOPES`, `KINDS`, `PLATFORM_GROUPS` and `PLATFORM_GROUP_MEDIA_TYPES` (as `PLATFORM_GROUP_TYPES`) from `plan_next_kinds.py` | **hand-maintained**; `GET /api/plan-next/kinds` is not called. `planNext.test.js` guards `ALLOWED_SCOPES`, `KINDS`, the five types' `SIZE_GROUPS` keys and `PLATFORM_GROUP_TYPES` against drift. It also adds [three frontend-only groupings](#frontend-only-vocabularies) |
 | `frontend/src/utils/planNext.js` | `COMIC_BANDS` (a copy of the comic `SIZE_THRESHOLDS`) and `animeBand` (the anime bands) | hand-maintained |
-| `frontend/src/config/statusGroups.js` | `COMPLETED_STATUSES`; `WATCHING_STATUS_GROUP` / `READING_STATUS_GROUP` filter buckets (`Might Watch`/`Might Read`/`Might Play`, `Planned`, `Watching`/`Reading`/`Playing`, `Stopped` - Paused and Temp Dropped -, `Completed`, `Dropped`); `STATUS_PICKER_GROUP` / `groupStatusOptions()` picker groups (`Not Released`, `On-Going`, `Done`) | hand-maintained; both groupings exist only in the frontend. The picker groups are a **display aid only** - `components/ui/StatusOptions.jsx` renders them as `<optgroup>`s in every Add/Modify and detail-page status `<select>`, and nothing filters, sorts or counts by them. A status the map does not know still renders, ungrouped, at the end of the list. |
+| `frontend/src/config/statusGroups.js` | `COMPLETED_STATUSES`, and the filter buckets and picker groups of the statuses | hand-maintained; [both groupings](#frontend-only-vocabularies) exist only in the frontend |
 | `frontend/src/components/tracker/OrderEditor.jsx` | `ITEM_IMPORTANCE` | hand-maintained mirror |
-| `frontend/src/config/fixedChoices.json` | the fixed-choice registry (`FIXED_CHOICES`), written by `python -m app.services.domain.fixed_choices` | read by `OffListOption` to know which fields are fixed choices; pinned to the Python registry by `tests/unit/test_fixed_choices.py` and to every form's select by `fixedChoices.test.js`, so a list changed on one side alone fails a test |
-| `fieldOptions.js` extras | `PROGRESS_DISPLAY_OPTIONS` - two entries, `""` (label "— Default (VOL JP/KR) —") and `vol_tw` (label "VOL TW (Taiwan Volumes)"): `book.type` drives structure, so the only genuine choice left is JP/KR volumes vs TW volumes. A book holding any other stored value (`ch`, `vol_original`, `arc_ch`) has it appended back by `withLegacyProgressDisplay()` as a selectable "(legacy)" entry rather than silently reverting to the default. Also `RELEASE_SEASONS` (`WIN`, `SPR`, `SUM`, `FAL`), `RELEASE_MONTHS`, `SEASON_NUMS` (1-10), `PART_NUMS` (1-7), `TRISTATE` (`"true"`, `"false"`) | frontend-only vocabularies with no backend list |
+| `frontend/src/config/fixedChoices.json` | the fixed-choice registry (`FIXED_CHOICES`), written by `python -m app.services.domain.fixed_choices` | read by `OffListOption` to know which fields are fixed choices; pinned to the Python registry by `tests/unit/test_fixed_choices.py` and to every form's select by `frontend/src/config/fixedChoices.test.js`, so a list changed on one side alone fails a test |
+| `frontend/src/lib/bookUnits.js` | `BOOK_UNIT_KINDS_BY_TYPE` | pinned by `frontend/src/config/bookUnitKinds.test.js` |
 
 Relation kinds and note sections are **not** copied: the frontend fetches
 `/api/media-relation/kinds` and the note registry over HTTP.
+
+### Frontend-only vocabularies
+
+These have no backend list.
+
+**`fieldOptions.js`**
+
+- `PROGRESS_DISPLAY_OPTIONS` - two entries, `""` (label "— Default (VOL JP/KR)
+  —") and `vol_tw` (label "VOL TW (Taiwan Volumes)"): `book.type` drives
+  structure, so the only genuine choice left is JP/KR volumes vs TW volumes. A
+  book holding any other stored value (`ch`, `vol_original`, `arc_ch`) has it
+  appended back by `withLegacyProgressDisplay()` as a selectable "(legacy)"
+  entry rather than silently reverting to the default.
+- `RELEASE_SEASONS` (`WIN`, `SPR`, `SUM`, `FAL`), `RELEASE_MONTHS`,
+  `SEASON_NUMS` (1-10), `PART_NUMS` (1-7), `TRISTATE` (`"true"`, `"false"`).
+
+**`statusGroups.js`**
+
+- Filter buckets (`WATCHING_STATUS_GROUP` / `READING_STATUS_GROUP` /
+  `PLAYING_STATUS_GROUP`): `Might Watch`/`Might Read`/`Might Play`, `Planned`,
+  `Watching`/`Reading`/`Playing`, `Stopped` (Paused and Temp Dropped),
+  `Completed`, `Dropped`.
+- Picker groups (`STATUS_PICKER_GROUP` / `groupStatusOptions()`): `Not
+  Released`, `On-Going`, `Done`. A **display aid only**, drawn as headings in
+  every Add/Modify and detail-page status select
+  (`components/ui/StatusOptions.jsx`); nothing filters, sorts or counts by
+  them. A status the map does not know still renders, ungrouped, at the end.
+
+**`planNextGroups.js`** (`planNextGroups(mediaType)` returns a tab's whole
+list)
+
+- Manga by `serialization_status`: `完結`, `連載中`, `腰斬`, `停更`, ungrouped
+  label `其他`.
+- Book by `type`: `網路小說` first, then `輕小說`, `小說`, `短篇集`,
+  `指南/設定集`, `其他`; an empty type falls into `其他`.
+- Anime's `movie` "Movie" and `other` "Other", after its size buckets
+  ([what they are](options/kinds.md#plan-next-vocabulary-apputilsplan_next_kindspy)).
 
 ---
 

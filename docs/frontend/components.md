@@ -52,30 +52,35 @@ the **object axis** - which entries and fields a session can reach (what each
 page shows: [frontend/admin-pages/accounts.md](admin-pages/accounts.md#roles-users-access-modes-content-labels)).
 `AccessModes.jsx` orders its cards by its own `MODE_ORDER`, narrowest first,
 mirroring `app/services/rbac/seed_modes.py`, since the API orders by
-`sort_order`, which runs the other way. Each page carries one control whose
-shape is a guarantee rather than a style choice.
+`sort_order`, which runs the other way.
 
-| Control | Shape | Why it cannot be a checkbox / free field |
-|---|---|---|
-| Guest default (`AccessModes.jsx`) | **no control at all** | A logged-out visitor always resolves the `safe` mode, which is what that mode means rather than something an administrator picks. There is no column to store a choice, so the page offers none; `safe`'s own description carries the fact. |
-| Per-account denials (`Users.jsx`) | **the ceiling's own list, tick-to-deny** | Denials only subtract - an account's reach is always a subset of its active mode's - so showing what the ceiling shows and letting you remove from it is structurally incapable of naming something outside it. Changing the ceiling drops the denials the new one does not show. |
-| Ceiling and login default (`Users.jsx`) | two selects ordered by each mode's served `rank`; the default offers only modes **at or below the ceiling** | The default cannot be set above the ceiling, which is the same guarantee `ck_users_mode_default_within_ceiling` gives in the database. Lowering the ceiling below the default moves the default down with it. |
+Three controls have a shape that is a guarantee rather than a style choice:
+
+- **Guest default** (`AccessModes.jsx`): **no control at all**. A logged-out
+  visitor always resolves the `safe` mode, which is what that mode means rather
+  than something an administrator picks. There is no column to store a choice;
+  `safe`'s own description carries the fact.
+- **Per-account denials** (`Users.jsx`): **the ceiling's own list,
+  tick-to-deny**. Denials only subtract, so an account's reach is always a subset
+  of its active mode's. Showing what the ceiling shows and letting you remove from
+  it cannot name something outside it. Changing the ceiling drops the denials the
+  new one does not show.
+- **Ceiling and login default** (`Users.jsx`): two selects ordered by each mode's
+  served `rank`, the default offering only modes **at or below the ceiling**. So the
+  default cannot be set above the ceiling, the same guarantee
+  `ck_users_mode_default_within_ceiling` gives in the database. Lowering the ceiling
+  below the default moves the default down with it.
 
 An account holding **no** mode is called out in red on the users table. It
 reaches nothing, which is fail-closed and correct and looks exactly like a
 broken site.
 
-Both pages sit behind `admin.authz` on **both** SPA permission surfaces -
-`App.jsx`'s route gate and `navigation.js` - and the Access Modes nav link
-inherits the admin section's `requires` rather than declaring its own.
-`navigation.test.js` asserts that inheritance, because a second declaration
-is a second place to keep in step.
-
-`ContentLabels.jsx` is read by either of `admin.authz` and `manage.catalog`:
-its route sits in
-`<ProtectedRoute anyPermission={["admin.authz", "manage.catalog"]}>` and its
-nav row, under Note, carries the same list as `requires`, the either-of
-`GET /api/content-labels/` asks on the server.
+**Permissions.** Both pages sit behind `admin.authz` on **both** SPA permission
+surfaces, `App.jsx`'s route gate and `navigation.js`. The Access Modes nav link
+inherits the admin section's `requires` rather than declaring its own, because a
+second declaration is a second place to keep in step; `navigation.test.js` asserts
+it. `ContentLabels.jsx` is read by either of `admin.authz` and `manage.catalog`, on
+its route (`anyPermission`), its nav row and `GET /api/content-labels/` alike.
 
 ## Testing conventions
 
@@ -91,39 +96,36 @@ the test (`ThemeProvider` for `Nav`, `ToastProvider` + `AuthProvider` for
 Every detail page is addressed `/<type>/<public_id>/<slug>` - `/anime/47/cowboy-bebop`.
 
 - **`public_id`** is the short per-table integer from the API (see
-  [data-model.md](../data-model.md)). The route param is `publicId`; each
-  page passes it straight to its initial fetch, and the endpoint accepts it or
-  a UUID. **Everything after that lookup still uses the row's own
-  `system_id`**, which the pages take off the fetched entity - writes, nested
-  `/entries` calls and `franchise_id` / `series_id` / `collection_id` list
-  filters all still speak UUIDs. A bare-UUID URL therefore still loads; the
-  address bar simply corrects itself.
-- **The slug is decorative** - nothing reads it. It is Latin-first
-  (`name_en`, then `_roman`, then `_alt`) and **omitted entirely** for an
-  entry with only a CJK name, because a CJK slug percent-encodes to mush the
-  moment it is copied out of the address bar. Capped at 60 characters on a
-  word boundary.
-- **`lib/entityPath.js` is the only place allowed to build one.**
-  `entityPath(type, entity)` returns `""` when the entity has no `public_id`,
-  so a call site must render plain text rather than an empty `to=""`.
-  `useEntityHref()` beside it returns the same function for the current
-  viewer, except that an entity type gets `""` when the viewer lacks that
-  kind's key. `ENTITY_SCOPE` maps each type to its `useViewScope` flag:
-  `studio` → `view.studio`, `publisher` → `view.publisher`, `person` →
-  `view.person`, and both `character` and `identity` → `view.character`,
-  the same key `App.jsx`'s route for that page asks. A viewer without the
-  key reads the name as plain text rather than following a link to a page
-  that would bounce them to the login screen, and outside an `AuthProvider`
-  no entity link is drawn. Every entity link that can sit on an open page
-  builds its path this way: `StudioLinks`, `PersonLinks`, `CastSection`,
-  `CharacterCard`, `StaffCard`, `CastingCard`, `ClubMembership`,
-  `RelatedRecords`, `IdentityCard` and `VoicedPartCard`. The
-  guard test `src/lib/noUuidLinks.test.js` walks `src/` and fails the build on
-  any inline `` `/type/${...}` `` construction.
-- **`hooks/useCanonicalPath.js`** rewrites the bar to the canonical path once
-  the entity loads - adding a missing slug, replacing a stale one after a
-  rename. It uses `navigate(..., { replace: true })`, so the back button still
-  leaves the page in one press.
+  [data-model.md](../data-model.md)). The route param is `publicId`; each page
+  passes it straight to its initial fetch, and the endpoint accepts it or a UUID, so
+  a bare-UUID URL still loads and the address bar corrects itself. **Everything after
+  that lookup uses the row's own `system_id`**: writes, nested `/entries` calls and
+  the `franchise_id` / `series_id` / `collection_id` list filters all speak UUIDs.
+- **The slug is decorative** - nothing reads it. It is Latin-first (`name_en`, then
+  `_roman`, then `_alt`), capped at 60 characters on a word boundary, and **omitted
+  entirely** for an entry with only a CJK name, because a CJK slug percent-encodes to
+  mush the moment it is copied out of the address bar.
+- **`hooks/useCanonicalPath.js`** rewrites the bar to the canonical path once the
+  entity loads, adding a missing slug or replacing a stale one after a rename. It
+  replaces the history entry, so the back button still leaves the page in one press.
+
+**`lib/entityPath.js` is the only place allowed to build one.** The guard test
+`src/lib/noUuidLinks.test.js` walks `src/` and fails on any inline
+`` `/type/${...}` `` construction.
+
+- `entityPath(type, entity)` returns `""` when the entity has no `public_id`, so a call
+  site must render plain text rather than an empty `to=""`.
+- `useEntityHref()` returns the same function for the current viewer, except that an
+  entity type gets `""` when the viewer lacks that kind's key, and outside an
+  `AuthProvider`. A viewer without the key reads the name as plain text rather than
+  following a link to a page that would bounce them to the login screen.
+- `ENTITY_SCOPE` maps each type to its flag: `studio` → `view.studio`, `publisher` →
+  `view.publisher`, `person` → `view.person`, and both `character` and `identity` →
+  `view.character`, the same key `App.jsx`'s route for that page asks.
+- Every entity link that can sit on an open page builds its path this way:
+  `StudioLinks`, `PersonLinks`, `CastSection`, `CharacterCard`, `StaffCard`,
+  `CastingCard`, `ClubMembership`, `RelatedRecords`, `IdentityCard` and
+  `VoicedPartCard`.
 
 ## Gated media types
 
@@ -138,55 +140,112 @@ entries, vocabularies and constants, and `GET /api/auth/me` names in
 `AuthContext` exposes that list as `visibleGatedTypes` (empty until
 `/api/auth/me` answers, so nothing gated flashes on screen first).
 
-**One helper asks the question: `lib/gatedTypes.js`.** `canSeeGatedType(auth,
-type)` is true for an ungated type and, for a gated one, only when the server
-named it. `visibleMediaTypes`, `visibleByType` (any list of objects naming a
-type) and `visibleFranchiseTypes` (drops `H-Comic`, `H-Game` and `Hentai` with
-their types) filter lists through it. Every surface of a gated type goes
-through one of them, never a literal `"h-comic"`, `"h-game"` or `"hentai"`
-test, and each type is asked about on its own - a session may see one and not
-another:
+**One helper asks the question: `lib/gatedTypes.js`.**
+
+- `canSeeGatedType(auth, type)` is true for an ungated type and, for a gated one,
+  only when the server named it.
+- `visibleMediaTypes`, `visibleByType` (any list of objects naming a type) and
+  `visibleFranchiseTypes` (drops `H-Comic`, `H-Game` and `Hentai` with their types)
+  filter lists through it.
+
+Every surface of a gated type goes through one of them, never a literal `"h-comic"`,
+`"h-game"` or `"hentai"` test. Each type is asked about on its own: a session may see
+one and not another.
 
 | Surface | How it asks |
 |---|---|
-| `App.jsx` routes `/library/h-comic`, `/h-comic/:publicId/:slug?`, `/random/h-comic`, `/library/h-game`, `/h-game/:publicId/:slug?`, `/choices/h-game/:publicId`, `/random/h-game`, `/library/hentai`, `/hentai/:publicId/:slug?` and `/random/hentai` | `<ProtectedRoute gatedType="h-comic">` / `gatedType="h-game"` / `gatedType="hentai"`, declared before `/library/:type` and `/random/:type` - a signed-in narrow session is sent home, a signed-out visitor to login |
-| Nav rows (Restricted → H-Comic, H-Game, Hentai) | `gatedType` on each item in `config/navigation.js`; `visibleSections(sections, has, canSeeType)` drops it, and drops the Restricted tab once no gated row is left in it. Both permission surfaces ask the same helper, and `navigation.test.js` pins the pair |
+| Each type's routes in `App.jsx`: `/library/<type>`, `/<type>/:publicId/:slug?`, `/random/<type>`, and `/choices/h-game/:publicId` | `<ProtectedRoute gatedType="…">`, declared before `/library/:type` and `/random/:type`. A signed-in narrow session is sent home, a signed-out visitor to login |
+| Nav rows (the Restricted tab) | `gatedType` on each item in `config/navigation.js`, dropped by `visibleSections`, and the tab with the last of them. `navigation.test.js` pins routes and nav as a pair |
 | Add / Modify / Delete / Form Defaults tab | `AdminTabBar` filters every tab list through `visibleByType` |
 | Nav search scope | `canSearchScope` in `NavSearch.jsx`: `canSeeGatedType` and the role's `media_type.<type>` key, the rule the server picks its search buckets by |
 | Plan tabs, Completions tabs, Random Picker mode strip and media-type chips, Quotes filter, image owner-type filter, order type filter, Control Center Fill and Replace buttons, `PersonSubTabBar` Club tab, Franchise Library filter chip | `visibleByType` / `canSeeGatedType` at the list |
-| Favourite grids (the h-game franchise and entry grids) | `gatedType` on the grid in `config/favoriteGrids.js`; `visibleFavoriteGrids(auth)` filters them for the statistics page and the admin 3x3 editor, and the statistics contents drop their rows the same way |
+| Favourite grids (the h-game franchise and entry grids) | `gatedType` on the grid in `config/favoriteGrids.js`; `visibleFavoriteGrids(auth)` filters them for the statistics page, its contents and the admin 3x3 editor |
 | Options scope picker (`ScopePicker`, both Options tabs) | `visibleMediaTypes` over the list it is handed, so the `MEDIA_TYPES` fallback drawn before `/api/constants` answers does not name a hidden gated type either |
-| Lists fetched only when visible | `usePlanData`, `Completions`, `RandomPicker`, `useStatisticsData` (the h-comic, h-game and hentai rating cards and the h-game favourite grids), `SeriesPage` (h-games and hentai only under a parent franchise of the restricted family) and `FranchiseLibrary` (which waits for `/api/auth/me`) |
+| Lists fetched only when visible | `usePlanData`, `Completions`, `RandomPicker`, `useStatisticsData`, `SeriesPage` and `FranchiseLibrary` - see below |
 | Club membership on the person page | `ClubMembership` renders, and fetches, nothing for a narrow session |
-| Works on the person page | `WorkGallery` asks only when the person's `roles` hold `author` or `illustrator`, and the server leaves a hidden scope out of `roles` and answers `[]` for a gallery whose only such role is hidden |
+| Works on the person page | `WorkGallery` asks only when the person's `roles` hold `author` or `illustrator`. The server leaves a hidden scope out of `roles` and answers `[]` for a gallery whose only such role is hidden |
 
-What a gated type's surface does **not** filter is what the server already
-answers empty for a narrow session: the `h-comic`, `h-game` and `hentai` search buckets
-(left out altogether, as every bucket the viewer cannot see is, and read as
-`results[type] ?? []`), the profile groups,
-a franchise hub (only a franchise of the restricted family, `H-Comic`,
-`Hentai` or `H-Game`, asks for h-comics, hentai and h-games; each is hidden
-with its label). Hiding in the SPA is
-cosmetic in every case.
+Of the lists fetched only when visible: `useStatisticsData` guards the h-comic, h-game
+and hentai rating cards and the h-game favourite grids; `SeriesPage` asks for h-games
+and hentai only under a parent franchise of the restricted family; `FranchiseLibrary`
+waits for `/api/auth/me`.
 
-A gated type's **required label** is locked on in `ContentLabelPicker`
-(`required` prop, from `requiredLabelsForType` / `requiredLabelsForFranchiseType`)
-and added back by `entryLabelKeys` / `groupLabelKeys`, because the
-server refuses (422) a set that drops it. A gated label
-belongs to its own type only (`labelAllowedOn` in `lib/gatedTypes.js`): a
-media entry's picker hides the gated labels its type may not carry - every
-one on an ungated type, the other two on a gated one - and
-`entryLabelKeys` leaves them out of the set a save sends, since the server
-refuses them (422). A collection's, franchise's or series' picker shows all
-three.
+**Not filtered in the SPA** is what the server already answers empty for a narrow
+session:
+
+- the `h-comic`, `h-game` and `hentai` search buckets (left out altogether, as every
+  bucket the viewer cannot see is, and read as `results[type] ?? []`);
+- the profile groups;
+- a franchise hub (only a franchise of the restricted family, `H-Comic`, `Hentai` or
+  `H-Game`, asks for h-comics, hentai and h-games; each is hidden with its label).
+
+Hiding in the SPA is cosmetic in every case.
+
+**Labels in `ContentLabelPicker`:**
+
+- A gated type's **required label** is locked on (`required` prop, from
+  `requiredLabelsForType` / `requiredLabelsForFranchiseType`) and added back by
+  `entryLabelKeys` / `groupLabelKeys`, because the server refuses (422) a set that
+  drops it.
+- A gated label belongs to its own type only (`labelAllowedOn` in
+  `lib/gatedTypes.js`). A media entry's picker hides the gated labels its type may
+  not carry - every one on an ungated type, the other two on a gated one - and
+  `entryLabelKeys` leaves them out of the set a save sends, since the server refuses
+  them (422). A collection's, franchise's or series' picker shows all three.
 
 ## Adding a media type on the frontend
 
-1. `config/mediaRegistry.js` — add the key (hyphenated), `apiEndpoint`, `navPath`, `statusField`, and its `MEDIA_TYPE_LABELS` label.
-2. `config/namingConfigs.js`, `mediaTypeColors.js`, `statusGroups.js` if it needs its own name order, chip key or status group.
-3. `pages/library/configs/<type>.jsx` + register in `configs/index.js` — filters, sorts, columns (reuse `libraryColumns`).
-4. `pages/detail/<Type>.jsx` (+ `<Type>Notes.jsx`) and the two routes in `App.jsx` (the detail one is `/<type>/:publicId/:slug?`); note sections in `app/utils/note_sections.py`. Give the model a `public_id` and its sequence, add it to the response schema, read the route's `publicId` for the initial fetch only, call `useCanonicalPath(type, data)`, and link to the new type through `entityPath` — the `noUuidLinks` guard fails the build otherwise.
-5. `pages/add-tabs/<Type>AddTab.jsx`, `pages/modify-tabs/<Type>ModifyTab.jsx`, entries in `config/adminTabs.js`, `formFactories.js`, `formFields/fieldMeta.js`, `lib/payloads.js`, and the submit/save handlers in `Add.jsx` / `Modify.jsx`. Export `<Type>FormBody` and `<Type>LineageFields` from the Add tab and render both from the Modify tab, as every media type does, in the canonical section order — see "Entry form layout" in [Admin Pages](admin-pages/add.md#entry-form-layout) — and add the type to `pages/add-tabs/FormLayout.test.jsx`.
-6. `hooks/useEntryLists.js` `MEDIA_LIST_TYPES` (Add, Modify and Delete read it), `pages/plan/usePlanData.js`, `pages/statistics/useStatisticsData.js` (+ `StatsCompletions.jsx` and `completionGroups.js`, `utils/statsUtils.js`), `Index.jsx` divisions, `Completions.jsx`, `Search.jsx`, `NavSearch.jsx` scopes and quotas, `GroupedEntryPage.jsx` `MEDIA_TYPE_FILTERS`, `navigation.js`, `lib/status.js`, `lib/randomPicker.js` `PICKER_TYPES`, `libraryColumns.jsx`, `planNextGroups.js`, `mediaTypeColors.js`, and `scopeColors.js` plus the three `--c-scope-*` palettes in `index.css`.
-7. Backend first: registry spec, pipeline spec, sheet tab — see [entry-types.md](../entry-types.md).
-8. A **gated** type (one naming a required label) also needs its key in `GATED_TYPES` (and a franchise type stamped only for it in `GATED_FRANCHISE_TYPES`) in `lib/gatedTypes.js`, its nav row given `gatedType`, its library, detail and `/random/<type>` routes wrapped in `<ProtectedRoute gatedType>`, and every list above that names it rendered through the helper - see [Gated media types](#gated-media-types). `h-comic` is the worked example, and `h-game` the second: a gated type that is another type's copy (Game's) reuses that type's components - `ExternalSearchBox` takes a `searchUrl`, `GameCompletionBlock` takes `axes`, `SourcesCard` takes the extra storefront links - rather than forking them. `hentai` is the third. All three share the restricted franchise family: a gated type whose franchise may hold another family member's entries lists its franchise type in `FRANCHISE_FAMILY_FOR_TYPE`, uses `FamilyLineageFields` for its pickers, and has the hubs ask `inFranchiseFamily` rather than test the franchise type.
+The backend comes first: registry spec, pipeline spec, sheet tab - see
+[entry-types.md](../entry-types.md).
+
+1. **Registry.** `config/mediaRegistry.js`: the key (hyphenated), `apiEndpoint`,
+   `navPath`, `statusField`, and its `MEDIA_TYPE_LABELS` label.
+2. **Names and statuses.** `config/namingConfigs.js`, `mediaTypeColors.js`,
+   `statusGroups.js`, if it needs its own name order, chip key or status group.
+3. **Library.** `pages/library/configs/<type>.jsx` - filters, sorts, columns (reuse
+   `libraryColumns`) - registered in `configs/index.js`.
+4. **Detail page.** `pages/detail/<Type>.jsx` (+ `<Type>Notes.jsx`), the two routes in
+   `App.jsx` (the detail one is `/<type>/:publicId/:slug?`), and note sections in
+   `app/utils/note_sections.py`.
+   - Give the model a `public_id` and its sequence, and add it to the response
+     schema.
+   - Read the route's `publicId` for the initial fetch only, call
+     `useCanonicalPath(type, data)`, and link to the new type through `entityPath`:
+     the `noUuidLinks` guard fails the build otherwise.
+5. **Forms.** `pages/add-tabs/<Type>AddTab.jsx`, `pages/modify-tabs/<Type>ModifyTab.jsx`,
+   entries in `config/adminTabs.js`, `formFactories.js`, `formFields/fieldMeta.js`,
+   `lib/payloads.js`, and the submit/save handlers in `Add.jsx` / `Modify.jsx`.
+   - Export `<Type>FormBody` and `<Type>LineageFields` from the Add tab and render both
+     from the Modify tab, in the canonical section order
+     ([Entry form layout](admin-pages/add.md#entry-form-layout)).
+   - Add the type to `pages/add-tabs/FormLayout.test.jsx`.
+6. **Every list that names the types:**
+   - `hooks/useEntryLists.js` `MEDIA_LIST_TYPES` (Add, Modify and Delete read it);
+   - `pages/plan/usePlanData.js`, `planNextGroups.js`, `Index.jsx` divisions,
+     `Completions.jsx`;
+   - `pages/statistics/useStatisticsData.js` (+ `StatsCompletions.jsx` and
+     `completionGroups.js`), `utils/statsUtils.js`;
+   - `Search.jsx`, `NavSearch.jsx` scopes and quotas, `navigation.js`;
+   - `GroupedEntryPage.jsx` `MEDIA_TYPE_FILTERS`, `lib/status.js`,
+     `lib/randomPicker.js` `PICKER_TYPES`, `libraryColumns.jsx`;
+   - `scopeColors.js` plus the three `--c-scope-*` palettes in `index.css`
+     ([Type colours](design-system/colour-exceptions.md#type-colours)).
+
+**A gated type** (one naming a required label) also needs:
+
+- its key in `GATED_TYPES` (and a franchise type stamped only for it in
+  `GATED_FRANCHISE_TYPES`) in `lib/gatedTypes.js`;
+- its nav row given `gatedType`, and its library, detail and `/random/<type>` routes
+  wrapped in `<ProtectedRoute gatedType>`;
+- every list in step 6 that names it rendered through the helper
+  ([Gated media types](#gated-media-types)).
+
+`h-comic`, `h-game` and `hentai` are the worked examples:
+
+- **A type that is another type's copy reuses its components** rather than forking
+  them, as `h-game` does Game's: `ExternalSearchBox` takes a `searchUrl`,
+  `GameCompletionBlock` takes `axes`, `SourcesCard` takes the extra storefront links.
+- **All three share the restricted franchise family.** A gated type whose franchise may
+  hold another family member's entries lists its franchise type in
+  `FRANCHISE_FAMILY_FOR_TYPE`, uses `FamilyLineageFields` for its pickers, and has the
+  hubs ask `inFranchiseFamily` rather than test the franchise type.

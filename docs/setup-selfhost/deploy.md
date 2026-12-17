@@ -1,6 +1,7 @@
 # Phase F: deploy the application
 
-Last verified: 2026-12-10 (steps 1-11 followed on the box; phase F checked
+Last verified: 2026-12-10 (phase F checked against the platform's compose file
+and scripts, not re-run since the shared stack moved to the platform)
 
 ## Phase F — Deploy the application
 
@@ -49,11 +50,9 @@ Two values there decide more than they look like they do:
 
 - **`COMPOSE_PROJECT_NAME=media`** names this app's compose project
   ([deployment-selfhost.md](../deployment-selfhost.md#the-project-name-is-pinned)).
-- **`GOOGLE_SHEET_ID`** decides which spreadsheet Backup **overwrites**, and
-  Backup overwrites every tab and deletes every tab it does not write. Leave
-  it empty until
-  [step 17](#step-17--the-production-google-sheet). A development sheet id here
-  destroys the development backup.
+- **`GOOGLE_SHEET_ID`** decides which spreadsheet Backup **overwrites**. Leave
+  it empty until [step 17](#step-17--the-production-google-sheet): a
+  development sheet id here destroys the development backup.
 
 `GOOGLE_CREDENTIALS_JSON` takes the service-account JSON as a single line. The
 `credentials.json` file that works on a dev machine is not visible to the
@@ -377,7 +376,6 @@ this machine it is about 24 seconds, and if it is two minutes longer than that,
 
 **The rollback rehearsal.** Run `~/cg1618/bin/deploy media`, then follow the rollback
 in [deploy/README.md](../../deploy/README.md) end to end and confirm the row counts
-return. **Do not skip this one.** `git checkout` reverts the source, but the
-code the container runs is baked into its image, so a rollback that skips the
-rebuild restores old data under new code while the site stays up and every
-count comes back correct. An untested rollback procedure is a guess.
+return. **Do not skip this one**: an untested rollback procedure is a guess, and
+one that skips the rebuild restores old data under new code while the site
+stays up and every count comes back correct.

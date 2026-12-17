@@ -93,6 +93,8 @@ blank. One IGDB request, one attempt, not cached: 404 when IGDB has no game
 with the id, 502 with a `detail` when IGDB fails or is not configured, 422
 for an id below 1. The route never writes anything.
 
+### When a source fails
+
 A search that cannot be answered — the source is down, refuses the request,
 or its key is not configured — is a **502** whose `detail` says which, never
 an empty list, so the picker can tell "no such title" from "Comic Vine is
@@ -123,10 +125,10 @@ list endpoints.
 
 **Matching.** The query and every name column are lowercased and stripped of
 whitespace and punctuation before the substring test, so `re zero` finds
-`Re:Zero`. This mirrors the frontend's `cleanString` (`frontend/src/lib/naming.js`)
-and runs in SQL via `translate()`; the two character lists are kept in step by
-hand, in `app/services/domain/search.py`. Note that `%` is on the stripped list
-and `_` is not, which is why the `LIKE` autoescapes.
+`Re:Zero`. This mirrors the frontend's `cleanString`
+(`frontend/src/lib/naming.js`); the two character lists are kept in step by
+hand, in `app/services/domain/search.py`. `%` is on the stripped list and `_`
+is not, which is why the `LIKE` autoescapes.
 
 **Ordering.** Within a bucket, whole-title matches come first, then the type's
 name column ascending (`comic` sorts on `comic_name_en`, `seasonal` descending;
@@ -142,8 +144,7 @@ returns, with the same non-column fields attached by the same helper
 (`attach_entry_list_fields`, `app/services/domain/entry_fields.py`): the
 caller's own status, progress and rating, sources, content labels, plan flags
 and game copies. A search card and a library card therefore cannot
-disagree; a logged-out caller gets the personal fields empty, as on the list
-routes.
+disagree; a caller who keeps no list gets the personal fields empty.
 
 **Response:** `SearchResponse`
 
@@ -179,21 +180,16 @@ scope and whether or not `q` is empty (`_viewer_may_search`,
 A present bucket is empty for the types the scope did not ask about. A
 `scope` naming a bucket the viewer may not see is accepted and answers with
 every present bucket empty. The admin account holds no `view.search`, so the
-route answers it **401**, as it does a guest. The SPA reads every bucket as
-`results[type] ?? []`, so an absent bucket draws no section, no tab and no
-count. An h-comic row carries its derived `animation_status`,
+route answers it **401**, as it does a guest. An h-comic row carries its derived `animation_status`,
 as on its own list. Rows carry the same response schema as that type's own list endpoint —
 plan flags, link fields, RBAC visibility, and field gating all included.
 
 **People, studios and publishers.** `person`, `studio` and `publisher` are
 searchable across all four name columns and carry the same
 `PersonResponse` / `StudioResponse` / `PublisherResponse` the
-library endpoints return, `credit_count` included — computed here for the whole
-bucket in one `filter_visible_pairs` call rather than per row, so the number
-matches `/api/person/` and `/api/studio/` without the N+1. Every row also
-carries `media_types` and `restricted`, a person `display_photo_file` and `display_photo_focus`, and a studio or publisher `display_logo_file` and `display_logo_focus`, from
-the same one-pass resolver its own list uses (`entity_photos.person_media` for
-people, `credits.credit_summaries` for studios and publishers). The rows go through
+library endpoints return, `credit_count`, `media_types`, `restricted` and the
+displayed picture included, with the same values as their own lists. The rows
+go through
 the same shared-record rule as their lists
 ([authorization/shared-and-gated.md](../authorization/shared-and-gated.md#shared-records)), so a person, studio or
 publisher whose every connection is hidden, or which is rated above the
@@ -209,11 +205,7 @@ The bucket matches `name_en`, `name_cn`, `name_jp` and `name_alt` with the
 same normalisation and exact-first ordering as every other bucket, and is
 filled at `scope=all` only — at any other scope it is present and empty.
 `character` is not a scope: `scope=character` is a `422`. Rows are the
-`CharacterResponse` `GET /api/character/` returns, `casting_count`, the
-resolved picture, `media_types`, `restricted`, the tag lists and
-`identities` included, built by the same helper
-(`character_responses`, `app/services/domain/character_responses.py`) in
-three queries for the whole bucket. A character goes through the same
+`CharacterResponse` `GET /api/character/` returns, whole. A character goes through the same
 shared-record rule as its list, so one whose every casting is on a hidden
 entry is absent. Only character names are matched: an identity's names do
 not find its character, and identities are not a bucket of their own.
@@ -222,5 +214,3 @@ not find its character, and identities are not a bucket of their own.
 its anime with it, so searching a franchise name finds the shows in it even when
 none of their own titles contain the query. A scoped anime search does not
 expand: that is a question about anime names.
-
----

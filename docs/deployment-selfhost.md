@@ -39,7 +39,7 @@ rejected — is in [notes/decisions/](notes/decisions/README.md), chiefly
 | Which box? | **HP ProDesk 600 G4 Desktop Mini** — i5-8500T, 16 GB, 512 GB SSD. Bought used, NT$5,680. | x86, so every Docker image works unmodified (no arm64 surprises). Six cores and 16 GB leave room for the other small projects this box is meant to absorb. |
 | Why used? | New was worse value in 2026 | DRAM and NAND are in a historic spike — DDR5 up 400-500% year-over-year, NAND roughly doubled. A *new* N150 box with 16 GB / 256 GB was NT$12,990-19,825, more than double this machine's price for less CPU. Buying used bought the RAM and SSD at pre-spike prices. |
 | How is it reached? | **Cloudflare Tunnel** (`cloudflared`) | Outbound-only connection, so no port forwarding, no static IP, and it works even behind CGNAT. Free HTTPS, and the home IP is never exposed. |
-| Under what name? | **`cg1618.com`**, bought through Cloudflare Registrar — see [The domain](#the-domain) | The DNS has to live at Cloudflare for the tunnel anyway, and Cloudflare sells at cost with no renewal markup. One domain covers every project via subdomains. |
+| Under what name? | **`cg1618.com`**, bought through Cloudflare Registrar | [The domain](#the-domain) |
 
 Raspberry Pi, NAS, VPS and a new N100/N150 mini PC were all considered and
 rejected during the survey; a VPS at ~US$5-7/month remains the honest fallback
@@ -63,12 +63,10 @@ branch is checked out rather than naming one, so this is what decides that
 production runs released code: work reaches `dev` by pull request and reaches the box only
 after a release pull request promotes `dev` to `main`.
 
-This repository's project has one service, `app`: image `media-app:local`,
-built on the box from `dockerfile` — FastAPI and the built SPA, one process,
-`uvicorn` on port 8000, network alias `media-app`. Compose derives its container
-name from the project, so it is `media-app-1`; nothing hardcodes a container
-name. The platform project's services are listed in its
-[shared-stack.md](https://github.com/cg1618-apps/platform/blob/dev/docs/shared-stack.md).
+The service is `app`: image `media-app:local`, built on the box from
+`dockerfile` — FastAPI and the built SPA, one process, `uvicorn` on port 8000,
+network alias `media-app`. Compose derives its container name from the project,
+so it is `media-app-1`.
 
 **The app has no `depends_on`**, because Compose cannot order services
 across projects. What replaces it is `restart: unless-stopped`: on a cold boot
@@ -115,7 +113,7 @@ empty string while `env_file:` kept working, so the failure would be partial
 and quiet. A test pins the location.
 
 Nothing auto-loads it: Compose only picks up `docker-compose.yml` by default,
-this app has none, and production is always explicit behind `-f`.
+and this app has none.
 
 ### Migrations run on every start
 
@@ -189,9 +187,8 @@ through the router's NAT; the box cannot open a connection back.
 
 ## Networking
 
-The hardware is the easy half. Residential networking in Taiwan is where this
-usually goes wrong, so the tunnel is not an optional convenience — it is what
-makes the plan work regardless of which ISP is in front of it.
+The tunnel is not an optional convenience — it is what makes the plan work
+regardless of which ISP is in front of it.
 
 **Cloudflare Tunnel (chosen).** `cloudflared` runs on the mini PC and dials
 *out* to Cloudflare; a hostname on a domain whose DNS sits at Cloudflare is
@@ -212,7 +209,7 @@ routed down that connection to the local uvicorn port. Consequences:
 **`cg1618.com`, registered through Cloudflare Registrar**, at cost — registry
 fee plus the ICANN fee, no markup, renewal the same price — with WHOIS privacy
 included. Registering *at* Cloudflare means the zone has Cloudflare nameservers
-with no delegation step, and `cloudflared tunnel route dns <tunnel> <hostname>`
+with no delegation step — the tunnel needs the DNS there anyway — and `cloudflared tunnel route dns <tunnel> <hostname>`
 writes each CNAME itself, so DNS records are never hand-edited.
 
 **One domain, one subdomain per app.** Every app on the box is a single-label
@@ -264,10 +261,5 @@ meant to look like the site as it was.
 
 ## See also
 
-- [setup-selfhost.md](setup-selfhost.md) — how this box was built, step by step.
-- [deploy/README.md](../deploy/README.md) — deploying and rolling back.
-- [notes/decisions/](notes/decisions/README.md) — why it is shaped this way, and the
-  alternatives that were rejected.
 - [deployment-gcp.md](deployment-gcp.md) — the deployment this replaces.
 - [setup-local.md](setup-local.md) — local development, unaffected.
-- [external-sources/README.md](external-sources/README.md) — Sheets and the metadata APIs.

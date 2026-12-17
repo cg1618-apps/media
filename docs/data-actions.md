@@ -54,8 +54,8 @@ Every refusal is a **409** before the run starts: nothing is written and no log 
 
 - Each lock is a PostgreSQL session-level advisory lock on a connection of its own, so it holds across every tab, account and process - the nightly Backup job included - and PostgreSQL drops it with the connection if the process dies.
 - A run takes its own lock first and then looks at the ones it may not overlap, so of two started at the same moment each may see the other and both are refused; neither proceeds unchecked.
-- A run started by another is part of it and is not refused by that run's lock. The Backup ending Fill All / Replace All takes the Backup lock, but not the pipeline lock's refusal (`execute_backup(..., part_of_run=True)`); the Calculate All after a Fill, Replace or Pull takes no lock at all (section 6).
-- Refused by a Fill, Replace or Calculate, a Backup says "A fill, replace or calculation is running. Back up once it has finished." and a Pull "… Pull once it has finished." The nightly job's refusal fails that night's run with the same message, and nothing is written.
+- A run started by another is part of it and is not refused by that run's lock. The Backup ending Fill All / Replace All takes the Backup lock, but not the pipeline lock's refusal (`execute_backup(..., part_of_run=True)`); the [Calculate All](data-actions/calculate.md#when-it-runs-and-when-it-is-refused) after a Fill, Replace or Pull takes no lock at all.
+- Refused by a Fill, Replace or Calculate, a Backup says "A fill, replace or calculation is running. Back up once it has finished." and a Pull "… Pull once it has finished." The nightly job's refusal fails that night's run with the same message.
 - `pipeline_run()` in `data_control.py` holds the pipeline lock for a request that runs to its end inside it (Calculate All, Calculate & Review); a streamed Fill or Replace holds it in a `StreamLock` (`runner.py`) released when the stream ends - or handed to the Calculate All it starts.
 - A single-entry Replace (Autofill, Save & Replace, the Add save) takes no lock.
 
@@ -71,14 +71,23 @@ log row - are [external-sources/google-sheets.md](external-sources/google-sheets
 
 ## 7. Cover-image maintenance
 
-All in `calculation.py`; storage helpers come from `app/services/integrations/image_manager.py` (`cover_image_exists`, `list_all_cover_images`, `delete_cover_image`). "Storage" means the local filesystem: every image is a file at `static/covers/{owner_type}/{system_id}.jpg`, and every column holds that whole `{owner_type}/{system_id}.jpg` key. The helpers take the owner type alongside the id. Each of the four routes writes one `DataControlLog` row, `Calculate` / `Manual`: `Check Cover Images` (Details: `total_checked`, `missing_count`, `should_use_count`, `orphaned_count`), `Set Cover Image Fields` (`rows_updated`), `Delete Orphaned Covers` (`rows_deleted`) and `Download Missing Covers` (`rows_updated` the covers downloaded, `rows_failed` the media entries that failed, status from `outcome_status`; Details: `total`, `skipped_uploads`, `skipped_no_source`, `failed` names). An exception rolls the session back, writes the row `Failed` with `error_message`, and is raised on.
+All in `app/services/calculation.py`; storage helpers come from `app/services/integrations/image_manager.py` ([Cover images](external-sources/cover-images.md)). What each button does is [D2](business-logic/D2-will-create-reviewable-results.md#check--download-covers); parameters and responses are [api/calculate.md](api/calculate.md).
 
-| Function | Route | What it does | Response keys |
-|---|---|---|---|
-| `bulk_check_cover_image(db, entry_type, viewer)` | `GET /calculate/check-cover-image` | Lists entries whose `cover_image_file` is set but whose file is missing in storage, each badged with `entry_type`: an anime's `airing_type`, any other media entry's type. With `entry_type` only Anime rows with that `airing_type` are checked; without it all twelve types are. A gated type `viewer` cannot see is left out of the missing list, of `should_use` and of `total_checked`; an orphaned file has no record and is always listed. Also embeds `bulk_check_unused_cover_images`: keys in storage referenced by nothing, split into `should_use` (the key names an existing row) and `orphaned` (no row owns it). A key counts as referenced when any image column names it (`image_usage.FILE_COLUMNS`: `media`, the four entity tables, character identity, book unit, quote, meme and cast photos) or an attached `image` row does, in either spelling (`<owner_type>/<stem>.jpg` or `covers/<owner_type>/<stem>.jpg`). A table left out of it would have all of its images reported as orphaned, and the delete action below would delete them. | `total_checked`, `missing_count`, `missing[]` (`system_id`, `name`, `entry_type`), `entry_type`, `should_use[]`, `should_use_count`, `orphaned[]`, `orphaned_count` |
-| `bulk_set_cover_image_fields(db)` | `POST /calculate/set-cover-image-fields` | For every row in `COVER_OWNER_TABLES` - every media entry (all twelve types, through `media`), person, character, character identity, publisher and studio - whose image column (`cover_image_file`, `photo_file` or `logo_file`) is null or empty and whose file exists in storage, sets that column to `"{owner_type}/{system_id}.jpg"`. One commit at the end. | `updated_count` |
-| `bulk_delete_orphaned_cover_images(db)` | `DELETE /calculate/delete-orphaned-covers` | Deletes every `orphaned` key from the check above that `image_usage.file_in_use` still says nothing names, splitting the key back into owner type and file name. **Blind spot:** `list_all_cover_images` only walks the owner folders, so an image left at the `static/covers/` root belongs to no owner and this action cannot see it. `scripts/migrate_cover_layout.py --prune-orphans --apply` sweeps both kinds. | `deleted_count` |
-| `bulk_download_missing_covers(db, system_ids)` | `POST /calculate/download-missing-covers` | For entries with `cover_image_file` set but the file missing (optionally limited to `system_ids`), clears the field and **re-runs the type's Fill for that one media entry** (`fill_one` in `app/services/pipelines/runner.py`, the per-entry fetch Fill uses), so the cover comes from the type's Fill sources and any other blank field is filled too; a field marked Does not exist is never written, and a Book follows its Fill's routing (Tenrai with a MAL link, Open Library without). A used-up rate limit (the spec's `budget`) stops that type rather than waiting: its remaining media entries are listed in `skipped_rate_limit` and the log row is Partial. Skipped and counted before any fetch: a media entry with no id its Fill reads, per D2's table (`has_cover_source`, `app/services/domain/covers.py` - an anime also when its airing type is set and outside TV, Movie, ONA, OVA, Special), and any media entry whose cover attachment points at an **uploaded** `image` row (`uploaded_by` set) - re-fetching over an upload would destroy the only reference to a file no API can supply, so it is counted separately. Each media entry is committed as it is done; one whose Fill raises is rolled back on its own, and one whose Fill reports a source failure without landing a cover is not counted as downloaded - either is recorded in `failed` and the run goes on ([external-sources/cover-images.md](external-sources/cover-images.md#download-missing-covers)). | `status`, `message`, `downloaded`, `total`, `skipped_uploads`, `skipped_no_source`, `skipped_rate_limit[]` (names), `failed[]` (`system_id`, `name`, `entry_type`). `message` is `"Downloaded X of Y missing cover images."` plus `"N skipped (uploaded image, not re-fetchable)."`, `"N skipped (no source)."`, `"N skipped - the source's rate limit is used up (A, B). Run again later to finish."` and `"Failed: A, B."` when each applies |
+| Function | Route | Log row (`Calculate` / `Manual`) and its Details |
+|---|---|---|
+| `bulk_check_cover_image(db, entry_type, viewer)` | `GET /calculate/check-cover-image` | `Check Cover Images`: `total_checked`, `missing_count`, `should_use_count`, `orphaned_count` |
+| `bulk_set_cover_image_fields(db)` | `POST /calculate/set-cover-image-fields` | `Set Cover Image Fields`: `rows_updated`. One commit at the end. |
+| `bulk_delete_orphaned_cover_images(db)` | `DELETE /calculate/delete-orphaned-covers` | `Delete Orphaned Covers`: `rows_deleted` |
+| `bulk_download_missing_covers(db, system_ids)` | `POST /calculate/download-missing-covers` | `Download Missing Covers`: `rows_updated` the covers downloaded, `rows_failed` the media entries that failed, status from `outcome_status`; Details `total`, `skipped_uploads`, `skipped_no_source`, `skipped_rate_limit` and `failed` names |
+
+An exception rolls the session back, writes the row `Failed` with `error_message`, and is raised on.
+
+- **The check** also embeds `bulk_check_unused_cover_images`: keys in storage referenced by nothing, split into `should_use` (the key names an existing row) and `orphaned` (no row owns it).
+  - A key counts as referenced when any image column names it (`image_usage.FILE_COLUMNS`: `media`, the four entity tables, character identity, book unit, quote, meme and cast photos) or an attached `image` row does, in either spelling (`<owner_type>/<stem>.jpg` or `covers/<owner_type>/<stem>.jpg`).
+  - **A table left out of `FILE_COLUMNS` would have all of its images reported as orphaned, and the delete below would delete them.**
+- **Set fields** walks `COVER_OWNER_TABLES`: every media entry, person, character, character identity, publisher and studio.
+- **Delete orphaned** deletes every `orphaned` key that `image_usage.file_in_use` still says nothing names. **Blind spot:** only the owner folders are walked, so an image left at the `static/covers/` root is never seen. `scripts/migrate_cover_layout.py --prune-orphans --apply` sweeps both kinds.
+- **Download** re-runs the type's Fill for each entry: [Download missing covers](external-sources/cover-images.md#download-missing-covers).
 
 ---
 
@@ -86,12 +95,14 @@ All in `calculation.py`; storage helpers come from `app/services/integrations/im
 
 What the log shows: [D7](business-logic/D7-running-and-logging.md#data-control-log-run-history-on-the-control-center).
 
-`log_data_control(db, action_main, action_specific, action_type, status, rows_added=0, rows_updated=0, rows_deleted=0, error_message=None, details_json=None, parent_id=None, rows_failed=0, started_at=None)` inserts one row into `data_control_logs`, commits on its own and returns the row's id (None when it could not be written); a failure to log is itself only logged, never raised. A batch run writes its own row last, once its outcome is known, so its operations log first and are linked afterwards: `log_run(db, child_ids, ...)` writes the run's row and `adopt_logs` points each id in `child_ids` at it. `run_all` (Fill All, Replace All) collects the ids through `run_fill` / `run_replace`'s `log_ids` and `execute_backup`'s; Pull All and an area Pull through `execute_pull_specific`'s; `run_calculate_all` through its own steps. `outcome_status(processed, failed)` is the status of an operation that ran to its end: `Success`, `Partial` or `Failed`.
+`log_data_control(db, action_main, action_specific, action_type, status, ...)` inserts one row into `data_control_logs`, commits on its own and returns the row's id (None when it could not be written); a failure to log is itself only logged, never raised.
+
+A batch run writes its own row last, once its outcome is known, so its operations log first and are linked afterwards: `log_run(db, child_ids, ...)` writes the run's row and `adopt_logs` points each id in `child_ids` at it. `outcome_status(processed, failed)` is the status of an operation that ran to its end: `Success`, `Partial` or `Failed`.
 
 | Column | Values used |
 |---|---|
 | `action_main` | `Fill`, `Replace`, `Pull`, `Backup`, `Calculate`, `Clean`, `Account` |
-| `action_specific` | `Fill {label}`, `Fill All`, `Replace {label}`, `Replace All`, `Replace for single {label} entry`, `Pull {tab_name}`, `Pull All`, `Pull {area label}`, `Backup`, `Calculate All`, `Calculate & Review`, `Ids Read from Links`, `Post-processing`, `Seed Sequel Relations`, `Sync`, `Check Cover Images`, `Remove Uncast Characters`, `Remove Seasonal Rows No Anime Holds`, `Zero Free Games' List Price`, `Set Cover Image Fields`, `Delete Orphaned Covers`, `Download Missing Covers`, `Clean Orphans`, `Create Account`, `Edit Account`, `Delete Account`, `Approve Registration`, `Decline Registration` |
+| `action_specific` | `Fill {label}`, `Fill All`, `Replace {label}`, `Replace All`, `Replace for single {label} entry`, `Pull {tab_name}`, `Pull All`, `Pull {area label}`, `Backup`, `Calculate All`, `Calculate & Review`, `Ids Read from Links`, `Post-processing`, `Seed Sequel Relations`, `Sync`, `Check Cover Images`, `Remove Uncast Characters`, `Remove Seasonal Rows No Anime Holds`, `Zero Free Games' List Price`, `Clear Not Needed Marks`, `Set Cover Image Fields`, `Delete Orphaned Covers`, `Download Missing Covers`, `Clean Orphans`, `Create Account`, `Edit Account`, `Delete Account`, `Approve Registration`, `Decline Registration` |
 | `type` | `Manual` (a button on the admin page) or `Auto` (Backup at the end of Fill/Replace All, the nightly Backup, and the Calculate All after a Fill, Replace or Pull) |
 | `status` | `Success`, `Partial`, `Aborted`, `Failed`, `Skipped` |
 | `rows_added` / `rows_updated` | Pull counts; Fill/Replace put the processed count in `rows_updated` |
@@ -120,11 +131,13 @@ Who logs:
 | Calculate All | one row for the run, plus one per step under it |
 | Calculate & Review | one row for the run, the counts in its `details_json`, plus one per work step under it |
 | Backup | one row |
-| Remove Uncast Characters, Remove Seasonal Rows No Anime Holds, Zero Free Games' List Price | one row; `rows_deleted` / `rows_updated` is how many it changed |
-| Cover maintenance (section 7) | one row each |
-| Clean Orphans' delete | one `Clean` / `Clean Orphans` row (section 8.8); the scan logs nothing |
-| An account change on `/users` or Pending Registrations (`app/routers/users.py`) | one `Account` row per change - create, edit (a `PATCH` that changes something, or new access modes), delete, approve, decline - `Manual`, `Success`, written after the change commits; `details_json` holds `account` (its username), `by` (the admin's) and, on an edit, `changed` (which settings, never a value). A refused change logs nothing |
+| Remove Uncast Characters, Remove Seasonal Rows No Anime Holds, Zero Free Games' List Price, Clear Not Needed Marks | one row; `rows_deleted` / `rows_updated` is how many it changed |
+| [Cover maintenance](#7-cover-image-maintenance) | one row each |
+| Clean Orphans' delete | one `Clean` / `Clean Orphans` row ([Logging](data-actions/clean.md#88-logging)); the scan logs nothing |
+| An account change on `/users` or Pending Registrations (`app/routers/users.py`) | one `Account` row per change - create, edit (a `PATCH` that changes something, or new access modes), delete, approve, decline - `Manual`, `Success`; see below |
 | checks | nothing |
+
+An `Account` row is written after the change commits. Its `details_json` holds `account` (its username), `by` (the admin's) and, on an edit, `changed` (which settings, never a value). A refused change logs nothing.
 
 ---
 
@@ -142,10 +155,14 @@ Fill, bulk Replace, Fill All and Replace All stream `text/event-stream`; every e
 | `calculate_error` | `message` | that Calculate All failed; its rows say which step |
 | `error` | `message` (plus `total: 1`, `processed` for the `*All` summary) | the pipeline crashed, or a sub-pipeline under `*All` did |
 
-`run_all` re-emits every sub-pipeline event unchanged and reads them itself to add up `processed` and collect `error` messages. Nothing is emitted on Abort — the client is gone.
+Nothing is emitted on Abort — the client is gone.
 
 ---
 
 ## 12. Route table — `/api/data-control`
 
-Every route, with its parameters and responses, is in [api/data-control.md](api/data-control.md#data-control--apidata-control). All require `manage.pipelines`, declared on the router; the access mode is not consulted. `{key}` is a pipeline key: the hyphenated media types `anime`, `anime-movie`, `movie`, `tv-show`, `cartoon`, `manga`, `book`, `comic`, `game`, `h-comic`, `h-game`, `hentai`, plus `studio`, `publisher`, `person-mal`, `person-tmdb` and `character` (Fill only). Literal routes are declared before parameterised ones so `/fill/all` and `/pull` are never captured by a sibling. Fill / Replace routes for media types are generated from `PIPELINES` at import time, and a Pull area from `MEDIA_TYPE_FOR_TAB`; adding a type to those registries adds its routes and its area.
+Every route, with its parameters and responses, is in [api/data-control.md](api/data-control.md#data-control--apidata-control), [api/calculate.md](api/calculate.md) and [api/checks.md](api/checks.md). All require `manage.pipelines`.
+
+- `{key}` is a pipeline key: the hyphenated media types `anime`, `anime-movie`, `movie`, `tv-show`, `cartoon`, `manga`, `book`, `comic`, `game`, `h-comic`, `h-game`, `hentai`, plus `studio`, `publisher`, `person-mal`, `person-tmdb` and `character` (Fill only).
+- Literal routes are declared before parameterised ones so `/fill/all` and `/pull` are never captured by a sibling.
+- Fill / Replace routes are generated from `PIPELINES` at import time, and a Pull area from `MEDIA_TYPE_FOR_TAB`; adding a type to those registries adds its routes and its area.

@@ -10,15 +10,14 @@ FK up to [the `media` supertable](../data-model.md#the-media-supertable).
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK, and the FK up to `media` |
 | `media_type` | String | no | per table | Constant discriminator, pinned by `ck_<table>_media_type` |
-| `field_marks` | JSONB | yes | NULL | The fields marked Does not exist, and only those: `{"mal_link": "does_not_exist"}`. `NULL` when none is. Read by the data completeness tier, which counts a marked field as filled; cleared field by field once the field holds a value. The tier logic is `app/services/domain/completeness.py`; rules: [R03](../business-logic/R03-data-completeness.md#does-not-exist-mark). Not part of the entry's API response - `/api/completeness` reads and writes it. |
+| `field_marks` | JSONB | yes | NULL | The fields marked Does not exist, and only those: `{"mal_link": "does_not_exist"}`. `NULL` when none is. Cleared field by field once the field holds a value ([R03](../business-logic/R03-data-completeness.md#does-not-exist-mark)). Not part of the entry's API response - `/api/completeness` reads and writes it |
 | `created_at` / `updated_at` | DateTime | yes | now | Catalogue timestamps. The list row has its own pair. |
 
 **Four columns are not on the entry tables.** `public_id`, `cover_image_file`,
 `franchise_id` and `series_id` live on `media` and nowhere else - a value has
 one home, so it cannot drift. Entries expose all four **as attributes**:
-each is an `association_proxy` onto the entry's `media_row`, so response
-schemas, the cover upload, the hierarchy resolver, the Fill pipeline and the
-SPA read and write them as if they were the entry's own. `cover_image_focus`, the cover's
+each is an `association_proxy` onto the entry's `media_row`, so every
+reader and writer treats them as the entry's own. `cover_image_focus`, the cover's
 focal point, is a `media` column proxied onto the entry the same way.
 
 A proxy is not a column of the entry's own table either, so
@@ -72,10 +71,10 @@ Model: `Anime`. CHECKs: `ck_anime_release_date_jp_iso`,
 | `airing_type` | String | yes | | ANIME_AIRING_TYPES |
 | `airing_status` | String | yes | | AiringStatus |
 | `is_main` | String | yes | | IS_MAIN (本傳/外傳/...) |
-| `is_remake` | Boolean | no | `false` | Remake when true, Not remake when false; never worded "Original", which means an anime with no adaptation source. A column of its own beside `is_main`, which answers a different question. Never empty: a save sending `null` is a 422; a Sheets cell that is blank or unknown reads as `false`, and an older sheet's `original_or_remake` cell reads `Remake` as `true` and anything else as `false`. Part of the duplicate key. |
+| `is_remake` | Boolean | no | `false` | Remake when true, Not remake when false. Part of the duplicate key. [Notes](#is_remake-and-ep_special) |
 | `ep_previous` | Float | yes | | Episodes accumulated by prequels; **derived** by `derive_ep_previous_all_anime` after Fill/Replace. |
 | `ep_total` | Float | yes | | |
-| `ep_special` | String | yes | | Where a special sits among the episodes, as a label (`0`, `14.5`, `17.5A`) - a position, not a count. Canonical per `app/utils/ep_special.py`: a plain number is written in its shortest form (`17.0` -> `17`, `17.50` -> `17.5`), anything else kept as typed, trimmed, and a blank is NULL - on a create or full update, which also accepts a JSON number, and on a Sheets Pull, which reads an old numeric cell (`17.0`) the same way. Shown as written and compared by equality only (the duplicate key); nothing sorts it or does arithmetic on it. |
+| `ep_special` | String | yes | | Where a special sits among the episodes, as a label (`0`, `14.5`, `17.5A`) - a position, not a count. [Notes](#is_remake-and-ep_special) |
 | `runtime_min` | Integer | yes | | Minutes per episode. Fill writes MAL's duration, 22 to 26 stored as 24 except on a `Movie` |
 | `mal_rating` | Float | yes | | From Tenrai |
 | `mal_rank` | String | yes | | From Tenrai |
@@ -89,6 +88,21 @@ Model: `Anime`. CHECKs: `ck_anime_release_date_jp_iso`,
 | `broadcast_time` | Time | yes | | Postgres TIME, exchanged as `"HH:MM:SS"` |
 | `mal_id` | Integer | yes | | Derived from `mal_link` by `apply_extract_mal_id_anime` |
 | `mal_link` | String | yes | | |
+
+### `is_remake` and `ep_special`
+
+- **`is_remake`** is never worded "Original", which means an anime with no
+  adaptation source. It is a column of its own beside `is_main`, which answers
+  a different question. Never empty: a save sending `null` is a 422; a Sheets
+  cell that is blank or unknown reads as `false`, and an older sheet's
+  `original_or_remake` cell reads `Remake` as `true` and anything else as
+  `false`.
+- **`ep_special`** is canonical per `app/utils/ep_special.py`: a plain number is
+  written in its shortest form (`17.0` -> `17`, `17.50` -> `17.5`), anything
+  else kept as typed, trimmed, and a blank is NULL - on a create or full
+  update, which also accepts a JSON number, and on a Sheets Pull, which reads
+  an old numeric cell (`17.0`) the same way. Shown as written and compared by
+  equality only (the duplicate key); nothing sorts it or does arithmetic on it.
 
 Relationships: `franchise`, `series`. Virtual: `watch_next`,
 `cum_ep_fin`, `cum_ep_total`, `display_name`, `names_dict`, credit/tag link
@@ -104,7 +118,7 @@ Model: `AnimeMovies`. CHECKs: `ck_anime_movies_release_date_jp_iso`,
 |---|---|:-:|---|---|
 | `anime_movie_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | |
 | `release_status` | String | yes | | FILM_RELEASE_STATUSES (`Not Released` / `Released` / `Canceled`); `Not Released` on a new entry |
-| `release_type` | String | no | `Cinema` | ANIME_MOVIE_RELEASE_TYPES (`Cinema` / `ONA` / `Other`; no CHECK - a required fixed choice, checked on change by the API). From MAL's type - `Movie` is `Cinema`, `ONA` is `ONA`, any other type `Other` - written by the Add form's MAL prefill, by Fill and by the single Replace, each only over a `Cinema`, since `Cinema` is the default; the bulk Replace never writes it ([external-sources/tenrai.md](../external-sources/tenrai.md#mapping-for-anime_movies--map_tenrai_to_anime_movie_data)). An ONA has one release date, held in both `release_date_jp` and `release_date_tw`: every create, update and patch keeps the two equal (`sync_ona_release_date` in `app/services/domain/anime_movie.py` - the date the write changed wins, otherwise JP) |
+| `release_type` | String | no | `Cinema` | ANIME_MOVIE_RELEASE_TYPES (`Cinema` / `ONA` / `Other`; no CHECK - a required fixed choice, checked on change by the API). [Notes](#release_type) |
 | `mal_rating` | Float | yes | | |
 | `mal_rank` | String | yes | | |
 | `anilist_rating` | Integer | yes | | From AniList, keyed on `mal_id` - see [external-sources/anilist.md](../external-sources/anilist.md) |
@@ -115,6 +129,18 @@ Model: `AnimeMovies`. CHECKs: `ck_anime_movies_release_date_jp_iso`,
 | `release_date_tw` | String | yes | | Equal to `release_date_jp` on an ONA |
 | `mal_id` | Integer | yes | | |
 | `mal_link` | String | yes | | |
+
+### `release_type`
+
+- **From MAL's type**: `Movie` is `Cinema`, `ONA` is `ONA`, any other type
+  `Other` - written by the Add form's MAL prefill, by Fill and by the single
+  Replace, each only over a `Cinema`, since `Cinema` is the default; the bulk
+  Replace never writes it
+  ([external-sources/tenrai.md](../external-sources/tenrai.md#mapping-for-anime_movies--map_tenrai_to_anime_movie_data)).
+- **An ONA has one release date**, held in both `release_date_jp` and
+  `release_date_tw`: every create, update and patch keeps the two equal
+  (`sync_ona_release_date` in `app/services/domain/anime_movie.py` - the date
+  the write changed wins, otherwise JP).
 
 Virtual: `watch_next`, `to_rewatch`, `display_name`, `names_dict`,
 credit/tag link fields - `genre_main` / `genre_sub` / `label` among them, each
@@ -142,13 +168,11 @@ Live-action and animated (non-anime) films. Model: `Movies`. CHECKs:
 | `type_slots` | JSONB | yes | | Which favourite 3×3 grid slot this row holds, as `{gridKey: 1..9}` - see [frontend/pages/statistics.md](../frontend/pages/statistics.md#statistics--statistics--completions--completions). One grid is keyed here, Movie - the favourite *movies*, which is a different grid from the favourite movie *franchises* that key "Movie" on `franchise`. |
 
 Virtual: `watch_next`, `to_rewatch`, `display_name`, `director`,
-`genre_main` / `genre_sub` / `label`, `original_source` (tag link fields; on a movie the
-`original_source` field is labelled **Exclusive Source** everywhere it is shown, while
-TV Show, Cartoon and H-Comic call it Original Source - the key, the sheet header and
-the multi-value shape are the same on all four. `original_source` has no
-`LEGACY_SHEET_COLUMN` entry for `movie`, so its response attribute is the
-field key itself - see the response-attribute note under
-[Virtual fields](virtual-fields.md#virtual-fields-on-media-entries)) and `sources`.
+`genre_main` / `genre_sub` / `label`, `original_source` (tag link fields) and
+`sources`. On a movie the `original_source` field is labelled **Exclusive
+Source** everywhere it is shown, while TV Show, Cartoon and H-Comic call it
+Original Source; the key and the multi-value shape are the same on all four. Its response attribute is the field key itself
+([why](virtual-fields.md#virtual-fields-on-media-entries)).
 
 ## `tv_shows`
 

@@ -5,70 +5,58 @@ Last verified: 2026-12-16
 ## Suggestion categories
 
 A free-text value can be offered suggestions from a `system_option` category
-without being closed to them. A section names one for its `kind`
-(`kind_category`, the OP and ED Song Type, and the Group of 彩蛋 Easter Eggs
-— "Easter Egg Group", no seeded values) or for its link text
-(`link_text_category`, Song Source); a structured field names one for itself
-(`NoteField.option_category`). Seven fields do:
+without being closed to them. Each category, the field it suggests for and its
+seeded values:
+[options/system-options.md](../../options/system-options.md#common-options).
 
-| Category | Field | Seeded values |
+| Named by | On | For |
 | --- | --- | --- |
-| `Character Group` | 角色 Characters `group` | 商人, 重要NPC, 主角, 同伴, 可攻略, 反派 |
-| `Collectible Type` | 收集物 Collectibles `type` | 重要物品 |
-| `Item Type` | 道具 Items `type` | 重要道具, 任務道具 |
-| `Weapon & Gear Type` | 武器&裝備 Weapons & Gear `type` | none |
-| `Enemy Tier` | 敵人 Enemies `tier` | none |
-| `Side Quest Type` | 支線任務 Side Quests `type` | 大支線, 小支線 |
-| `Geography Group` | 地理 Geography `group` | none |
+| `kind_category` | a section | its `kind`: the OP and ED Song Type, the Group of 彩蛋 Easter Eggs |
+| `link_text_category` | a section | its link titles: Song Source |
+| `NoteField.option_category` | a structured field | itself: the group, type or tier of seven game guide sections |
 
-Seeded by migrations `n1o2tesrwk3` and (`Side Quest Type`) `s1q2uests345` with **no scope rows**, so game and h-game
-both get them (`GET /api/options/{category}?scope=` treats a value with no
-scope rows as offered everywhere). The editor renders such a field as a
-`SuggestInput` over the category's values, which `NotesContext` fetches once
-per page with the section-level ones; any value typed is stored as typed.
+The seeded values of the seven have **no scope rows**, so game and h-game both
+get them (`GET /api/options/{category}?scope=` treats a value with no scope
+rows as offered everywhere). `NotesContext` fetches a page's categories once.
+Any value typed is stored as typed and never added to the category, so the list
+grows only on the Add page.
 
-A `names` field may name a **`tag_category`** instead, and then its values
-are tags of that category rather than suggestions: the H-Comic highlight
-Label, above, is the one. `NOTE_TAG_CATEGORIES` collects them with the owner
-types of their sections; they join `OPTION_CATEGORIES` and `TAG_CATEGORIES`,
-never the common options, and `gated_tag_categories` withholds one whose
-owners are all gated types a session cannot see. An import check
-(`_check_tag_category`) keeps `tag_category` on a `names` field stored in
-`fields`.
+**A tag category is the exception.** A `names` field may name a
+**`tag_category`** instead, and then its values are tags of that category
+rather than suggestions: the
+[H-Comic highlight Label](highlights-and-guides.md#h-comic-highlights-h_comic_highlights)
+is the one.
 
-`NOTE_SUGGESTION_CATEGORIES` collects the field-level categories from the
-registry, so the set is exactly what the registry names — a new one is a
-registry edit. `NOTE_OPTION_CATEGORIES` is the wider set — the field-level
-categories and the section-level ones (`Easter Egg Group`, `Song Type`,
-`Song Source`) — unioned
-into `OPTION_CATEGORIES`. Every one of them is a **common option**: a value
-typed into a note field is stored as typed and never added to the category,
-so the list grows only on the Add page. `COMMON_OPTION_CATEGORIES`
-(`app/utils/credit_roles.py`, `/api/constants` `common_option_categories`)
-is that wider set plus `Guide Source`, `Needs Work Note` and `Country`, and the admin Add / Modify / Delete
-pages edit it under a **Common Options** sub-tab of System Option rather
-than under Options, its picker grouped as Note Suggestion (the field-level
-seven), Music, Guides and Notes, Needs Work and Studio & Publisher (the rows are ordinary
-`system_option` rows, scoped by their category: see
-[options/kinds.md](../../options/kinds.md#common-option-scopes)). A category with no value yet still shows in the
-picker, because the constant rather than a row is what lists it. See
-[options.md](../../options.md).
+- `NOTE_TAG_CATEGORIES` collects them with the owner types of their sections.
+  They join `OPTION_CATEGORIES` and `TAG_CATEGORIES`, never the common options.
+- `gated_tag_categories` withholds one whose owners are all gated types a
+  session cannot see.
+- An import check (`_check_tag_category`) keeps `tag_category` on a `names`
+  field stored in `fields`.
+
+**The sets come from the registry**, so a new category is a registry edit:
+`NOTE_SUGGESTION_CATEGORIES` is the field-level ones, `NOTE_OPTION_CATEGORIES`
+adds the section-level ones. They are **common options**, edited under their
+own sub-tab of System Option; what else that tab holds and how a new value is
+scoped is in [options/kinds.md](../../options/kinds.md#common-option-scopes). A
+category with no value yet still shows in the picker, because the constant
+rather than a row is what lists it.
 
 ## Suggestions from another section
 
 A field may instead suggest the names of the owner's rows in another section
 (`NoteField.suggest_from`, a section key). 支線任務 Side Quests' `core_npc` and
 `other_npcs` both name `characters_guide`, so a quest's NPCs are offered from
-the game's 角色 Characters rows. Nothing is fetched for it: `NotesContext`
-already holds every row of the owner, and builds `sectionTitles` —
-`{section key: [distinct non-blank titles, in row order]}` — from them, which
-`StructuredSection` reads through a context. A `text` field naming it renders
-as a `SuggestInput` over those names; a `names` field hands them to
-`NamesInput` in place of the cast. Both stay free text: a quest giver nobody
-wrote a character row for is still named, and the value is a name rather than
-a row id, so renaming or deleting the character leaves the quest as it was.
-A viewer's own personal rows of a mixed source section are among the
-suggestions, since they are among the rows the page holds.
+the game's 角色 Characters rows.
+
+- The named section must have a `title`-backed field and serve every owner this
+  one does (`_check_suggest_from`, at import).
+- Nothing is fetched for it: the page already holds every row of the owner, the
+  viewer's own personal rows of a mixed section included, so those are among
+  the suggestions.
+- Both fields stay free text: a quest giver nobody wrote a character row for is
+  still named, and the value is a name rather than a row id, so renaming or
+  deleting the character leaves the quest as it was.
 
 ## Personal values on catalogue rows (note marks)
 
@@ -105,30 +93,31 @@ every `granted` names one of `FEATURE_NAMES`. OP/ED 變動 does not split.
 value is deleted.
 
 **Reads.** Every row `GET /api/notes`, `POST` and `PATCH` return is the
-viewer's (`notes_out` / `note_out` in `app/services/domain/note_marks.py`):
-each personal value is put back where it lives — the column, or
-`fields[key]` — from the viewer's mark, else the value's `default`, else
-null (a `fields` key with nothing to show is left out, and a `fields` left
-empty reads null). The response shape is unchanged. What the row itself
-holds in those places is never read. A value granted by a feature the viewer
-lacks is null on the row and missing from `fields`; the sections listing
-leaves the field out (`statuses`, `default_status` and the type-status keys
-emptied for a personal status), so the viewer does not see it at all. A
-logged-out visitor has no account, so no feature and no mark: it reads every
-ungranted value's default.
+viewer's (`notes_out` / `note_out` in `app/services/domain/note_marks.py`).
+
+- Each personal value is put back where it lives — the column, or
+  `fields[key]` — from the viewer's mark, else the value's `default`, else
+  null. A `fields` key with nothing to show is left out, and a `fields` left
+  empty reads null.
+- What the row itself holds in those places is never read.
+- A value granted by a feature the viewer lacks is null on the row and missing
+  from `fields`, and the sections listing leaves the field out (`statuses`,
+  `default_status` and the type-status keys emptied for a personal status), so
+  the viewer does not see it at all.
+- A logged-out visitor has no account, so no feature and no mark: it reads
+  every ungranted value's default.
 
 **Writes.** A catalogue write never stores one: `validate_note_payload`
 drops every personal value from the payload first (`drop_personal_values`),
 so a key sent on `POST` / `PATCH` is ignored rather than refused, and its
 option is not checked. The viewer's own values are written by
-`PUT /api/notes/{note_id}/mark` and cleared by `POST /api/notes/ng-reset` —
-see [API](../notes.md#api).
+`PUT /api/notes/{note_id}/mark` and cleared by `POST /api/notes/ng-reset`
+([api/notes.md](../../api/notes.md#note--apinotes)).
 
-**Granted features** are asked through `has_feature(db, viewer, name)` in
-`app/services/rbac/features.py`, `FEATURE_NAMES` = `quotes_memes`,
-`favourites`, `music_status`, `mod_status`. It reads the account's own
-switch - only a `user` or `super` account with it on holds one, so the
-admin sees neither status - and it is the one place a switch is read from
+**Granted features** are asked through `has_feature(db, viewer, name)`
+(`app/services/rbac/features.py`), the one place a switch is read from. Only a
+`user` or `super` account with the switch on holds one, so the admin sees
+neither status
 ([authorization/permissions.md](../../authorization/permissions.md#per-account-feature-switches)).
 
 ## Mixed sections
@@ -160,14 +149,15 @@ response returns carries it (`NoteResponse.personal`).
 | Nests under | a catalogue row | a catalogue row, or its author's own personal row |
 
 **The server picks the kind.** `_authorize_write` decides it from
-`manage.catalog`, and nothing in the payload can: `NoteCreate.personal` is
-read only in a `kind_choice` section (see [Picking the kind](#picking-the-kind)),
-so elsewhere a `personal` key is ignored, and no write but
-`PATCH /{id}/kind` ever changes the kind of a stored row. A personal row is never promoted into the
-catalogue. A PATCH may move it only to another mixed section (422 "A personal
-note may move only to a section that takes them."). The admin writes
-no row of either kind: it holds neither `manage.catalog` nor
-`self.personal_notes`.
+`manage.catalog`, and nothing in the payload can.
+
+- `NoteCreate.personal` is read only in a `kind_choice` section (see [Picking
+  the kind](#picking-the-kind)); elsewhere a `personal` key is ignored, and no
+  write but `PATCH /{id}/kind` ever changes the kind of a stored row.
+- A PATCH may move a personal row only to another mixed section (422 "A
+  personal note may move only to a section that takes them.").
+- The admin writes no row of either kind: it holds neither `manage.catalog`
+  nor `self.personal_notes`.
 
 **Order.** Within a section the catalogue rows come first, by `sort_index`,
 then the viewer's personal rows, by `sort_index` (`_ordered`). The page draws
@@ -219,15 +209,30 @@ Runs on every POST and on the *merged* row of every PATCH. Raises `ValueError`, 
 | 2 | `section` is a registry key | Unknown note section '…'. |
 | 3 | Section's shape is a stored shape (not `external`) | Section '…' has its own table and is not stored as a note. |
 | 4 | Owner type is in the section's `owners` | Section '…' does not apply to owner type '…'. |
-| 5 | `links` only on a section that `takes_links`, each a titled link with a non-blank `url`. A bare URL string is read as a link with no title before this runs (`NoteBase`), and a link with any key but `text` and `url` is refused by the request schema itself (`LinkPair`, `extra="forbid"`) | Section '…' takes no links. / Section '…' links link N needs a URL. |
-| 5a | If `kind` given and the section declares neither a `kind_category` nor `kind_is_group`: section has kinds for this owner, and the value is one of them. A `kind_category` makes `kind` free text — the category only suggests; `kind_is_group` makes it a free-text group name (Resources, 彩蛋), which a `kind_category` beside it only suggests | Section '…' takes no kind for owner type '…'. / '…' is not a valid kind for section '…'. |
+| 5 | `links` only on a section that `takes_links`, each a [titled link](section-components.md#links) with a non-blank `url` | Section '…' takes no links. / Section '…' links link N needs a URL. |
+| 5a | `kind`, if given: the section has kinds for this owner, and the value is one of them. Skipped where `kind` is free text (`kind_category` or `kind_is_group`) | Section '…' takes no kind for owner type '…'. / '…' is not a valid kind for section '…'. |
 | 6 | If `status` given: section has statuses, and the value is one of them | Section '…' takes no status. / '…' is not a valid status for section '…'. |
 | 7 | `desc_required` for this owner ⇒ stripped `content` non-empty | Section '…' requires content. |
 | 8 | `locator_required` ⇒ stripped `locator` non-empty | Section '…' requires a locator. |
-| 9 | Emptiness, by shape: `name_links` needs content or title or links (a group alone is nothing); `name_entries` needs a title or at least one entry ("Section '…' needs a name or an entry." — a named bookmark with neither a name nor a single entry is nothing); `episode_text` needs content or locator; `music_track` needs any of content/title/locator/links (kind alone never counts, since OP and ED default it to `normal`, and the status is personal); `music_status` needs a kind ("Section '…' needs a kind: one of ….") and takes nothing else ("Section '…' takes no '…'."); every other shape needs content or links | Section '…' note is empty. |
+| 9 | Emptiness, by shape (below) | Section '…' note is empty. |
+
+**Emptiness, by shape:**
+
+- `name_links` needs content or title or links (a group alone is nothing).
+- `name_entries` needs a title or at least one entry ("Section '…' needs a name or an entry.").
+- `episode_text` needs content or locator.
+- `music_track` needs any of content, title, locator or links. Kind alone never counts, since OP and ED default it to `normal`, and the status is personal.
+- `music_status` needs a kind ("Section '…' needs a kind: one of ….") and takes nothing else ("Section '…' takes no '…'.").
+- Every other shape needs content or links.
 
 **An already-empty row stays editable.** A song, or a structured row, whose only value was a personal one is empty in the catalogue once that value is somebody's mark. A PATCH of such a row passes `allow_empty` (`catalogue_empty` on the stored row) and skips the emptiness refusal of those two shapes; a PATCH can still never empty a row that says something.
 
-A `structured` section takes none of this path: check 4 is followed by the nesting rule (a flat section refuses a `parent_id`) and then by `_validate_structured`, which returns. Checks 5 to 9 are per-shape, and a structured section's equivalents live in its spec — see [Structured sections](structure.md#structured-sections). A non-structured section given a `fields` payload is refused outright ("Section '…' takes no structured fields.").
+**A `structured` section takes none of this path.** Check 4 is followed by the nesting rule (a flat section refuses a `parent_id`) and then by `_validate_structured`, which returns. Checks 5 to 9 are per-shape, and a structured section's equivalents live in its spec — see [Validation](structure.md#validation). A non-structured section given a `fields` payload is refused outright ("Section '…' takes no structured fields.").
 
-Singleton and one-per-kind uniqueness are **not** here — they need a query, so `_reject_second_singleton` in `app/routers/note.py` does them (422 "This owner already has a '<section>' note." / "This owner already has a 'music_status' note for 'op'."). No registry section is a `singleton` at present; the check is generic and `music_status`'s `one_per_kind` shares it. The same goes for `owner_where`: `_require_owner_where` reads the owner row and answers 422 "Section '…' applies only where region is KR." on POST and on the merged row of a PATCH, so a row cannot be moved onto a JP entry either. And for a `choice_node` field: the schema checks only that the value is a uuid, and `_require_choice_nodes` checks that it names an item of the note's own game (`node_of_game` in `app/services/domain/game_choice.py`), answering 422 "At node must be a node of this game's choice graph." It runs on every POST, but on a PATCH only when the PATCH sends `fields` with a value different from the stored one (or moves the note to another owner), so a save whose stored link names a point this machine lacks can still be edited otherwise. The router stores the value canonical - `str(uuid)`, lowercase, no whitespace - and a blank value removes the key from `fields` without being checked.
+**The router checks what needs a query** (`app/routers/note.py`), all 422:
+
+- **Singleton and one-per-kind uniqueness** (`_reject_second_singleton`): "This owner already has a '<section>' note." / "This owner already has a 'music_status' note for 'op'." No registry section is a `singleton` at present; the check is generic and `music_status`'s `one_per_kind` shares it.
+- **`owner_where`** (`_require_owner_where`): "Section '…' applies only where region is KR.", on POST and on the merged row of a PATCH, so a row cannot be moved onto a JP entry either.
+- **A `choice_node` field** (`_require_choice_nodes`): the schema checks only that the value is a uuid; the router checks that it names an item of the note's own game (`node_of_game` in `app/services/domain/game_choice.py`), else "At node must be a node of this game's choice graph."
+  - It runs on every POST, but on a PATCH only when the PATCH sends `fields` with a value different from the stored one (or moves the note to another owner), so a save whose stored link names a point this machine lacks can still be edited otherwise.
+  - The value is stored canonical - `str(uuid)`, lowercase, no whitespace - and a blank value removes the key from `fields` without being checked.

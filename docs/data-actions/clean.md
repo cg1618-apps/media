@@ -113,10 +113,9 @@ deleted, split by what the database actually does:
 `release_media_entry_images` inside a SAVEPOINT it always rolls back, then
 checks which of the media entry's own files it released are on disk.
 
-**A quote survives its entry.** `quote.media_id` is nullable by design — "a
-quote may belong to no entry, either because it was written that way or because
-its entry was later deleted". Reporting it as deleted would be false, and the
-review screen is the one place where that precision is the entire point.
+**A quote survives its entry.** `quote.media_id` is nullable by design, so
+reporting a quote as deleted would be false, and the review screen is the one
+place where that precision is the entire point.
 
 A tier candidate carries a `children` count instead: `collection_id`,
 `franchise_id` and `series_id` are all `SET NULL`, so children survive their

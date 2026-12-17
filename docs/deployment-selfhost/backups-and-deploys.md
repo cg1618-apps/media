@@ -1,6 +1,7 @@
 # Backups and deploying
 
 Last verified: 2026-12-10 (the box itself last checked on its cable and serving
+at `media.cg1618.com` on 2026-09-24)
 
 ## Backups
 
@@ -15,25 +16,11 @@ serialise on one `flock` so two never run at once:
 | `media-verify` | Wed 04:40 | `verify.sh` | Restores the newest R2 dump into a throwaway container and asserts it |
 | `media-drift` | daily 10:00 | `drift.sh` | Checks that `main` has actually reached this box |
 
-**`media-drift` is not a backup job**, and it is here because it is a scheduled
-job that shares the lock and the alerting rather than because it shares the
-subject. It covers the one deploy failure GitHub cannot report: a self-hosted
-runner offline when a merge lands queues the job silently, so the merge never
-deploys and nothing says so — the site simply keeps serving the previous
-release. A dead-man's switch on the deploy job cannot cover that, because
-Healthchecks fires on a ping missing within an expected *period*, deploys are
-irregular, and a job that never started cannot ping. A daily check has a period,
-so the switch works. It runs at 10:00 rather than in the 04:00 window because it
-is meant to be acted on; `drift.sh`'s own six-hour grace window is what stops an
-overnight merge alerting before its deploy has had a chance.
-
-**That window is measured from the oldest commit the box is missing**, not from
-the newest commit on `main`, and the distinction is what makes the check work.
-Ageing the newest restarts the clock on every merge, so a box that had stopped
-deploying entirely would never alert while anybody was merging more often than
-the window — active development masking a dead runner. A box that is not behind
-`main` but still differs has no oldest-missing commit and no window that could
-expire, so it alerts at once: the checkout has left `main`.
+**`media-drift` is not a backup job**; it is here because it shares the lock
+and the alerting. It covers the one deploy failure GitHub cannot report - a
+merge that never deploys - and why it works the way it does is
+[deploy/README.md](../../deploy/README.md#a-merge-that-never-deploys). It runs
+at 10:00 rather than in the 04:00 window because it is meant to be acted on.
 
 `media-sheets.service` and `media-verify.service` both declare
 `After=media-backup.service` with no `Requires=` — ordering without coupling,
@@ -128,18 +115,12 @@ Why R2 rather than the sheet as the backup of record, why images stay on local
 disk instead of object storage, and the rest of this design's reasoning is
 [notes/decisions/2026-09-14-off-box-backups.md](../notes/decisions/2026-09-14-off-box-backups.md).
 Restoring from R2 in an actual disaster is
-[deploy/README.md](../../deploy/README.md#disaster-recovery-from-r2).
+[deploy/recovery.md](../../deploy/recovery.md).
 
 ## Deploying, and what CI does
 
-**`ci.yml` deploys nothing** — it runs ruff, shellcheck, pytest, eslint, vitest
-and the frontend build on every pull request and merge-queue run that changes
-more than documentation, and has no deployment job. Deploying is a second
-workflow, `deploy.yml`.
-
-`ci.yml` does **not** run again on the push to `main`. A release is one pull
-request at a time and `main` moves only when one merges, so that pull request's
-run tested the tree that deploys.
+**`ci.yml` deploys nothing** ([What CI runs](../testing/ci.md)). Deploying is a
+second workflow, `deploy.yml`.
 
 **A merge to `main` deploys itself.** `deploy.yml` triggers on a push to `main`
 and runs on a **self-hosted runner on the box**, which long-polls GitHub
@@ -165,10 +146,8 @@ still versioned and shellchecked, so the unattended path and the path a person
 walks at 2 a.m. are the same path.
 
 **What this repository still owns is `deploy/migrations`**, the hook that
-answers the three questions no generic script can: what revision the database
-is at, what a deploy would add, and how to reverse to a revision — refusing any
-that declares `irreversible = True`. The contract is
-`~/cg1618/docs/registry.md`.
+answers for this app's own schema
+([deploy/README.md](../../deploy/README.md#deploymigrations--what-this-app-answers-about-its-own-schema)).
 
 **It does not run from the runner's own workspace.** That is
 `~/actions-runner/_work/...`, and the stack only works from `~/media` —
@@ -187,16 +166,10 @@ when the runner is down. It runs from the platform checkout and names the app:
 cd ~/cg1618 && ./bin/deploy media
 ```
 
-Either way it dumps the database to `~/backups/media/`, records the git
-revision **and the Alembic revision** that dump belongs to, tags the outgoing
-image `media-app:previous`, pulls, rebuilds, restarts, and waits for
-`/api/health`.
+What one run does, step by step, is
+[deploy/README.md](../../deploy/README.md#running-it-by-hand).
 
-**It does not reinstall the systemd units and does not write `.env`.** A change
-under `deploy/backup/units/` arrives in the checkout while the running timers
-keep the old definition, silently — re-run `sudo ./deploy/backup/install.sh`
-after one. A change needing a new environment variable needs it added by hand.
-Both are in
+**It does not reinstall the systemd units and does not write `.env`**: see
 [deploy/README.md](../../deploy/README.md#two-things-a-deploy-does-not-do).
 
 **The box builds its own image** rather than pulling one from a registry.
@@ -212,6 +185,5 @@ the decision is open to revisit.
 **The dump before the pull is the only protection against a bad migration.**
 Migrations run on every start, so by the time one is visible it has already
 happened, and `alembic downgrade` is not a restore: reversing a dropped column
-recreates it empty. Rollback is three steps and the third must rebuild —
-`git checkout` reverts the source, but the code the container runs is baked into
-its image. The procedure is in [deploy/README.md](../../deploy/README.md).
+recreates it empty. The rollback procedure is
+[deploy/README.md](../../deploy/README.md#rollback).

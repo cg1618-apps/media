@@ -25,7 +25,7 @@
 ### Entry detail page: editor buttons
 
 - Edit → opens Modify
-- Autofill & update → runs the type's single-entry Replace (fetches from external sources), then reloads (sources: tab A)
+- Autofill & update → runs the type's single-entry Replace (fetches from external sources), then reloads (sources: [external-sources](../../external-sources/README.md))
     - A source's warnings shown in a yellow toast, naming the source; the entry still saved
 - Game completion fields (Game: Completion Level, All Endings, All Collected, All Achievements; H-Game: Completion Level, All Endings, All CG): editors pick each from a select, saved one field at a time; other signed-in viewers see read-only chips; logged out sees nothing
 - Book units: editors add, remove, reorder by drag, Save; everyone else sees a plain list

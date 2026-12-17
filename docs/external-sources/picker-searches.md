@@ -9,19 +9,19 @@ this section is how the searches call out.
 
 | Tab | Source | Search function | Request | Writes on pick |
 | --- | --- | --- | --- | --- |
-| anime | Tenrai | `search_mal_anime` | `GET /anime?q=&sfw=true` | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
-| anime movie | Tenrai | `search_mal_anime_movie` | `GET /anime?q=&type=movie&sfw=true` and `&type=ona`, interleaved, duplicates dropped | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
-| manga | Tenrai | `search_mal_manga` | `GET /manga?q=&sfw=true`, over-fetched, light novels and novels dropped | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
-| hentai | Tenrai | `search_mal_hentai` | `GET /anime?q=&rating=rx` | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
-| h-comic | Tenrai | `search_mal_h_comic` | `GET /manga?q=&genres=12`, over-fetched, light novels and novels dropped | `mal_id`, `mal_link` (no name: h-comic has no Romaji column), then the [MAL prefill](tenrai.md#mal-prefill) |
-| book | Tenrai | `search_mal_novel` | `GET /manga?q=&type=lightnovel` and `&type=novel`, interleaved, duplicates dropped | `mal_id`, `mal_link`, then the [MAL prefill](tenrai.md#mal-prefill) |
+| anime | Tenrai | `search_mal_anime` | `GET /anime?q=&sfw=true` | `mal_id`, `mal_link`, then the [MAL prefill](tenrai/prefill-and-cast.md#mal-prefill) |
+| anime movie | Tenrai | `search_mal_anime_movie` | `GET /anime?q=&type=movie&sfw=true` and `&type=ona`, interleaved, duplicates dropped | `mal_id`, `mal_link`, then the [MAL prefill](tenrai/prefill-and-cast.md#mal-prefill) |
+| manga | Tenrai | `search_mal_manga` | `GET /manga?q=&sfw=true`, over-fetched, light novels and novels dropped | `mal_id`, `mal_link`, then the [MAL prefill](tenrai/prefill-and-cast.md#mal-prefill) |
+| hentai | Tenrai | `search_mal_hentai` | `GET /anime?q=&rating=rx` | `mal_id`, `mal_link`, then the [MAL prefill](tenrai/prefill-and-cast.md#mal-prefill) |
+| h-comic | Tenrai | `search_mal_h_comic` | `GET /manga?q=&genres=12`, over-fetched, light novels and novels dropped | `mal_id`, `mal_link` (no name: h-comic has no Romaji column), then the [MAL prefill](tenrai/prefill-and-cast.md#mal-prefill) |
+| book | Tenrai | `search_mal_novel` | `GET /manga?q=&type=lightnovel` and `&type=novel`, interleaved, duplicates dropped | `mal_id`, `mal_link`, then the [MAL prefill](tenrai/prefill-and-cast.md#mal-prefill) |
 | book | Open Library | `search_openlibrary_works` | `GET /search.json?q=&fields=key,title,subtitle,first_publish_year,author_name,cover_i` | `openlibrary_id`, `openlibrary_link` |
 | person | Tenrai | `search_mal_people` | `GET /people?q=` | `mal_link`, MAL's native name into a blank `name_jp`, and its name in western order into a blank `name_en` - skipped with a warning when the person's four names would then be another person's |
 | character | Tenrai | `search_mal_characters` | `GET /characters?q=` | `mal_link`, and the two names as for a person |
 | person (IMDb picker) | TMDB | `search_tmdb_people(q, limit)` | `GET /search/person` | `imdb_link` (and a blank `name_en`), via `resolve_tmdb_person_imdb_id` |
 | movie, TV show, cartoon | TMDB | `search_tmdb(q, limit, kinds)` | `GET /search/movie`, `/search/tv`, or `/search/multi` for cartoon (movie and TV results only) | `imdb_id`, `imdb_link`, via `resolve_tmdb_imdb_id` |
 | comic | Comic Vine | `search_comicvine_volumes` | `GET /search/?resources=volume` | `comicvine_id`, `comicvine_link` |
-| game, h-game | IGDB | `search_igdb_games` | `POST /v4/games` with `search "…";` | `igdb_id`, `igdb_link`, then a blank CN and JP name from `fetch_igdb_names` ([CN and JP names for a pick](igdb.md#cn-and-jp-names-for-a-pick)) |
+| game, h-game | IGDB | `search_igdb_games` | `POST /v4/games` with `search "…";` | `igdb_id`, `igdb_link`, then a blank CN and JP name from `fetch_igdb_names` ([CN and JP names for a pick](igdb/names-for-a-pick.md)) |
 
 **A search is not a Fill, so it does not retry.** Fill runs in the background
 and can afford five attempts with exponential backoff; a search box has an
@@ -56,8 +56,6 @@ Per source:
   the other out at a small limit. Each `link` is the record's
   `myanimelist.net` page, which the `MAL_*_ID_PATTERN`s parse back into
   `mal_id`.
-- **Tenrai** also answers the [MAL prefill](tenrai.md#mal-prefill) for the picked
-  record, under the same one-attempt rules.
 - **TMDB** search results carry a TMDB id, not the IMDb id these rows are
   keyed by. Fetching `external_ids` for every result would cost ten requests
   per search against a 40-per-10-second budget, so `external_id` is a ref
@@ -81,7 +79,5 @@ Per source:
 - **IGDB**'s `link` is the public `www.igdb.com/games/<slug>` page, which
   carries no id, so the picker writes `igdb_id` from `external_id`. The search
   also asks for `platforms.abbreviation` and `platforms.name`, shown as
-  `detail`. The picked result's CN and JP names come from a second request,
-  `GET /api/<game|h-game>/igdb-names/{igdb_id}` (`fetch_igdb_names`), under
-  the same one-attempt rules but uncached: 404 when IGDB has no game with
-  the id, 502 when it cannot be asked.
+  `detail`. The picked result's CN and JP names come from a second request
+  (`fetch_igdb_names`), under the same one-attempt rules but uncached.

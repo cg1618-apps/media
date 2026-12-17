@@ -46,15 +46,15 @@ names live in `book_unit` rows, one per unit.
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `book_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | |
-| `region` | String | yes | | BOOK_REGIONS (歐美 / 日本 / 中國 / 韓國 / 台灣) |
-| `type` | String | yes | | BOOK_TYPES (小說 / 輕小說 / 網路小說 / 短篇集 / 指南/設定集 / 其他); also selects which `book_unit.unit_kind`s the editor offers - see `entry-types.md` - and which books Statistics' Novel section counts |
+| `region` | String | yes | | BOOK_REGIONS |
+| `type` | String | yes | | BOOK_TYPES; also decides which `book_unit.unit_kind`s the book holds ([per type](../entry-types/per-type.md#book-unit-structure-book_unit-book_unit_kinds_by_type)) and which books Statistics' Novel section counts |
 | `version` | String | yes | | Edition (free text) |
 | `is_main` | String | yes | | |
 | `anime_studio` | String | yes | | The studio that animated the book's adaptation, as `manga.anime_studio`: a plain column, not a credit |
-| `serialization_status` | String | yes | | BOOK_SERIALIZATION_STATUSES (未出 / 連載中 / 連載中 (不穩定) / 連載中 (有生之年) / 停更 / 可能更多 / 完結 / 腰斬), shared with manga |
+| `serialization_status` | String | yes | | BOOK_SERIALIZATION_STATUSES, shared with manga |
 | `vol_total_original` | Float | yes | | Volumes in the original run (JP/KR). Not derived - `book_unit` volume rows are optional enrichment and never feed this column ([R07](../business-logic/R07-counts-and-totals.md#book-arc-and-chapter-totals)) |
 | `vol_total_tw` | Float | yes | | Volumes published in Taiwan. Same rule: never derived from `book_unit` rows |
-| `arc_total` | Float | yes | | Arcs in the work. Typed or filled from an external source, never derived from the `book_unit` arc rows (a book's unit information is often incomplete); null on every volume-only type (see below) |
+| `arc_total` | Float | yes | | Arcs in the work. Typed or filled from an external source, never derived from the `book_unit` arc rows (a book's unit information is often incomplete); null on every [volume-only type](#book_unit) |
 | `ch_total` | Float | yes | | Chapters in the work. Same rule: never the sum of the arc rows' `ch_count`; null on every volume-only type |
 | `mal_rating` | Float | yes | | |
 | `mal_rank` | String | yes | | |
@@ -90,11 +90,11 @@ position could. CHECKs: `ck_book_unit_kind` (`unit_kind` in
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `book_id` | UUID | no | | FK `book.system_id` ON DELETE CASCADE |
-| `unit_kind` | String | no | | `volume`, `arc`, `story` or `chapter` - see BOOK_UNIT_KINDS_BY_TYPE in options.md |
+| `unit_kind` | String | no | | `volume`, `arc`, `story` or `chapter` - see BOOK_UNIT_KINDS_BY_TYPE in [options](../options/constants.md#book-unit-kinds-apputilsconstantspy) |
 | `position` | Float | no | | Order within the book. **Not unique** - the editor renumbers every row after a drag, and a unique constraint could fire mid-save while two rows briefly share a value |
 | `unit_key` | String | yes | | Explicit label (e.g. a volume subtitle's short code). When blank, the display key falls back to `"{prefix} {position}"` (`unit_display_key` / `unitDisplayKey`) |
 | `name_cn` / `name_en` | String | yes | | |
-| `ch_count` | Float | yes | | Chapters in this arc. Meaningful only on `unit_kind = 'arc'` rows (guarded by the CHECK); the sole source of `book.ch_total` and each reader's `user_media_list.ch_fin` |
+| `ch_count` | Float | yes | | Chapters in this arc. Meaningful only on `unit_kind = 'arc'` rows (guarded by the CHECK); the sole source of each reader's `user_media_list.ch_fin` on a book with arcs. `book.ch_total` is never worked out from it |
 | `release_date_jp` / `release_date_tw` | String | yes | | The unit's own publication, the original's and the Taiwanese edition's, in the partial-ISO release format. Allowed on every kind and entered by hand. There is no per-unit release status: Future Releases lists a unit while either date is still ahead |
 | `cover_image_file` | String | yes | | The unit's cover: the image library's mirror column for owner type `book-unit` (`MIRROR_COLUMNS`), written on attach and clear and never by the `units` write. Always an uploaded `library/...` key - nothing downloads a unit cover |
 | `created_at` / `updated_at` | DateTime | yes | now | |
@@ -103,8 +103,9 @@ Written through `POST`/`PUT`/`PATCH /api/book` via the `units` payload key
 (popped out before the row is touched, see `MediaTypeSpec.nested_collections`);
 reconciled by `write_book_units` (rows with a `system_id` are updated, rows
 without are inserted, rows the payload omits are deleted; a unit's two
-release dates are written from the payload, its cover is not). Every
-create/update/patch write runs `derive_book_catalog`, which clears a
+release dates are written from the payload, its cover is not).
+
+Every create/update/patch write runs `derive_book_catalog`, which clears a
 volume-only type's chapter and arc totals and otherwise leaves every total as
 typed, and `derive_book_list`, which recomputes a reader's `ch_fin` and
 normalises their `arc_fin`/`ch_fin_in_arc`. Rules:
@@ -136,10 +137,10 @@ titles).
 |---|---|:-:|---|---|
 | `comic_name_en` / `_cn` / `_alt` | String | yes | | |
 | `volume_label` | String | yes | | Run designator: "Vol. 5", "(2018)", "Legacy". Free text - Marvel run labels are not consistently numbered. |
-| `comic_type` | String | yes | | COMIC_TYPES (Ongoing / Limited / One-Shot / Annual) |
+| `comic_type` | String | yes | | COMIC_TYPES |
 | `release_date` / `end_date` | String | yes | | |
 | `issue_total` | Float | yes | | Also the entry's own size-bucket measure |
-| `serialization_status` | String | yes | | Same idiom as manga/book; no dedicated tuple in `constants.py` |
+| `serialization_status` | String | yes | | MANGA_SERIALIZATION_STATUSES |
 | `read_order` | Float | yes | | |
 | `comicvine_id` | Integer | yes | | Derived from `comicvine_link` by Fill, or written beside it by the Add tab's Comic Vine picker; what Fill fetches on and what duplicate detection treats as conclusive |
 | `comicvine_link` | String | yes | | |

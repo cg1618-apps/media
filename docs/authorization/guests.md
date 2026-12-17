@@ -7,23 +7,22 @@ Last verified: 2026-12-13
 **Which PAGES:** the libraries of every media type the guest role holds, the
 collection and franchise libraries, and the detail pages they lead to - entry
 pages, collection, franchise, series and order pages - plus the
-dashboard's announcements and broadcast schedule. Everything else is behind a
-`view.*` key the guest role does not hold as seeded, and its API answers
-**401**: studios (`view.studio`), publishers (`view.publisher`), people and
-seiyuu (`view.person`), characters and identities (`view.character`), search
-(`view.search`), the random picker's defaults (`view.random_picker`, which the guest
-role can never hold), the Statistics page and its catalogue counts
-(`view.statistics`, which it can never hold either) and the Resources page (`manage.resources`, which no guest can hold).
-Quotes and memes are a per-account switch, and a guest has no account. On a
-detail page the name of every entity kind the guest role does not hold -
+dashboard's announcements and broadcast schedule.
+
+Everything else is behind a key the guest role does not hold as seeded, and its
+API answers **401**: the entity pages and search behind a `view.*` key an admin
+may grant, and the Random Picker, Statistics and the Resources page behind keys
+a guest can never hold ([the role matrix](roles.md#roles--what-an-account-may-do)).
+Quotes and memes are a per-account switch, and a guest has no account.
+
+On a detail page the name of every entity kind the guest role does not hold -
 studio, publisher, staff, character, identity, seiyuu - renders as plain
 text. The casting rows an
 entry page draws (`/api/casting/{type}/{id}`) and the credits embedded in an
 entry response stay open, because the page needs the names.
 
 **Which OPINIONS:** none. A visitor has no account, so every rating and
-expectation of a collection, franchise, series, person, studio, publisher or
-character, and every book unit's rating and remark, reads **null** (see
+expectation, and every book unit's rating and remark, reads **null** (see
 [Ratings and expectations](field-gating.md#ratings-and-expectations-user_rating)); every
 highlight, being a personal note, is somebody's own and not the visitor's; and
 every highlight group order reads null.
@@ -41,21 +40,14 @@ If the `safe` row is missing, a guest gets the **empty set** rather than
 everything.
 
 A logged-out visitor also gets **no mode switcher at all** — not a disabled
-one. `held_modes()` returns `[]` without an account and the switcher renders
-`null` below two modes, so the control is absent from the chrome and the
-existence of other modes is never advertised.
+one — so the existence of other modes is never advertised.
 
-What `safe` shows is fixed in code: no content label, and no field group, so
-a logged-out visitor never gets the restricted source list. A field group
-reaches `safe` only if `FIELD_GROUP_LOWEST_MODE` names `safe` as its lowest
-mode.
+`safe` shows no content label and no field group, so a logged-out visitor never
+gets the restricted source list.
 
-**Which LIST:** a logged-out visitor has **no list**, and is shown none. `acting_user_id`
-returns None for an unresolved viewer, `attach_list_fields` sets nothing, and
-the twelve `*Response` schemas declare their status field `Optional[str] = None`
-so it serialises as null. The library table renders `-`, and the detail page's
-"My tracker" card does not render at all - the card is one person's by name,
-and there is no "my" without a viewer.
+**Which LIST:** a logged-out visitor has **no list**, and is shown none: every
+status reads null, the library table renders `-`, and the detail page's "My
+tracker" card does not render at all.
 
 **There is deliberately no fallback to another account.** A status is a claim
 about a person; with nobody asking there is nobody to make it about, so the
@@ -77,10 +69,7 @@ Two rules that are **not** this one:
   `users.is_installation_owner` — see [The admin account holds no user
   data](#the-admin-account-holds-no-user-data) below — and the flag holder is
   the answer whatever its status: a disabled owner's data is still theirs.
-  An admin-role flag holder is passed over for the fallback below; no admin
-  account is the owner, and the paths that write the flag keep it off one
-  (see [The admin account holds no user data](#the-admin-account-holds-no-user-data)).
-  Where nobody holds the flag, the answer is the first `active` account by
+  An admin-role flag holder is passed over for the fallback. Where nobody holds the flag, the answer is the first `active` account by
   username whose role is not `admin`, `guest` or `shared`
   (`NEVER_OWNER_ROLE_NAMES`): the admin keeps no personal data; the seed
   creates the two shared accounts on every boot, so on a fresh machine a
@@ -101,13 +90,12 @@ expectations of groups and entities, no game copies, no personal notes, no
 marks on a game's choice graph — and it reads no catalogue, so it has no use
 for one.
 
-**The rule is the admin role's locked row.** `self.list`,
-`self.personal_notes`, `self.requests` and `self.password` are locked off for
-it (`locked_permissions("admin")`), as is everything outside its seven
-grants. `self.*` is not privilege — it is OWNERSHIP, the right to keep rows of
-your own and to keep your own credential. "May administer the site" and "has a
-personal library" are different claims, and conflating them is what fills an
-admin account with somebody's collection.
+**The rule is the admin role's locked row**: every `self.*` key is locked off
+for it ([Locked grants](roles.md#locked-grants)). `self.*` is not privilege —
+it is OWNERSHIP, the right to keep rows of your own and to keep your own
+credential. "May administer the site" and "has a personal library" are
+different claims, and conflating them is what fills an admin account with
+somebody's collection.
 
 It lives in the permission model rather than in refusals scattered through the
 write routes: a rule spelled out in twenty routers is a rule that will be
@@ -128,10 +116,9 @@ missing from the twenty-first.
 them; `super` does. "Holds no user data" is a statement about ownership —
 lists, queues, ratings, copies, personal notes — not about authorship.
 
-**The admin also edits nobody else's personal data.** A personal-scope note
-is edited and deleted by its author alone (`note.py` `_authorize_edit`), with
-no role exempt, so the admin's `PATCH` or `DELETE` on a member's personal note
-answers the same **404** a missing note does.
+**The admin also edits nobody else's personal data**: a member's personal note
+answers it the same **404** a missing note does
+([Note scope](writes-and-notes.md#note-scope)).
 
 Whose rows a pipeline files under is the matching data question, answered by
 `users.is_installation_owner` and never by a role. See

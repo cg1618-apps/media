@@ -89,7 +89,7 @@
     - /system, /data-history without manage.pipelines: signed in → home; signed out → login
     - Server refuses every Control Center action without manage.pipelines, whatever the page shows
     - No action is limited by the access mode: every pipeline reads and writes the whole catalogue, including media entries the mode hides
-    - Panels with their own permission: Pending Registrations (above); Announcement & Notes (manage.announcements)
+    - Panels with their own permission: Pending Registrations ([Access](../access.md#approving-or-declining-a-registration-pending-registrations-on-system)); Announcement & Notes (manage.announcements)
     - H-Comic, H-Game, Hentai buttons listed only for a session that may see the type
     - Backup: needs the pipelines permission (manage.pipelines) only, not the authorization permission (admin.authz: accounts, roles, labels)
     - Pull All without admin.authz: Users, Content Label and the four label link tabs skipped, named in Details, row stays Success

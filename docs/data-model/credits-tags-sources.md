@@ -40,11 +40,11 @@ rather than category because one category can back several fields.
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
 | `media_id` | UUID | no | | FK `media.system_id` ON DELETE CASCADE - see [Tables that hang off an entry or a group](../data-model.md#tables-that-hang-off-an-entry-or-a-group) |
-| `field` | String | no | | One of TAG_FIELD_KEYS, indexed. The field fixes the category the option comes from (`TagField.category`) and so the vocabulary: an h-game's genre is `h_game_genre` on an `H Game Genre` value, a game's is `game_genre` on a `Game Genre` one, and no field serves both |
+| `field` | String | no | | One of TAG_FIELD_KEYS, indexed. The field fixes the category the option comes from (`TagField.category`), so a gated and an ungated genre never share one |
 | `option_id` | UUID | no | | FK `system_option.system_id` ON DELETE CASCADE, indexed |
 | `position` | Integer | no | `0` | |
 | `created_at` | DateTime | yes | now | |
-| `alias_id` | Integer | yes | | FK `system_option_alias.id` ON DELETE SET NULL, indexed. The alias that added the tag when a source value resolved to it; NULL is a tag no alias gave - set by hand, or written by Pull. `replace_tags` keeps it on every option a rewrite of the field keeps. Blocking a value removes only the tags its aliases gave ([systems/aliases.md](../systems/aliases.md#provenance)) |
+| `alias_id` | Integer | yes | | FK `system_option_alias.id` ON DELETE SET NULL, indexed. The alias that added the tag when a source value resolved to it; NULL is a tag no alias gave - set by hand, or written by Pull ([provenance](../systems/aliases.md#provenance)) |
 
 Constraints: `uq_media_tag_row` UNIQUE (`media_id`, `field`, `option_id`);
 index `ix_media_tag_entry` (`media_id`).
@@ -53,16 +53,14 @@ index `ix_media_tag_entry` (`media_id`).
 
 Where one media entry can be watched, read, played or looked up, and a
 game's or an h-game's guides and notes. Shaped like
-`media_credit`: one row per named thing attached to an entry, through a real
-`media_id` foreign key (see
-[Tables that hang off an entry or a group](../data-model.md#tables-that-hang-off-an-entry-or-a-group)).
+`media_credit`: one row per named thing attached to an entry.
 Model: `MediaSource` (`app/models/media_source.py`).
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK, indexed |
 | `media_id` | UUID | no | | FK `media.system_id` ON DELETE CASCADE - see [Tables that hang off an entry or a group](../data-model.md#tables-that-hang-off-an-entry-or-a-group) |
-| `kind` | String | no | | `access` (somewhere to watch/read), `reference` (somewhere to read *about* it — a wiki, a database) or `guide` (Guides and Notes — on a game or an h-game only, `GUIDE_SOURCE_TYPES` in `app/utils/source_fields.py`), indexed. A `main` row draws from the kind's own vocabulary (`category_for_kind`): `Platform` (`Serialization Platform` on manga and book), `Reference Source`. A `guide` row is never `main`: its name is free text, and `Guide Source` only suggests names |
+| `kind` | String | no | | `access` (somewhere to watch/read), `reference` (somewhere to read *about* it — a wiki, a database) or `guide` (Guides and Notes — on a game or an h-game only, `GUIDE_SOURCE_TYPES` in `app/utils/source_fields.py`), indexed. [Vocabulary per kind](#names-and-vocabulary) |
 | `bucket` | String | no | | `main` (vocabulary platform, via `option_id`), `other` (free-form, shown to every viewer), or `restricted` (free-form, gated by field group `sources_restricted`), indexed |
 | `option_id` | UUID | yes | | FK `system_option.system_id` ON DELETE CASCADE, indexed. Set on `main` rows only |
 | `name` | String | yes | | Free text. Set on `other` / `restricted` rows only |
@@ -71,7 +69,16 @@ Model: `MediaSource` (`app/models/media_source.py`).
 | `position` | Integer | no | `0` (server default too) | `main` rows render in the pointed-at option's `sort_order` instead and never carry a meaningful `position`; `other`/`restricted` rows render in insertion order via this column |
 | `created_at` | DateTime | yes | now | |
 
-Constraints: `ck_media_source_one_target` CHECK `num_nonnulls(option_id, name)
+### Names and vocabulary
+
+A `main` row draws from the kind's own vocabulary (`category_for_kind`):
+`Platform` (`Serialization Platform` on manga and book) or `Reference Source`. A
+`guide` row is never `main`: its name is free text, and `Guide Source` only
+suggests names.
+
+### Constraints
+
+`ck_media_source_one_target` CHECK `num_nonnulls(option_id, name)
 = 1`; `uq_media_source_row` UNIQUE (`media_id`, `kind`, `bucket`, `option_id`,
 `name`) NULLS NOT DISTINCT — two free-form rows with the same name on one entry
 collide instead of both being stored, since `option_id` is NULL on both and the
@@ -81,11 +88,9 @@ default NULL-is-distinct rule would let them through; index
 **Read/write.** `services.domain.sources.attach_sources` sets `entry.sources`
 (a list of `SourceRef`, `app/schemas/sources.py`) on every list and detail
 response; `replace_sources` rewrites an entry's whole set on
-POST/PUT/PATCH via `MediaTypeSpec.nested_collections`, the same seam
-`write_book_units` uses. A write carrying a `guide` row on any type but game
+POST/PUT/PATCH. A write carrying a `guide` row on any type but game
 and h-game, or a `guide` row in the `main` bucket, is refused with a 422
-before anything is written (`guide_sources_problem`). An entry's rows are removed by the `media_id`
-cascade. Bucket filtering
+before anything is written (`guide_sources_problem`). Bucket filtering
 by RBAC happens inside `attach_sources` itself, not in `field_gate.gate()`,
 because it is partial — a viewer can hold `other` and not `restricted` — see
 [authorization.md](../authorization.md).
@@ -112,5 +117,3 @@ columns of `uq_media_source_row` (including `option_id`, resolved to the
 on one entry for different platforms would both have `name = NULL` and
 collide as duplicates on a second Pull. See
 [google-sheets.md](../external-sources/google-sheets.md).
-
----
