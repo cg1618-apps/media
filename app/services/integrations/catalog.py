@@ -1342,9 +1342,9 @@ EXTERNAL_APIS: tuple[Coverage, ...] = (
             "Every person with a MAL id, whatever role they hold. Runs from "
             "Autofill & update (the Add page after the save, and Modify's Save "
             "& Replace) and in Fill; a save fetches nothing. No Replace. Runs before "
-            "Person (TMDB), so MAL's values win. The names are written together "
-            "or not at all: if they would equal another person's, they are "
-            "skipped with a warning and the photo and link still land."
+            "Person (TMDB), so MAL's values win. Only blank names are filled; names "
+            "equal to another person's are written all the same, and Find "
+            "Duplicates lists the pair."
         ),
         sources=(
             SourceBlock(

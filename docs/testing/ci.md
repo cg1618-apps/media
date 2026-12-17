@@ -5,8 +5,8 @@ Last verified: 2026-12-10
 `.github/workflows/ci.yml` (workflow name `Tests`) runs on **every pull
 request and every merge-queue run** (`pull_request` and `merge_group`), and on
 nothing else: a push to a feature branch, to `dev` or to `main` runs no CI at
-all, which is why every branch reaches `dev` by pull request (`CLAUDE.md`, "Git
-Branches").
+all, which is why every branch reaches `dev` by pull request (the platform's
+`CLAUDE.md`, "Git Branches").
 
 **A pull request's own run says the change works by itself; what lands is
 tested again.** `test` is a required check on both `main` and `dev`, and what
@@ -32,30 +32,33 @@ combination nothing had tested.
 
 There is one job, `test`:
 
-1. Starts a `postgres:17` service with user/password `postgres`. Five variables reach the job env: those two,
-   plus `APP_ENV=development` and throwaway values for `JWT_SECRET_KEY` and
-   `ADMIN_PASSWORD`. There is no `POSTGRES_DB`: the run creates its own
-   database, on CI exactly as on a laptop — the runner has no `.env`, and without them the startup
-   secret check refuses to boot and every API test fails.
+1. Starts a `postgres:17` service with user/password `postgres`. Five variables
+   reach the job env: those two, plus `APP_ENV=development` and throwaway
+   values for `JWT_SECRET_KEY` and `ADMIN_PASSWORD` — the runner has no `.env`,
+   and without them the startup secret check refuses to boot and every API test
+   fails. There is no `POSTGRES_DB`: the run creates its own database.
 2. Checks out with the whole history and decides whether the pull request
-   changes anything but documentation (below). Every later step runs only if
-   it does.
-3. Python 3.13 (same as the Docker image), `pip install -r requirements-dev.txt`.
-4. **One Alembic head**: `alembic heads` must print exactly one line. Two
+   changes anything but documentation ([below](#a-documentation-only-pull-request-skips-the-job)).
+   Every later step but the docs check runs only if it does.
+3. `python3 scripts/check_docs.py`: no page over its word limit, no broken
+   relative link or anchor. It runs on every pull request, documentation-only
+   ones included, because they are the ones that change what it checks.
+4. Python 3.13 (same as the Docker image), `pip install -r requirements-dev.txt`.
+5. **One Alembic head**: `alembic heads` must print exactly one line. Two
    revisions parented on one revision merge cleanly in git and collide only
    in Alembic's graph; in a merge-queue run that is the combination under
    test, and this step fails within seconds instead of at
    `test_migrations_build_the_schema.py` near the end. It reads the revision
    files and needs no database.
-5. `ruff check .`
-6. `shellcheck deploy/migrations deploy/backup/*.sh`
-7. `pytest -q -p no:cacheprovider`: the full suite in a merge-queue run and
+6. `ruff check .`
+7. `shellcheck deploy/migrations deploy/backup/*.sh`
+8. `pytest -q -p no:cacheprovider`: the full suite in a merge-queue run and
    on a pull request into `main`; on a pull request into `dev`, the selection
    below.
-8. Node 20, `npm ci` in `frontend/`.
-9. `npm run lint`
-10. `npm run test:run`
-11. `npm run build`
+9. Node 20, `npm ci` in `frontend/`.
+10. `npm run lint`
+11. `npm run test:run`
+12. `npm run build`
 
 ## A pull request into `dev` runs a selected backend suite
 
@@ -76,8 +79,7 @@ Everything else in the job - lint, shellcheck, the frontend - runs in full
 every time. The cost is that an API failure the selection does not cover
 surfaces when the pull request is queued rather than on the pull request, and
 it still cannot land: the queue run gates the merge. A pull request into any
-other base, and every merge-queue run, gets the full suite. The required check
-is still the one job, `test`, so the ruleset needs nothing different.
+other base, and every merge-queue run, gets the full suite.
 
 ## A documentation-only pull request skips the job
 
@@ -88,13 +90,12 @@ diffs the merge group's own base and head instead — the whole queued
 combination, which is documentation only when every pull request in it is.
 When every changed path is under `docs/` or ends in
 `.md` — `README.md` and `CLAUDE.md` included, wherever they sit — every other
-step is skipped, and `test` reports passed within seconds. One changed file of
+step but the docs check is skipped, and `test` reports passed within seconds. One changed file of
 any other kind runs the whole job, and so does an empty diff: the fast path is
 taken only on positive evidence that nothing but documentation moved.
 
 The run's log says which way it went: the deciding step prints every changed
-path, and on the fast path its last line is `Documentation only: every other
-step is skipped.`, with each later step marked skipped.
+path.
 
 **It is a step condition, not a workflow-level `paths-ignore`.** A workflow
 that does not run reports nothing, and a required check that is never reported
@@ -112,6 +113,4 @@ therefore always a real test failure and never a failed release. Deploying is
 `deploy.yml`, a separate workflow that triggers on a push to `main` and calls
 the platform's pipeline on the box's own runner — `ci.yml` runs on
 `ubuntu-latest`, holds no credentials for production and never reaches it. See
-[deployment-selfhost.md](../deployment-selfhost.md). CI's only relationship with
-production is that the pull request is the gate everything passes through
-first.
+[deployment-selfhost/backups-and-deploys.md](../deployment-selfhost/backups-and-deploys.md#deploying-and-what-ci-does).

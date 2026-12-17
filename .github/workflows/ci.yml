@@ -66,11 +66,12 @@ jobs:
           fetch-depth: 0
 
       # A pull request that changes only documentation skips everything below
-      # and still reports `test` as passed. Not a workflow-level paths-ignore:
-      # that leaves the required check unreported, and an unreported required
-      # check blocks the merge for ever. Documentation is `docs/**` and any
-      # `*.md`; one other file anywhere runs the whole job. An empty diff runs
-      # it too, so the fast path is only taken on positive evidence.
+      # but the docs check, and still reports `test` as passed. Not a
+      # workflow-level paths-ignore: that leaves the required check unreported,
+      # and an unreported required check blocks the merge for ever.
+      # Documentation is `docs/**` and any `*.md`; one other file anywhere runs
+      # the whole job. An empty diff runs it too, so the fast path is only
+      # taken on positive evidence.
       - name: Decide whether anything but documentation changed
         id: changes
         env:
@@ -83,11 +84,17 @@ jobs:
           changed=$(git diff --name-only "$BASE...$HEAD")
           printf '%s\n' "$changed"
           if [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -qvE '^docs/|\.md$'; then
-            echo "Documentation only: every other step is skipped."
+            echo "Documentation only: every step but the docs check is skipped."
             echo "code=false" >> "$GITHUB_OUTPUT"
           else
             echo "code=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # Runs on every pull request, documentation-only ones included: they are
+      # the ones that change what it checks. Standard library only, on the
+      # runner's own Python, so it needs no setup and takes a second.
+      - name: Docs sizes and links
+        run: python3 scripts/check_docs.py
 
       - uses: actions/setup-python@v7
         if: steps.changes.outputs.code == 'true'
