@@ -261,5 +261,4 @@ meant to look like the site as it was.
 
 ## See also
 
-- [deployment-gcp.md](deployment-gcp.md) — the deployment this replaces.
 - [setup-local.md](setup-local.md) — local development, unaffected.

@@ -73,7 +73,6 @@ code is right and the doc needs the fix.
 | [setup-selfhost.md](setup-selfhost.md) | how that box is built, from an unopened used mini PC to a machine serving over HTTPS — every screen and every answer |
 | [deploy/README.md](../deploy/README.md) | deploying and rolling back |
 | [deploy/recovery.md](../deploy/recovery.md) | disaster recovery |
-| [deployment-gcp.md](deployment-gcp.md) | **History.** The GCP deployment that existed and was removed; reviving it means building it again |
 | [logging.md](logging.md) | what this app writes to its log stream: the JSON line and its fields, the request id, how to read production, and the `%s`-not-f-string rule. Implements the platform's shared contract |
 | [testing.md](testing.md) | test layout, fixtures, how to run, what CI runs, known gaps |
 | [dependencies.md](dependencies.md) | every Python and npm package and why it is there |
