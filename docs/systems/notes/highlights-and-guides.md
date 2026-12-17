@@ -56,15 +56,34 @@ rows of the field naming each value, every account's rows counted, and
 field, so the editor is `NamesInput` and a saved row reads its labels as
 tags. H-Game's Label stays free text in `kind`.
 
-**The group order is the viewer's, not the rows'.** Rows inside a group
-follow `sort_index`. The order of the groups is the viewer's own row in
-`user_highlight_group_order`, served on the entry as `highlight_group_order`
-(null for nobody signed in and for no order): a list of names written whole
-through `PUT /api/me/highlight-group-order/{media_id}` under
-`self.personal_notes`, deduplicated with blanks dropped, a non-list a 422, and
-deleted for every account when the entry turns JP. Groups follow the list; a
-name the list lacks renders after it in first-appearance order, and a listed
-name no row carries any more is ignored. The entry update does not take it.
+**The group order is the viewer's, not the rows'.** It is the viewer's own row
+in `user_highlight_group_order`, served on the entry as `highlight_group_order`
+(null for nobody signed in and for no order) and written whole through
+[`PUT /api/me/highlight-group-order/{media_id}`](../../api/personal.md#my-highlight-group-order--apime).
+
+- Groups follow the list; a name the list lacks renders after it in
+  first-appearance order, and a listed name no row carries any more is ignored.
+- When the entry turns JP the order is deleted for every account.
+- The entry update does not take it.
+
+**On the h-comic page** (`frontend/src/pages/detail/HComic.jsx`,
+`HComicNotes.jsx`):
+
+- A JP entry gets no Highlights card at all
+  ([`owner_where`](structure.md#section-rules)).
+- A row naming two female characters is drawn under both, and under each it
+  lists the other female characters it names, not the group's own.
+- Each group moves by the grip on its header (dragged, or ArrowUp / ArrowDown).
+  The drop saves the order of the names on screen, which is how a name no row
+  carries any more drops out of the list. The new order shows at once and every
+  group handle is disabled until the save settles; a failed save puts the
+  stored order back.
+- Rows inside a group have no handle: they follow `sort_index`. Turning off
+  **Group by female characters** reads them as one list, each once, with a grip
+  apiece; turned back on, every group shows its rows in that order.
+- The `names` inputs suggest the entry's cast by display name and accept any
+  other name typed (Enter, a comma, the `Add "<name>"` row the suggestions end
+  with, or leaving the field).
 
 ## H-Game highlights (`h_game_highlights`)
 
@@ -92,32 +111,9 @@ single-choice where the entry's columns are multi-choice: the entry says what
 the game has anywhere, a row says what one scene is. They take the place of
 h-comic's `location`, which an h-game highlight does not have.
 
-**On the h-game page** (`frontend/src/pages/detail/HGame.jsx`): the page's one
-`NotesProvider` - Game's composition, with 待辦 Todo in the Progress slip - is
-handed the entry row, the viewer's `highlight_group_order` and the callback
-that saves a new order through `PUT /api/me/highlight-group-order/{media_id}`, and the section renders exactly as on a KR h-comic: one group per
-female character, groups dragged by their header's handle or stepped with the arrow keys on it, rows reordered in the flat list behind the **Group by female characters** toggle. An h-game has
-no cast, so the `names` inputs offer no suggestions and take any name typed.
-
-**On the h-comic page** (`frontend/src/pages/detail/HComic.jsx`, `HComicNotes.jsx`):
-the detail page hands the notes page the entry row, the cast's character names
-and the stored group order. A JP entry gets no Highlights card at all
-(`owner_where`, see below). The rows render one group per female character
-name; each group is dragged by the grip on its header (or moved one place with
-ArrowUp / ArrowDown on that grip), and the drop PUTs the viewer's whole new
-order of the names on screen to `/api/me/highlight-group-order/{media_id}` -
-which is how a name no row carries any more drops out of the list. The new
-order shows at once and every group handle is disabled until the save
-settles; a failed save puts the stored order back. The rows inside a group have no handle: they follow
-`sort_index`. To reorder the rows, turn off **Group by female characters** in
-the card header: the rows then read as one list, each once, with a grip apiece,
-and a move saves the section's whole order through `PATCH /api/notes/reorder`.
-Turned back on, every group shows its rows in that order. The toggle is
-remembered per section in the reader's browser. A row naming two female characters is drawn under both, and
-under each it lists the other female characters it names, not the group's own.
-The `names` inputs suggest the entry's cast by display name and accept any
-other name typed (Enter, a comma, the `Add "<name>"` row the suggestions
-end with, or leaving the field).
+**On the h-game page** (`frontend/src/pages/detail/HGame.jsx`) the section
+renders exactly as on a KR h-comic. An h-game has no cast, so the `names`
+inputs offer no suggestions and take any name typed.
 
 ## The 攻略 Guides field specs
 
@@ -135,7 +131,7 @@ column a field claims; a field with no arrow lives in `fields`.
 | `builds_and_styles` | name → `title`, **stats** *(list: name, min_value, rec_value)*, **armor** *(list: body_part, name, special)*, **weapons** *(list: range_type, type, name, special)*, **items** *(list: type, name, amount)*, **skills** *(list: type, name)*, description → `content`, links → `links` |
 | `team_composition` | name → `title`, **members** *(list: name, role 定位, build, description)*, description → `content`, links → `links` |
 | `skills` | type → `kind`, name → `title`, description → `content`, links → `links` |
-| `collectibles` / `items` / `weapons_and_gear` | type → `kind` (free-text select; suggested from `Collectible Type` / `Item Type` / `Weapon & Gear Type`), name → `title`, variant, description → `content`, links → `links`, collected → `status` *(default `not collected`; personal, NG-reset)*, **has_amount** *(label "Amount", `yes` / `no`, default `no`, `view_hidden`)*, **amount_total** *(label "Total", text; shown when has_amount is yes)*, **amount_collected** *(label "Collected amount", text; personal, NG-reset; shown when has_amount is yes)*, **ng_reset** *(label "NG Reset", `yes` / `no`, default `yes`; read only as "Won't Reset" on a `no` row)*; `groupable_by = "type"` |
+| `collectibles` / `items` / `weapons_and_gear` | see [The 物品 sections](#the-物品-sections); `groupable_by = "type"` |
 | `characters_guide` | group → `kind` (free-text select, suggested from `Character Group`), name → `title`, alias, description → `content`, **my_remark** *(label "My Remark", textarea; personal)*; `groupable_by = "group"` |
 | `enemies` | tier → `kind` (free-text select, suggested from `Enemy Tier`), region, name → `title`, alias, description → `content`, beaten → `status` *(default `to beat`; personal, NG-reset)*, **my_remark** *(label "My Remark", textarea; personal)*; `groupable_by = "tier"` |
 | `geography` | group → `kind` (free-text select, suggested from `Geography Group`; top-level rows only), name → `title`, description → `content`; `hierarchical`, `groupable_by = "group"`, `require_any = (("name",),)` |
@@ -145,15 +141,48 @@ column a field claims; a field with no arrow lives in `fields`.
 | `ng_flow` | name → `title`, description → `content`, **points** *(list: text)*, links → `links` |
 | `ng_carried_over` / `ng_before_starting` | type → `kind` (free-text select), name → `title`, description → `content`, **points** *(list: text)*, links → `links`; `groupable_by = "type"` |
 | the four `story_list_*` strands | order → `locator`, name → `title`, description → `content`, links → `links`; `hierarchical`, `require_any = (("order", "name"),)` |
-| `side_quests` | type → `kind` (free-text select, suggested from `Side Quest Type`; top-level rows only), name → `title`, region, cautions *(label "注意事項 Cautions", textarea)*, prerequisite, core_npc *(text, suggested from 角色 Characters)*, **other_npcs** *(`names`, suggested from 角色 Characters)*, **rewards** *(list: text)*, remark → `content`, links → `links`, done → `status` *(label "Status", default `to do`; personal, NG-reset)*; `hierarchical`, `groupable_by = "type"`, `require_any = (("name",),)` |
-| `saves` | number → `locator` *(placeholder "This save's slot number")*, name → `title`, checkpoint → `kind` *(`regular` / `main`, default `regular`)*, note → `content`, based on slot *(free text, placeholder "Slot number it was copied from")*, at node *(`choice_node`, key `choice_node`: the item of the game's choice graph the save sits at)*; `require_any = (("number", "name"),)` |
+| `side_quests` | see [支線任務 Side Quests](#支線任務-side-quests); `hierarchical`, `groupable_by = "type"`, `require_any = (("name",),)` |
+| `saves` | number → `locator` *(placeholder "This save's slot number")*, name → `title`, checkpoint → `kind` *(`regular` / `main`, default `regular`)*, note → `content`, based_on *(free text, placeholder "Slot number it was copied from")*, choice_node *("At node": the item of the game's choice graph the save sits at)*; `require_any = (("number", "name"),)` |
 
-Only a handful of scalar fields in the whole group need `fields` at all —
-`variant`, `alias`, `region`, `developer`, `name_alt`, a class's `role`,
-`unlock` and `key_stats`, the 物品 sections' `has_amount`, `amount_total` and `ng_reset`, a
-save's `based_on` and `choice_node`, a side quest's `cautions`, `prerequisite`,
-`core_npc` and `other_npcs` — plus the stat values and the nested lists. Everything else has a column, which is what makes one JSONB column
-enough.
+The scalars with no column live in `fields`, beside the stat values and the
+nested lists. Everything else has a column, which is what makes one JSONB
+column enough.
+
+### 支線任務 Side Quests
+
+type → `kind` (free-text select, suggested from `Side Quest Type`; top-level
+rows only), name → `title`, region, cautions ("注意事項 Cautions", textarea),
+prerequisite, core_npc (text) and **other_npcs** (`names`), both suggested from
+角色 Characters, **rewards** (list: text), remark → `content`, links → `links`,
+done → `status` ("Status", default `to do`; personal, NG-reset).
+
+### The 物品 sections
+
+技能 Skills, 收集物 Collectibles, 道具 Items and 武器&裝備 Weapons & Gear share one
+spec built by `_named_thing_fields(variant=…, collected=…, type_category=…)`:
+they differ in those three arguments and nothing else.
+
+| Field | Stored in | Notes |
+| --- | --- | --- |
+| type | `kind` | free-text select, suggested from the section's own category |
+| name, description, links | `title`, `content`, `links` | |
+| `variant` | `fields` | |
+| `collected` | `status` | default `not collected`; personal, NG-reset |
+| `has_amount` | `fields` | "Amount", `yes` / `no`, default `no`; `view_hidden` |
+| `amount_total` | `fields` | "Total", text; shown when Amount is yes |
+| `amount_collected` | `fields` | "Collected amount", text; personal, NG-reset; shown when Amount is yes |
+| `ng_reset` | `fields` | "NG Reset", `yes` / `no`, default `yes`; read only as "Won't Reset" on a `no` row |
+
+- Skills takes none of the three arguments: a skill is learned rather than
+  collected, so a collect status on it would be a field nobody could answer.
+- `collected=True` adds the last five fields together.
+- The two amounts are text, like the stat values ("12", "12 + DLC"), since
+  there is no number field type.
+- Amount, the total and NG Reset describe the game, so they are catalogue; the
+  collect status and the amount collected describe a run, so they are each
+  viewer's own.
+
+### Open and closed vocabularies
 
 **Open vocabularies declare no options and render as free text**: a `type`, a
 `group` and a `tier` are the *game's* vocabulary, and a closed list would be
@@ -164,25 +193,31 @@ game with only two possible answers:
 
 | Vocabulary | Values |
 | --- | --- |
-| `COLLECT_STATUSES` (the three 物品 sections' `collected`) | not collected, collected, enough collected, fully collected, skip, inapplicable — a progression with the opt-out after it, like the row below. "Collected" is a one-off thing that is simply had; "enough" and "fully" are about a thing collected in quantity, and "enough" is worth distinguishing from "fully" precisely because most things never reach "fully". "Inapplicable" means the row has nothing to collect at all, so "skip" stays a decision rather than doubling as "can't" |
-| `HAS_AMOUNT_OPTIONS` (the three 物品 sections' `has_amount`) | yes, no — whether the row is counted at all. Defaults to no, since most rows are one-off things, and a row stored without the key reads as no; both amounts are drawn only while it says yes |
-| `NG_RESET_OPTIONS` (the three 物品 sections' `ng_reset`) | yes, no — whether the NG reset clears a viewer's collect status and amount collected on the row. Defaults to yes, the commoner answer, and a row stored without the key reads as yes. The read view flags only the exception: "Won't Reset" at the end of a `no` row's line, nothing on a `yes` one |
-| `ENEMY_STATUSES` (`enemies.beaten`) | to beat, beaten, cheesed, skip — "cheesed" is deliberately not folded into "beaten": it answers "do I still owe this one a fair fight?" |
-| `QUEST_STATUSES` (`side_quests.done`) | to do, in progress, done, missed, skip — "missed" is not "skip": a missable quest that closed before I reached it is not a decision I made |
-| `ENDING_STATUSES` (`endings.completion`) | not yet, reached, skipped — "skipped" is a decision, not an absence, so it is a value rather than a blank |
-| `MOD_STATUSES` (`mods_and_tools.status`) | 常駐, to use, to play, played, won't — 常駐 is the always-on set |
+| `COLLECT_STATUSES` (the three 物品 sections' `collected`) | not collected, collected, enough collected, fully collected, skip, inapplicable |
+| `HAS_AMOUNT_OPTIONS` (their `has_amount`) | yes, no |
+| `NG_RESET_OPTIONS` (their `ng_reset`) | yes, no |
+| `ENEMY_STATUSES` (`enemies.beaten`) | to beat, beaten, cheesed, skip |
+| `QUEST_STATUSES` (`side_quests.done`) | to do, in progress, done, missed, skip |
+| `ENDING_STATUSES` (`endings.completion`) | not yet, reached, skipped |
+| `MOD_STATUSES` (`mods_and_tools.status`) | 常駐, to use, to play, played, won't |
 | `MOD_KINDS` (`mods_and_tools.type`) | Mod, Tool |
 
-`skills`, `collectibles`, `items` and `weapons_and_gear` share one spec built
-by `_named_thing_fields(variant=…, collected=…, type_category=…)`: they differ
-in those three arguments and nothing else. 技能 Skills takes none — a skill is
-learned rather than collected, so a collect status on it would be a field
-nobody could answer. `collected=True` adds the collect status, Amount, the
-amount total, the amount collected and NG Reset together. The two amounts are
-text, like the stat values ("12", "12 + DLC"), since there is no number field
-type, and both are `shown_when` Amount is yes. Amount, the amount total and NG
-Reset describe the game, so they are catalogue; the collect status and the
-amount collected describe a run, so they are each viewer's own.
+What the values mean:
 
-
-Registry helpers (`app/utils/note_sections.py`): `section_by_key`, `sections_for(owner_type)`, `label_for`, `kinds_for`, `locator_for`, `group_by_key`, `sections_by_scope`, plus the two derived key sets `PERSONAL_SECTIONS` and `CATALOG_SECTIONS`.
+- **Collect status** is a progression with the opt-out after it. "Collected" is
+  a one-off thing that is simply had; "enough" and "fully" are about a thing
+  collected in quantity, and are worth telling apart because most things never
+  reach "fully". "Inapplicable" means the row has nothing to collect at all, so
+  "skip" stays a decision rather than doubling as "can't".
+- **Amount** says whether the row is counted at all. It defaults to no, since
+  most rows are one-off things, and a row stored without the key reads as no.
+- **NG Reset** says whether the NG reset clears a viewer's collect status and
+  amount collected on the row. It defaults to yes, the commoner answer, and a
+  row stored without the key reads as yes.
+- **"Cheesed"** is deliberately not folded into "beaten": it answers "do I
+  still owe this one a fair fight?"
+- **"Missed"** is not "skip": a missable quest that closed before I reached it
+  is not a decision I made.
+- **"Skipped"** on an ending is a decision, not an absence, so it is a value
+  rather than a blank.
+- **常駐** is the always-on set.

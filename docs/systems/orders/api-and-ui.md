@@ -4,42 +4,49 @@ Last verified: 2026-12-10
 
 ## API
 
-Router: `app/routers/order.py`, prefix `/api/order`. Schemas: `app/schemas/order.py`. Writes are `Depends(require_manage_catalog)` (401 for guests, proved throughout `tests/api/test_order.py`). The six follow routes are each `Depends(require_self_list)` instead and act on the caller's own rows only (`tests/api/test_order_follow.py`).
+Router: `app/routers/order.py`, prefix `/api/order`. Schemas: `app/schemas/order.py`. Every endpoint, its body and its errors: [api/orders.md](../../api/orders.md#order--apiorder).
 
-| Method | Path | Auth | Params / body | Response | Errors |
-| --- | --- | --- | --- | --- | --- |
-| GET | `/lists` | public | query `franchise_id`, `collection_id`, `series_id`, `search_query` (ilike on name), `auto` = `exclude` \| `only`, `limit` 1–2000 (500), `offset` | `[OrderListResponse]` (no items) | — |
-| GET | `/lists/{system_id}` | public (viewer-filtered) | — | `OrderListDetailResponse`: list + `items` (resolved, flat, reading order) + `sections` | 404 |
-| GET | `/candidates` | public (viewer-filtered) | exactly one of `franchise_id`, `collection_id` | `[OrderCandidate]` sorted by type then name; includes `search_names` for the picker | 400 if zero or two owners |
-| POST | `/lists` | admin | `OrderListCreate` | `OrderListResponse` | 400 owner rule; 500 on DB error |
-| PUT | `/lists/{id}` | admin | `OrderListUpdate` (unset fields untouched) | list | 404, 400 owner rule / owner change |
-| PATCH | `/lists/{id}` | admin | dict, columns whitelisted by `apply_column_patch` (`app/routers/_patching.py`) | list | 404, 400 owner change |
-| DELETE | `/lists/{id}` | admin | — | `{status, message}`; items and sections cascade; not recorded in Data History | 404 |
-| POST | `/lists/{id}/duplicate` | admin | — | new list | 404, 500 |
-| POST | `/lists/{id}/items` | admin | `OrderItemCreate` (`media_type`, `entry_id`, `section_id`, `position`, `ep_start`, `ep_end`, `importance`, `note`) | `OrderItemResponse` (no display data) | 404; 400 generated / bad type / missing entry / foreign section; 422 importance off its list, a negative `ep_start`, `ep_end` or `position`, or a refused range |
-| PUT | `/items/{id}` | admin | `OrderItemUpdate` | item | 404, 400 as above; 422 importance changed to a value off its list, a negative `ep_start`, `ep_end` or `position`, or a refused range |
-| PATCH | `/items/{id}` | admin | dict | item | 404, 400; 422 importance changed to a value off its list, a negative `ep_start`, `ep_end` or `position`, or a refused range |
-| DELETE | `/items/{id}` | admin | — | `{status, message}` | 404, 400 generated |
-| PUT | `/lists/{id}/reorder` | admin | `{item_ids: [...], section_ids?: [...], section_positions?: [{section_id, position}]}` — every step the editor can see exactly once (hidden steps keep their positions); `section_ids` parallel, null = unfiled; `section_positions` every part of the list exactly once, written in the same commit | full detail response | 400 duplicate ids / partial payload / length mismatch / foreign section / split part / duplicate or partial `section_positions` |
-| POST | `/lists/{id}/sections` | admin | `OrderSectionCreate` (`section_name`, `position`, `remark`) | `OrderSectionResponse` | 404, 400 generated |
-| PUT | `/sections/{id}` | admin | `OrderSectionUpdate` | section | 404, 400 generated |
-| PATCH | `/sections/{id}` | admin | dict | section | 404, 400 generated |
-| DELETE | `/sections/{id}` | admin | — | `{status, message}`; steps become unfiled (SET NULL) | 404, 400 generated |
-| GET | `/follows` | `self.list` | — | `[OrderFollowSummary]`: the caller's followed orders, oldest follow first, each with `list`, `owner`, `importance`, `skipped` (step ids), `done`, `total`, `now`, `up_next`, `up_next_released` | 401 |
-| GET | `/follows/entry/{entry_id}` | `self.list` | path: an entry's `media.system_id` | `[OrderEntryFollow]`: each followed order stepping through the entry, with `list`, `owner`, `importance`, `total` and one `occurrences` element per step naming it (`step`, `next`, `coming_up`, `next_released`); `[]` when none does | 401, 422 bad uuid |
-| PUT | `/lists/{id}/follow` | `self.list` | optional `OrderFollowRequest` `{importance}` (`id` is a `public_id` or UUID) | `OrderFollowSummary` for that order; replaces the caller's follow of another order in the same group, dropping its skips; idempotent. A new follow takes the body's importance or `Normal`; an existing one changes to the body's, or keeps its own when the body names none | 401, 404, 422 importance changed to a value off its list |
-| DELETE | `/lists/{id}/follow` | `self.list` | — | `{status, message}`; the follow's skips go with it | 401, 404 order unknown or not followed |
-| PUT | `/lists/{id}/follow/skips/{step_id}` | `self.list` | `step_id`: the step's `system_id` as the detail endpoint gives it (an `order_item` id, or a built-in step's entry id) | `OrderFollowSummary`; marks the step to skip; idempotent | 401, 404 order unknown, not followed, or no such step for this viewer |
-| DELETE | `/lists/{id}/follow/skips/{step_id}` | `self.list` | as above | `OrderFollowSummary`; clears the mark; idempotent | 401, 404 order unknown or not followed |
+- Writes are `Depends(require_manage_catalog)` (401 for guests). The six follow routes are each `Depends(require_self_list)` instead and act on the caller's own rows only.
+- `GET /lists` searches `list_name` case-insensitively and returns 500 rows unless `limit` (1–2000) says otherwise.
+- `GET /candidates` is sorted by type then name, and each row includes `search_names` for the picker.
+- `GET /follows` lists the oldest follow first.
+- A `PATCH` takes a raw dict, its columns whitelisted by `apply_column_patch` (`app/routers/_patching.py`).
 
 Frontend endpoint map: `frontend/src/api/endpoints.js` (`endpoints.order.*`).
 
 ## UI
 
-| Surface | File | Notes |
-| --- | --- | --- |
-| Hub tab (Franchise / Series / Collection page) | `frontend/src/components/tracker/OrderSection.jsx`, mounted from `pages/detail/FranchisePage.jsx`, `SeriesPage.jsx`, `CollectionPage.jsx` | Loads the owner's lists, opens the first (backend sorts most-recommended → default first). Scope filter (cross-type vs single type) when scopes differ; chips up to `CHIP_LIMIT = 6`, dropdown beyond. The chips sit on two rows, Custom above Built-in, each under its label; a row with no orders is not drawn. Draws at most `INLINE_STEP_LIMIT = 10` steps with a "See all" link. Admin gets no button that adds a built-in order (those come from the Built-in orders part of the Sync and every save), and an "Edit" link that opens the order on show in the editor (`/orders?owner=<tier>:<system_id>&order=<system_id>`); with no order yet, "Build one by hand" opens `/orders` on this group alone. |
-| Full page `/order/:publicId/:slug?` | `frontend/src/pages/detail/OrderPage.jsx` (wrapped by `pages/detail/Order.jsx`, route in `App.jsx`) | Roomy guide, owner back-link, sibling orders. Above the title, `MediaTypeFilter` (in `OrderGuide.jsx`) draws the scope as type pills. A cross-type order gets "Cross-type", **All**, and a toggle pill per type that narrows the guide to that type's steps (`OrderGuide`'s `typeFilter`). A single-type order gets "Single-type" and one static pill. The pick is page state only. Admin gets "Edit this order", to `/orders` with this order open and scoped to its owner. The owner back-link names whichever of collection, franchise or series owns the order (`ownerKeyOf`). |
-| Guide renderer | `frontend/src/components/tracker/OrderGuide.jsx` | `buildBlocks` folds the flat item list into part boxes and loose runs (tests in `OrderGuide.test.jsx`). Filters: All / Hide optional / Essentials only, shown only when they would change something; step numbers follow visible rows, 1..N across parts. Given `skips` (a follower of the order), a **Hide skipped (n)** toggle hides the follower's skipped steps. A `typeFilter` and Hide skipped are the exception: under either, each step keeps its number from the whole order (`buildBlocks`'s `numberOf`). **Clear all** (`ClearAllButton`) ends the strip while any filter is on and resets the importance filter, Hide skipped and, through `onTypeFilterChange`, the page's type filter. Badges: range, importance, type, release, total, Ep. Special; the viewer's status at the far right of the row, only for a holder of `self.list`. `colourCoded` (the standalone page) tints status and importance from `config/orderColors.js`; the hub tab keeps them in ink. Optional rows dimmed; missing rows dashed. |
-| Admin page `/orders` | `frontend/src/pages/admin/Orders.jsx` | Owner-first search over collections / franchises / series / orders. The scoped owner is `?owner=<tier>:<system_id>` and the order open in the editor is `?order=<system_id>`, so a reload or a hub's "Edit" lands on that order; opening a search hit writes both in one update. Both URL helpers (`ownerKeyOf`, `orderEditPath`) live in `frontend/src/lib/orderPaths.js`. "Show built-in" toggle (uses `auto=exclude` by default), per-order Duplicate and Delete, create form with `LIST_TYPES`. |
-| Editor | `frontend/src/components/tracker/OrderEditor.jsx` | A band across the top carries the order's scope and an "Open full page" link to `/order/:id` (drawn whenever the order has a `public_id`). Entry picker from `/candidates` (client-side search over `search_names`, type filter, hide-added). Per-step from/to inputs (hidden for whole-only types), four importance buttons, note, a typed position box, and a grip. Steps and parts are dragged by their grip (dnd-kit pointer drag, the same look and keys as `components/ui/Sortable.jsx`'s `DragHandle`; ArrowUp / ArrowDown on a grip moves it one place). A step dropped on a row takes that row's slot and part, dropped on a part's box joins that part, dropped in a gap between blocks is unfiled there; a step moved by the box or the keys adopts the part of its new neighbours. Parts are boxes: add part ("Part N"), rename, remark, "Add entry to this part", and a part is dragged whole, steps and all. Every move - a whole part included - is **one** PUT to `/reorder` carrying `item_ids`, `section_ids` and every part's `section_positions`, built by the pure `orderLayout.js`; it is applied on screen at once, and every further move is refused until it settles. Built-in lists show an explanation instead of the picker. Built-in orders have no UI button — they are created only by the Built-in orders part (Sync and every save). Per-step range refusals show under the from/to inputs. |
+What each reading page draws, and the follow controls on it, is in [frontend/pages/hubs-and-orders.md](../../frontend/pages/hubs-and-orders.md#orderpage--orderpublicid).
+
+### The hub tab: `OrderSection.jsx`
+
+On the Franchise, Series and Collection pages. It loads the owner's lists and opens the first (the backend sorts most-recommended, then default, first). A scope filter (cross-type vs single type) shows when scopes differ.
+
+An admin gets an "Edit" link that opens the order on show in the editor (`/orders?owner=<tier>:<system_id>&order=<system_id>`); with no order yet, "Build one by hand" opens `/orders` on this group alone. There is no button that adds a built-in order.
+
+### The guide: `OrderGuide.jsx`
+
+Draws `/order/:publicId/:slug?` (`pages/detail/OrderPage.jsx`) and the hub tab. `buildBlocks` folds the flat item list into part boxes and loose runs.
+
+- **Filters** (All / Hide optional / Essentials only) are shown only when they would change something.
+- **Step numbers** follow visible rows, 1..N across parts. The type pick and Hide skipped are the exception: under either, each step keeps its number from the whole order.
+- **Badges**: range, importance, type, release, total, Ep. Special. The viewer's status sits at the far right of the row, only for a holder of `self.list`.
+- Optional rows are dimmed; missing rows dashed.
+- The order page tints status and importance (`config/orderColors.js`); the hub tab keeps them in ink.
+
+### The admin page: `/orders` (`Orders.jsx`)
+
+Owner-first search over collections, franchises, series and orders. The scoped owner is `?owner=<tier>:<system_id>` and the order open in the editor is `?order=<system_id>`, so a reload or a hub's "Edit" lands on that order; opening a search hit writes both in one update (`frontend/src/lib/orderPaths.js`). A "Show built-in" toggle (built-ins are left out by default), per-order Duplicate and Delete, and a create form with `LIST_TYPES`.
+
+### The editor: `OrderEditor.jsx`
+
+- A band across the top carries the order's scope and an "Open full page" link to `/order/:id`.
+- The entry picker reads `/candidates`: search over `search_names`, a type filter, and hide-added.
+- Per step: from/to inputs (hidden for whole-only types, range refusals under them), four importance buttons, a note, a typed position box, and a grip.
+- **Moving.** Steps and parts are dragged by their grip, or moved one place with ArrowUp / ArrowDown on it.
+  - A step dropped on a row takes that row's slot and part, dropped on a part's box joins that part, dropped in a gap between blocks is unfiled there.
+  - A step moved by the box or the keys adopts the part of its new neighbours.
+  - A part is dragged whole, steps and all.
+- **Parts** are boxes: add part ("Part N"), rename, remark, "Add entry to this part".
+- **Every move - a whole part included - is one PUT** to `/reorder` carrying `item_ids`, `section_ids` and every part's `section_positions`, built by the pure `orderLayout.js`. It is applied on screen at once, and every further move is refused until it settles.
+- A built-in list shows an explanation instead of the picker.

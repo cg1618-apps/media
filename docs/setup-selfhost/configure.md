@@ -1,6 +1,6 @@
 # Phase E — Finish the setup over SSH
 
-Last verified: 2026-12-10 (steps 1-11 followed on the box; phase F checked
+Last verified: 2026-12-10 (steps 1-11 followed on the box)
 
 *At the dev machine, typing into an SSH session. The monitor, keyboard and
 adapter come off the box at the start of this phase and do not go back on.*
@@ -259,11 +259,10 @@ place to look, and no chance of a clash with the router's own pool.
 
 Four things to do at that point, none of which is automatic:
 
-- **Set the DHCP reservation on the Ethernet MAC, not the WiFi one** — they are
-  different addresses, so a reservation made over WiFi stops applying the moment
-  the cable goes in, and the box moves. Do the reservation last (step 10), once
-  the cable is the connection it will keep. Reserving both MACs to one address is
-  the alternative.
+- **Set the DHCP reservation on the Ethernet MAC, not the WiFi one**
+  ([step 10](#step-10--give-it-a-fixed-address-on-the-router)), and do it last,
+  once the cable is the connection it will keep. Reserving both MACs to one
+  address is the alternative.
 - **Remove the `wifis:` block** from `/etc/netplan/00-installer-config.yaml`
   — the installer writes that file, not a `50-cloud-init.yaml` — and
   `sudo netplan apply`. A machine quietly holding two routes onto the network is

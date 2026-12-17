@@ -12,7 +12,7 @@ with one intentional deviation - see the constraints note below.
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
-| `public_id` | Integer | no | `character_public_id_seq` | The short id in the detail-page URL - see **Public id** under [Conventions](../data-model.md#conventions-shared-by-every-table) |
+| `public_id` | Integer | no | `character_public_id_seq` | The id in the detail-page URL ([Public id](../data-model.md#conventions-shared-by-every-table)) |
 | `name_en` | String | yes | | Indexed |
 | `name_cn` | String | yes | | |
 | `name_jp` | String | yes | | |
@@ -20,9 +20,9 @@ with one intentional deviation - see the constraints note below.
 | `display_name_field` | String | yes | | `en` / `cn` / `jp` / `alt`, or NULL for the fallback chain. NULL becomes `cn` on save and in Calculate All while `name_cn` is filled ([R05](../business-logic/R05-names-shown.md#which-name-a-person-studio-publisher-or-character-shows)) |
 | `gender` | String | yes | | GENDERS (`男` / `女` / `中性/無性` / `雙性混和` / `其他`), or NULL for not set - wider than `person.gender`, which is `男` / `女` only |
 | `photo_file` | String | yes | | Storage key under `static/covers/`, `character/<system_id>.jpg`; the canonical portrait. A casting may override it with its own `photo_file` for how the character looked in that entry. Filled from MAL's character picture for a character with a `mal_id` — see [external-sources/tenrai.md](../external-sources/tenrai.md#mapping-for-character--map_tenrai_to_character_data) |
-| `photo_focus` | String | yes | | `photo_file`'s focal point and zoom, `"X% Y%"`, optionally zoomed (`"X% Y% 1.5"`) or fitted (`"X% Y% fit"`); NULL centres it. Reset to NULL when the photo changes — see [image focal points](images.md#image-focal-points) |
+| `photo_focus` | String | yes | | `photo_file`'s [focal point and zoom](images.md#image-focal-points) |
 | `role` | String | yes | | Optional: one of `CHARACTER_ROLES`, or NULL - what the character is to their story overall. While NULL it is filled from the highest-ranked `character_casting.role` (`CHARACTER_ROLES` order) on each cast save and by Calculate All; a set value is never overwritten |
-| `photo_fallback_entry_id` | UUID | yes | | A `media.system_id` whose picture stands in when `photo_file` is NULL; must be an entry the character is cast on. No FK, like `franchise.cover_entry_id`: a stale id falls through to the automatic choice ([systems/credits-and-tags/images-and-remarks.md](../systems/credits-and-tags/images-and-remarks.md#photo-fallback)). |
+| `photo_fallback_entry_id` | UUID | yes | | A `media.system_id` whose picture stands in when `photo_file` is NULL; must be an entry the character is cast on. No FK: a stale id falls through to the [automatic choice](../systems/credits-and-tags/images-and-remarks.md#photo-fallback) |
 | `first_mention` | Text | yes | | Free text, the work's own notation (`第1卷 第13章`, `1-13`, `S1 ep 8`): where the character is first talked about or named, before being seen |
 | `first_appearance` | Text | yes | | Free text: where the character is first shown at all, even a glimpse with no real part yet |
 | `first_encounter` | Text | yes | | Free text: where the main character first actually faces them — meets, talks, fights — whether or not the name is known by then |
@@ -32,21 +32,20 @@ with one intentional deviation - see the constraints note below.
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
 Constraint: `ck_character_has_a_name` CHECK `num_nonnulls(name_en, name_cn,
-name_jp, name_alt) >= 1`. **Deliberately no unique constraint on the name
-columns**, as on `person`, `studio` and `publisher`: character names recur
-across unrelated works - "Yuki" and "Ichika" - and a character has no owning
-franchise to scope a uniqueness rule to, so any such constraint here would
-refuse legitimate rows.
-Duplicates are instead caught by the name-match search the cast editor's
-character combobox runs (listing existing matches together with the entries
-they already appear in) and fixed afterwards by `POST
-/api/character/{id}/merge`. This is why `POST /api/character`, and the
-new character a cast save creates, are **plain creates** that never match a
-name: unlike a person typed into a credit field, which `resolve_person`
-safely matches by normalized name because two spellings of one director
-really are one human, resolving a character against an existing row by name
-would silently fuse the "Yuki" of one work with the unrelated "Yuki" of
-another - a collision accepted as normal instead.
+name_jp, name_alt) >= 1`.
+
+**Deliberately no unique constraint on the name columns**: character names
+recur across unrelated works - "Yuki" and "Ichika" - and a character has no
+owning franchise to scope a uniqueness rule to, so any such constraint here
+would refuse legitimate rows. Duplicates are instead caught by the cast
+editor's character search, which lists existing matches with the entries they
+already appear in, and fixed by `POST /api/character/{id}/merge`.
+
+This is why `POST /api/character`, and the new character a cast save creates,
+are **plain creates** that never match a name: unlike a person typed into a
+credit field, where two spellings of one director really are one human,
+resolving a character by name would silently fuse the "Yuki" of one work with
+the unrelated "Yuki" of another.
 
 A character's **appearance** and **trait** tags are not columns: they are rows
 in [`character_tag`](#character_tag), surfaced on every character response as
@@ -93,14 +92,15 @@ held twice.
 | `gender` | String | yes | | GENDERS, or NULL meaning **the same as the character's**. Resolved on read (`display_gender` = `gender` or the character's), never copied, so editing the character's gender moves every identity that inherits it |
 | `first_mention` / `first_appearance` / `first_encounter` | Text | yes | | As on `character`, and the identity's own: NULL means unrecorded, never the character's |
 | `photo_file` | String | yes | | Storage key under `static/covers/`, `character-identity/<system_id>.jpg` (hyphenated, like the owner type). NULL shows the character's displayed picture |
-| `photo_focus` | String | yes | | `photo_file`'s focal point and zoom, `"X% Y%"`, optionally zoomed (`"X% Y% 1.5"`) or fitted (`"X% Y% fit"`); NULL centres it. Reset when the photo changes - see [image focal points](images.md#image-focal-points) |
+| `photo_focus` | String | yes | | `photo_file`'s [focal point and zoom](images.md#image-focal-points) |
 | `position` | Integer | no | `0` (server default too) | Order on the character page and in `CharacterResponse.identities`. A create takes the character's highest position plus one |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
 An identity has a page of its own, `/identity/<public_id>/<slug>`, and its
-character's page lists it among the character's identities. **No tags,
-rating, role or MAL fields**: those are the character's, and every identity is
-that one character. Names are not unique, matching `character`.
+character's page lists it among the character's identities. **No tags, role
+or MAL fields**: those are the character's, and every identity is that one
+character. Its rating is each viewer's own, a `user_rating` row with owner
+type `identity`. Names are not unique, matching `character`.
 
 Constraints:
 
@@ -140,21 +140,37 @@ the casting, because one character may have several seiyuu in one entry.
 | `entry_id` | UUID | no | | With `media_type`, a composite FK onto `media` (`fk_casting_media`, below) |
 | `role` | String | yes | | Optional: one of `CHARACTER_ROLES` (`Main`, `Core`, `Important Supporting`, `Supporting`, `Other`), or NULL for no role recorded - what the character is in this entry. A blank value from the API or a Sheets cell is stored as NULL. Fills a NULL `character.role`; never written from it |
 | `position` | Integer | no | `0` (server default too) | Display / drag-reorder order |
-| `photo_file` | String | yes | | Storage key: this character as she appears in this entry, usually a library image (`library/<checksum>.jpg`) set through the cast editor's picker. NULL stays NULL in the row; readers display the row's identity's `photo_file` when it names one with a photo, then `character.photo_file` (the cast response's `display_photo_file`, resolved at read time). Not an attachment - castings are re-inserted on every cast save, so their ids cannot own one - so the image library reads this column itself when it asks whether an image is in use. |
-| `photo_focus` | String | yes | | `photo_file`'s focal point and zoom, `"X% Y%"`, optionally zoomed (`"X% Y% 1.5"`) or fitted (`"X% Y% fit"`); NULL centres it. Written by the cast save with the photo. Displayed with the photo: a casting with no `photo_file` is shown with the focus of the identity's or character's photo that stands in for it (`display_photo_focus`). A forced image delete that NULLs `photo_file` NULLs this too |
-| `credited_name` | String | yes | | The name the character goes by in **this** entry, when it is not its own (or its identity's) - free text. NULL is no override; the cast save trims it and stores a blank one as NULL. Readers show it as the row's name, with the identity's or character's own name beneath it, and as "as …" on the character's and the identity's appearances. Written only by the cast editor's save: Calculate's cast sync, MAL cast import and Sync from original never write it. Character merge and identity fold carry it with the casting, and a casting absorbed into another fills a blank one |
+| `photo_file` | String | yes | | Storage key: the character as they appear in this entry, usually a library image (`library/<checksum>.jpg`). [Photos](#casting-photos) |
+| `photo_focus` | String | yes | | `photo_file`'s [focal point and zoom](images.md#image-focal-points). [Photos](#casting-photos) |
+| `credited_name` | String | yes | | The name the character goes by in **this** entry, when it is not its own (or its identity's) - free text; NULL is no override. [Notes](#credited-name) |
 | `remark` | Text | yes | | |
 | `created_at` | DateTime | yes | now | No `updated_at` |
 
-Constraints and indexes:
+### Casting photos
+
+A NULL `photo_file` stays NULL in the row; readers display the photo of the
+row's identity when it names one with a photo, then `character.photo_file`
+(`display_photo_file`, resolved at read time), with the focus of whichever won
+(`display_photo_focus`). It is not an attachment - castings are re-inserted on
+every cast save, so their ids cannot own one - so the image library reads this
+column itself when it asks whether an image is in use. A forced image delete
+NULLs `photo_file` and `photo_focus` together.
+
+### Credited name
+
+The cast save trims it and stores a blank one as NULL. Written only by the cast
+editor's save: Calculate's cast sync, MAL cast import and Sync from original
+never write it. Character merge and identity fold carry it with the casting,
+and a casting absorbed into another fills a blank one. Where it is shown:
+[characters and casting](../systems/credits-and-tags/characters.md#character-and-character_casting).
+
+### Casting constraints
 
 - `uq_character_casting` UNIQUE (`character_id`, `identity_id`, `media_type`,
   `entry_id`) **NULLS NOT DISTINCT** - one casting per character *per identity*
   per entry (casting is per-entry with no default/override split,
-  so a recast is a second row, not a resolution rule). One character may
-  therefore be cast twice in an entry, once per identity, each row with its own
-  role, photo, credited name, remark and seiyuu. `identity_id` is nullable,
-  and without NULLS NOT DISTINCT two main-identity rows (both NULL) would
+  so a recast is a second row, not a resolution rule). `identity_id` is
+  nullable, and without NULLS NOT DISTINCT two main-identity rows (both NULL) would
   never collide, so the main identity could be cast any number of times in one
   entry.
 - `fk_casting_identity` FOREIGN KEY (`identity_id`, `character_id`) ->
@@ -177,11 +193,9 @@ Constraints and indexes:
   Clean Orphans) deletes its cast rows, and their voices go with them by
   `fk_casting_voice_casting`. The character and the seiyuu are kept.
 
-`character_id` is `ON DELETE CASCADE`: deleting the character genuinely
-removes their castings (identity rows included), and `POST /api/character/{id}/merge` (repoint then
-delete the loser) is the fix when a delete would otherwise lose casting
-history for a duplicate. Deleting a *person* never removes a casting - see
-`character_casting_voice` below.
+Deleting a character genuinely removes their castings (identity rows included),
+so a duplicate is merged, never deleted: merge repoints the casting history
+before it deletes the loser.
 
 ## `character_casting_voice`
 

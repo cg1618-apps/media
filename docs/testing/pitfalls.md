@@ -37,10 +37,6 @@ Two rules follow:
    — so a green proves the axis under test did the work rather than something
    incidental about the route.
 
-This is the same family as "when a loud refusal is being softened, put the
-regression test on the read, not on the write": in both, the assertion runs,
-ends green, and measures nothing.
-
 **The deploy hook's refusal is the same shape outside the database.**
 `deploy/migrations downgrade` must refuse any revision on the path declaring
 `irreversible = True`. Which revisions declare it, and where they sit on the

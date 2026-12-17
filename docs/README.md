@@ -71,7 +71,8 @@ code is right and the doc needs the fix.
 |---|---|
 | [deployment-selfhost.md](deployment-selfhost.md) | **production, as it runs**: an HP ProDesk 600 G4 mini at home serving `media.cg1618.com` through a Cloudflare Tunnel — the machine, this app's container beside the platform's shared stack, how it recovers unattended, networking, storage, cost and off-box backups |
 | [setup-selfhost.md](setup-selfhost.md) | how that box is built, from an unopened used mini PC to a machine serving over HTTPS — every screen and every answer |
-| [deploy/README.md](../deploy/README.md) | deploying, rolling back and disaster recovery |
+| [deploy/README.md](../deploy/README.md) | deploying and rolling back |
+| [deploy/recovery.md](../deploy/recovery.md) | disaster recovery |
 | [deployment-gcp.md](deployment-gcp.md) | **History.** The GCP deployment that existed and was removed; reviving it means building it again |
 | [logging.md](logging.md) | what this app writes to its log stream: the JSON line and its fields, the request id, how to read production, and the `%s`-not-f-string rule. Implements the platform's shared contract |
 | [testing.md](testing.md) | test layout, fixtures, how to run, what CI runs, known gaps |

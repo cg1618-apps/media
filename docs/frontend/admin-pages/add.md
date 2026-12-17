@@ -2,17 +2,36 @@
 
 Last verified: 2026-12-16
 
-Behaviour: [P1](../../business-logic/P1-add-modify-delete.md#add-page), [P1](../../business-logic/P1-add-modify-delete.md#add-and-modify-pages).
+Behaviour: [the Add page](../../business-logic/P1-add-modify-delete.md#add-page) and
+[both pages](../../business-logic/P1-add-modify-delete.md#add-and-modify-pages) in P1.
 
-A two-level tab bar (`config/adminTabs.js`): **Entries** (anime, anime movie,
-movie, TV show, cartoon, manga, book, comic, game, and the gated h-comic,
-h-game and hentai, each for a session that can see it), **Structure** (collection,
-franchise, series, quote, meme), **Entity** (studio, publisher, person,
-character) and **System** (system option, alias). Each
-tab is a form component in `pages/add-tabs/`; the page owns the state objects,
+The rest of the page is in: [autofill and external search](add-autofill.md)
+(`lib/externalPick.js`), [saving](add-saving.md), [media tabs](add-media-tabs.md),
+[entity tabs](add-entity-tabs.md) and [system tabs](add-system-tabs.md).
+
+## Tabs
+
+A two-level tab bar (`config/adminTabs.js`):
+
+- **Entries**: anime, anime movie, movie, TV show, cartoon, manga, book,
+  comic, game, and the gated h-comic, h-game and hentai, each for a session
+  that can see it.
+- **Structure**: collection, franchise, series, quote, meme.
+- **Entity**: studio, publisher, person, character, identity - things credited
+  *on* media entries rather than media entries themselves.
+- **System**: system option, alias - the vocabulary tables themselves rather
+  than anything a visitor browses.
+
+`FORM_TABS` are the tabs with starting values on `/defaults`: every tab but
+options, alias, quote, meme and identity, which have no factory in
+`config/formFactories.js`.
+
+Each tab is a form component in `pages/add-tabs/`; the page owns the state objects,
 submit handlers and the shared modals.
 
-**Every image has a focal point.** Each entry, person, character, studio and
+## Images have a focal point
+
+Each entry, person, character, studio and
 publisher form's `ImagePicker` carries the image's focus beside its key
 (`cover_image_focus`, `photo_focus`, `logo_focus`), so **Adjust position &
 zoom** opens `FocusPicker` and the chosen point, zoom or fit is saved with
@@ -21,14 +40,14 @@ it to null in the form, matching the server, which resets the focus whenever
 an owner's picture changes. A cast row's photo has its own `photo_focus` the
 same way.
 
-**Restricted sources start prefilled.** A new entry's Sources block starts
-with one restricted row for every name its type prefills, and the restricted
-name field suggests all of that type's names as you type (`SuggestInput`,
-over `lib/restrictedSources.js`). The names are fixed in code; which of them are
-prefilled is picked per type on `/defaults`, and the table below is the
-built-in pick. The names are suggestions, not a vocabulary: choosing one only
-fills that row's text, which can still be edited for this entry, and any
-other name is accepted.
+## Restricted sources start prefilled
+
+A new entry's Sources block starts with one restricted row for every name its
+type prefills, and the restricted name field suggests all of that type's names
+as you type (`lib/restrictedSources.js`). The names are fixed in code; which
+of them are prefilled is picked per type on `/defaults`, and the table below
+is the built-in pick. They are suggestions, not a vocabulary: a chosen name
+can still be edited for this entry, and any other name is accepted.
 
 | Type | Prefilled (built-in) | Offered as well |
 | --- | --- | --- |
@@ -38,7 +57,7 @@ other name is accepted.
 | book | - | `bili嗶哩輕小說`, `無限輕小說`, `無限小說`, `輕小說文庫`, `真白萌`, `和圖書`, `小說狂人`, `全本小說` |
 | comic | `BatCave` | `GlobalComix`, `Read Comics Online` |
 | game, h-game | - | - |
-| h-comic | `禁漫天堂`, and six more on KR (below) | - |
+| h-comic | `禁漫天堂`, and [six more on KR](add-media-tabs.md#h-comic-tab) | - |
 | hentai | `Hanime1` | - |
 
 Modify starts from the entry's stored rows and adds nothing, but the editor's
@@ -47,64 +66,51 @@ restricted rows a new entry starts with are always the pick's: a `sources`
 default set on `/defaults` supplies the main, reference and other rows, and
 none of its own restricted rows.
 
-The **System** group holds the vocabulary tables themselves rather than
-anything a visitor browses.
-
-The **Entity** group holds things that are credited *on* media entries rather
-than being media entries: studios, publishers, people, characters and
-identities. Studio, publisher, person and character are in `FORM_TABS`: an
-entity is not a media entry, but each has an Add form whose starting values
-are configurable on `/defaults`. Options, alias, quote, meme and identity are
-excluded — those five have no factory in `config/formFactories.js`.
+## Paused at
 
 **Paused at** (`time_fin`) is a free-text input in the My Tracker section of
 the six watching types' forms - beside the episode pair on anime, TV show,
-cartoon and hentai, under status and rating on movie and anime movie. It
-posts as typed, a blank as `null`; the server strips it and clears it when
-`ep_fin` goes up or down or the entry becomes Completed, and the Modify form's echo
-of the stored value does not count as a new one
-([R12](../../business-logic/R12-personal-tracking.md#completed-date-and-paused-at)).
+cartoon and hentai, under status and rating on movie and anime movie. It posts
+as typed, a blank as `null`; when the server clears it, and why the Modify
+form's echo of the stored value is not a new one, is
+[R12](../../business-logic/R12-personal-tracking.md#completed-date-and-paused-at).
+
 It takes no default and auto-fill never copies it (`defaultable: false`,
 `autofillable: false` in `fieldMeta.js`): it is one viewer's place in one
 work.
 
-**Genres & Labels.** Anime, anime movie, movie, TV show, cartoon, manga,
-book and comic each carry a **Genres & Labels** section — Genre Main, Genre
-Sub and Label — drawn by `forms/GenreLabelFields.jsx` after Information
-(`GENRE_LABEL_TYPES` in `lib/genreLabelFields.js`). Each picker offers only its
-category's values scoped to that type or to no type, so a genre added on a
-manga is not offered on a movie; game keeps its own Genre, Theme and Label,
-the Label scoped to `game`. The
-three are tags on the credits endpoint (`CREDITS_FIELD_MAP` in
-`lib/payloads.js`), so Modify prefills them from `GET /api/credits` and the
-save writes them with the other tags, in the media entry's one request. A
-typed value that does not exist yet is created by that save, scoped to the
-type (`add_new_tag_values` in `app/services/domain/record_save.py`). A typed
-value that exists but is scoped to other types only — 奇幻 typed on a movie
-while it is a manga genre — is widened instead: the save adds the type to its
-scopes. Widening is additive and never touches an unscoped value, which is already
-offered everywhere and would be narrowed by gaining a scope. Auto-fill from an existing entry copies Genre Main and
-Genre Sub, as anime's does, and not the label.
+## Genres & Labels
 
-Below the three pickers, **Replace genres & labels from…** (`forms/TagReplace.jsx`)
-lists the other media entries of the form's series, then of the rest of its
-franchise, of the same type; picking one overwrites all three fields with that
-media entry's tags as they are stored now - read afresh at the pick, so a media
-entry saved a moment ago on this page gives its saved tags - clearing any it
-has empty, and nothing is saved until the form is. Beside it, **Compare with…**
-offers the same media entries and replaces nothing: once one is picked, each
-field shows that media entry's tags and this form's current, unsaved ones as
-read-only chips in three runs, **Shared**, **Only here** and **Only there**
-(`forms/TagCompare.jsx`). The comparison follows the form as it is edited, and
-is dropped when the franchise, the series or the media entry being edited
-changes, when the compared media entry is no longer offered, or on the picker's
-blank option. Game offers both for its Genre and Label, and h-game, h-comic and
-hentai for their genres, as **Replace genres from…** and **Compare genres
-with**; a game's theme is in neither.
+Anime, anime movie, movie, TV show, cartoon, manga, book and comic each carry
+a **Genres & Labels** section — Genre Main, Genre Sub and Label — drawn by
+`forms/GenreLabelFields.jsx` after Information (`GENRE_LABEL_TYPES` in
+`lib/genreLabelFields.js`).
 
-**Data loaded on mount.** Collections, franchises and series (read by every
-tab's pickers and by `buildAutofillPatch`), the form defaults and the
-suggestion sources — all started together, in one wave.
+- Each picker offers only its category's values scoped to that type or to no
+  type, so a genre added on a manga is not offered on a movie. Game keeps its
+  own Genre, Theme and Label, the Label scoped to `game`.
+- The three are tags on the credits endpoint (`CREDITS_FIELD_MAP` in
+  `lib/payloads.js`): Modify prefills them from `GET /api/credits`, and the
+  save writes them with the other tags, in the media entry's one request.
+- A typed value that does not exist yet is created by that save, scoped to the
+  type (`add_new_tag_values` in `app/services/domain/record_save.py`).
+- A typed value that exists but is scoped to other types only — 奇幻 typed on a
+  movie while it is a manga genre — is widened instead: the save adds the type
+  to its scopes. Widening never touches an unscoped value, which is already
+  offered everywhere and would be narrowed by gaining a scope.
+- Auto-fill from an existing entry copies Genre Main and Genre Sub, and not
+  the label.
+
+Below the three pickers are **Replace genres & labels from…** and **Compare
+with…**, over the other media entries of the same type in the form's series,
+then its franchise. Replace overwrites all three fields, clearing any the
+picked media entry has empty; Compare replaces nothing and shows which tags
+are shared. Neither saves anything before the form is saved. What each offers,
+reads and shows is in
+[entity-forms.md](../components/entity-forms.md) (`TagReplace`, `TagCompare`,
+`useTagSources`). Game offers both for its Genre and Label, and h-game,
+h-comic and hentai for their genres, as **Replace genres from…** and **Compare
+genres with**; a game's theme is in neither.
 
 ## Every entry needs a name
 
@@ -147,12 +153,14 @@ by the bodies. It holds, in order, each piece only on the tabs that have it:
   labelled **Pin to dashboard** (`is_pinged`), **Plan Next** (`watch_next`,
   `read_next`, `play_next`) and **Redo** (`to_rewatch`, `to_reread`,
   `to_replay`). Which a type has is `ENTRY_FLAGS` in `config/entryFlags.js`:
-  cartoon has no Redo, and the gated types have no pin. They are fields of
+  every type has Plan Next and Redo, and the gated types have no pin. They are fields of
   the tab's form and save with it;
 - **待補充** (`NEEDS_WORK_OWNER_TYPES`: the twelve media types and the three
-  tiers) — see "待補充 Needs Work" under each page below;
+  tiers) — on
+  [Add](add-saving.md#待補充-needs-work), on
+  [Modify](modify.md#待補充-needs-work);
 - **the data completeness tier** (Modify only, the twelve media types) —
-  see "Data completeness" under /modify below;
+  [Data completeness](modify.md#data-completeness);
 - **the content labels** (`LABELLABLE_TABS`; on Modify, once the open record
   has an id).
 
@@ -269,38 +277,45 @@ type (people, publishers, scoped vocabularies) are ordered this way, and its
 studio fields are not narrowed. The library, search and header search pages
 never read the counts.
 
-**The twelve media lists are fetched per tab**, by `hooks/useEntryLists.js`: the
-visible tab's list goes out first, and another tab's list is fetched the first
-time that tab is opened and never again. Which lists a tab reads is
-`config/adminEntryLists.js`. Every list, the three eager ones included, still
-carries `limit=2000` — the API
-default of 500 would silently truncate the auto-fill search.
+## Data loading
+
+Collections, franchises and series (read by every tab's pickers and by
+`buildAutofillPatch`), the form defaults and the suggestion sources load on
+mount, in one wave.
+
+**The twelve media lists are fetched per tab**, by `hooks/useEntryLists.js`:
+the first time a tab is opened, the visible tab's first, and never again.
+Which lists a tab reads is `config/adminEntryLists.js`. Every list, the three
+eager ones included, carries `limit=2000` — the API default of 500 would
+silently truncate the auto-fill search.
 
 **The page paints once the sources are in**, not once every list is. While a
 tab's own list is still arriving its auto-fill box is disabled and says so,
 because an enabled box searching an empty list would report "no matches" for
 entries that do exist.
 
-**Form defaults.** A fresh form comes from `freshForm(type)`
-(`config/formFactories.js`) merged with the admin's saved defaults
-(`hooks/useFormDefaults.js`, `GET /api/form-defaults/`). The config is the
-form-defaults query, the one `/defaults` and Modify read too: the page loads it
-with `loadFormDefaults` inside the same `Promise.all` as `fetchAllSources()`,
-and seeds every form from it before the spinner lifts, so no form paints with
-built-in values first. A config still fresh in the cache - `/defaults` opened a
-moment ago, or saved - is used without a request. One that cannot be read (an
-error status, or a body that is not JSON) means the built-ins.
+## Form defaults
 
-**Notes for the entry just added (every media tab).** Notes hang off an
-entry's `system_id`, so the form cannot hold them before the entry exists.
-Once a media submit succeeds, the page keeps the created row beside the
-"Added" banner and renders `add-tabs/AddedEntryNotes.jsx` under it: the same
+A fresh form comes from `freshForm(type)`
+(`config/formFactories.js`) merged with the admin's saved defaults
+(`hooks/useFormDefaults.js`, `GET /api/form-defaults/`). Every form is
+seeded before the page paints, so none shows built-in values first. The
+config is the query `/defaults` and Modify read too, so a default just saved
+there applies without a new request. A config that cannot be read means the
+built-ins.
+
+## Notes for the entry just added
+
+On every media tab. Notes hang off an entry's `system_id`, so the form cannot
+hold them before the entry exists. Once a media submit succeeds,
+`add-tabs/AddedEntryNotes.jsx` is drawn under the "Added" banner: the same
 `NotesTemplate` the Modify tabs embed, pointed at the new entry, so every
-section that type has is listed and each saves on its own. For h-comic and h-game the created row feeds
-`owner_where`, and the viewer's own 亮點 Highlights group order, which a
-holder of `self.personal_notes` saves by a header drag through
-`PUT /api/me/highlight-group-order/{system_id}`. Each section's write
+section that type has is listed and each saves on its own. For h-comic and
+h-game the created row feeds `owner_where`, and the viewer's own 亮點 Highlights
+group order, which a holder of `self.personal_notes` saves by a header drag
+through `PUT /api/me/highlight-group-order/{system_id}`. Each section's write
 controls follow its scope, as on the detail pages: an admin adding an entry
-writes the catalogue sections and reads the personal ones. The panel shows only on the tab the entry was added from, is
-replaced by the next media add, and goes when the banner is dismissed or a
-non-media row (collection, person, …) is added.
+writes the catalogue sections and reads the personal ones. The panel shows only
+on the tab the entry was added from, is replaced by the next media add, and
+goes when the banner is dismissed or a non-media row (collection, person, …) is
+added.

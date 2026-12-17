@@ -14,17 +14,19 @@ library.
 
 ## Tables
 
-Both models are in `app/models/quote.py` and `app/models/meme.py`. Column
-declaration order is also the Google Sheets column order
-(`format_model_for_sheet` walks `__table__.columns`).
+Models: `app/models/quote.py` and `app/models/meme.py`. Every column and
+constraint is in
+[data-model/notes-quotes-resources.md](../data-model/notes-quotes-resources.md#quote)
+([`meme`](../data-model/notes-quotes-resources.md#meme)).
 
-Every column and constraint is in [data-model/notes-quotes-resources.md](../data-model/notes-quotes-resources.md#quote)
-([`meme`](../data-model/notes-quotes-resources.md#meme)). `quote.author_id` and `meme.author_id` are
-provenance only: quotes and memes are universal - shared, unfiltered, no
-per-user copies - and no read consults the author. `image_file` is a file
-name under `static/quotes/` (the folder is shared by both) or a library key
-([Images](#images)). A meme holds one text and/or one image, never a list;
-`meme.quote_id` is set when the meme's text *is* a quote.
+- `author_id` on both is provenance only: quotes and memes are universal -
+  shared, unfiltered, no per-user copies - and no read consults the author.
+- `image_file` is a file name under `static/quotes/` (the folder is shared by
+  both) or a library key ([Images](#images)).
+- A meme holds one text and/or one image, never a list. `meme.quote_id` is set
+  when the meme's text *is* a quote; it is a real FK because it points at
+  exactly one table, and its `unique=True` is what guarantees a quote belongs to
+  at most one meme.
 
 **Both owner references are real foreign keys**, through the `media`
 supertable and the three tier tables — not the `(media_type, entry_id)` /
@@ -48,12 +50,9 @@ after a delete, and the two tables do it differently on purpose:
 The API speaks an `entry_id` / `media_type` pair over the one column:
 `quote.entry_id` is a **synonym** for `media_id` (readable, writable,
 filterable) and `quote.media_type` is a read-only `column_property` off the
-`media` row (`app/models/__init__.py`), so the two cannot disagree - an anime's
-`entry_id` can never sit beside `media_type="manga"`. `meme.owner_type` / `owner_id` are the same idea as
-read-only properties over its four columns, exactly as `note`'s are.
-
-`quote_id` is a real FK because it points at exactly one table; its
-`unique=True` is what guarantees a quote belongs to at most one meme.
+`media` row (`app/models/__init__.py`), so the two cannot disagree.
+`meme.owner_type` / `owner_id` are the same idea as read-only properties over
+its four columns, exactly as `note`'s are.
 
 ## Owner types
 
@@ -61,15 +60,14 @@ Defined in `app/utils/media_resolver.py` and mirrored in the frontend pickers.
 
 | Registry | Keys | Used by |
 |---|---|---|
-| `MEDIA_TABLES` | the twelve media types: `anime`, `anime-movie`, `movie`, `tv-show`, `cartoon`, `manga`, `book`, `comic`, `game`, `h-comic`, `hentai`, `h-game` | `quote.media_type` (derived from `media_id`) |
+| `MEDIA_TABLES` | the twelve media types | `quote.media_type` |
 | `TIER_TABLES` | `series`, `franchise`, `collection` (`is_tier=True`) | — |
-| `OWNER_TABLES` = both | all fifteen | `meme.owner_type` (derived from its four owner columns) |
+| `OWNER_TABLES` = both | all fifteen | `meme.owner_type` |
 
 The stored key doubles as the frontend `MEDIA_CONFIG` key (hyphenated
 spelling), so no translation table exists. Every owner has a page, so
-`owner_nav_path` is set whenever the owner resolves (`/series/<uuid>` for a
-series); tiers have no cover column, so `owner_is_tier` tells the UI to skip
-the thumbnail.
+`owner_nav_path` is set whenever the owner resolves; tiers have no cover column,
+so `owner_is_tier` tells the UI to skip the thumbnail.
 
 Quotes are entry-only. A meme owned by a tier therefore cannot link a quote,
 and `MemeForm` hides the quote control for tier owners.
@@ -77,65 +75,49 @@ and `MemeForm` hides the quote control for tier owners.
 ## Endpoints
 
 Routers: `app/routers/quote.py` (`/api/quote`) and `app/routers/meme.py`
-(`/api/meme`). Reads need the caller's account to have the `quotes_memes`
-feature switched on (`require_feature_quotes_memes`,
-`app/services/rbac/features.py`) — a per-account switch on the Users page
-that only a `user` or `super` account can hold. A guest, a shared account
-and the admin account never read them. Writes
-need `manage.catalog`. The SPA asks the same feature through `hasFeature`
-for the `/quote` and `/meme` routes, their nav rows, and the Quotes and
-Memes sections of a detail page
+(`/api/meme`). Every endpoint, its filters, response fields and refusals:
+[api/quotes-memes-resources.md](../api/quotes-memes-resources.md).
+
+**Gates.** Writes need `manage.catalog`. Reads need the caller's account to
+have the `quotes_memes` feature switched on (`require_feature_quotes_memes`,
+`app/services/rbac/features.py`) — a per-account switch on the Users page that
+only a `user` or `super` account can hold. A guest, a shared account and the
+admin account never read them. The SPA asks the same feature for the `/quote`
+and `/meme` routes, their nav rows, and the Quotes and Memes sections of a
+detail page
 ([authorization/permissions.md](../authorization/permissions.md#per-account-feature-switches)).
 
-### Quotes
+**Paging and order.**
 
-| Method | Path | Notes |
-|---|---|---|
-| GET | `/api/quote/` | filters `media_type`, `entry_id`, `is_general`, `is_favorite` (the viewer's own), `needs_review`, `tag`, `search_query` (text, translation, speaker, original_source); `limit` ≤ 2000 (default 500), `offset`; newest first; returns `QuoteResolved[]` |
-| GET | `/api/quote/grouped` | same filters minus `entry_id`; `limit` ≤ 5000 (default 2000); ordered by media_type, entry_id, `sort_index` NULLS LAST, created_at; returns `QuoteGroup[]` — one bucket per entry with the resolved header |
-| GET | `/api/quote/{quote_id}` | 404 if the row is missing **or** its entry is hidden from the viewer |
-| POST | `/api/quote/` | admin; `media_type` validated against `MEDIA_TABLES` → 400 on unknown; 422 "A quote needs text or an image." when neither `text` nor `image_file` holds anything (whitespace counts as empty) |
-| PUT / PATCH | `/api/quote/{quote_id}` | admin; PATCH follows the shared `_patching.py` rules; the same 422 when the quote as it would be saved — the stored values with the edit applied — has neither text nor an image |
-| DELETE | `/api/quote/{quote_id}` | admin; not recorded in Data History; `image_file` is left on disk |
+- The plain lists return 500 rows unless `limit` (≤ 2000) says otherwise,
+  newest first.
+- `/grouped` returns 2000 unless `limit` (≤ 5000) says otherwise. Quotes are
+  read by media type, entry, `sort_index` (NULLS LAST) and creation time; memes
+  by owner, then the same two.
+- Grouping is done server-side because only the server can turn a `(type, id)`
+  pair into a name and cover.
 
-`QuoteResolved` adds `missing`, `entry_display_name`, `cover_image_file`,
-`cover_image_focus`, `franchise_id`, `entry_nav_path` and `meme_id`. `meme_id` is a reverse lookup
-on `meme.quote_id` (`_meme_membership`), never stored on the quote, so there
-is no second copy to keep in sync.
+**Two links resolved on read.**
 
-### Memes
+- A quote's `meme_id` is a reverse lookup on `meme.quote_id`, never stored on
+  the quote, so there is no second copy to keep in sync.
+- A meme folds in its linked quote's `quote_speaker` and `quote_translation`
+  only when the viewer may see that quote's media entry. A linked quote on a
+  hidden media entry is left out whole, `quote_id` included.
 
-| Method | Path | Notes |
-|---|---|---|
-| GET | `/api/meme/` | filters `owner_type`, `owner_id`, `is_favorite` (the viewer's own), `search_query`; `limit`/`offset` as quotes; returns `MemeResolved[]` |
-| GET | `/api/meme/grouped` | one `MemeGroup` per `(owner_type, owner_id)` with resolved owner header |
-| GET | `/api/meme/{meme_id}` | 404 if missing or owner hidden |
-| POST | `/api/meme/` | admin; `owner_type` validated against `OWNER_TABLES` → 400; 422 "A meme needs an owner." with no `owner_id`, before the database; 422 "A meme needs text or an image." when neither holds anything (whitespace counts as empty); `quote_id` already owned by another meme → 400 with the other meme's id (`_quote_conflict`); an IntegrityError (quote missing / already linked) → 400 |
-| PUT / PATCH | `/api/meme/{meme_id}` | admin; same checks, excluding the meme itself from the conflict lookup; the owner and text-or-image checks run on the meme as it would be saved (stored values with the edit applied) |
-| DELETE | `/api/meme/{meme_id}` | admin; the linked quote is **not** deleted; image left on disk |
-
-`MemeResolved` folds in `quote_speaker` and `quote_translation` from the
-linked quote - only when the viewer may see that quote's media entry; a linked
-quote on a hidden media entry is left out whole, `quote_id` included - plus `owner_display_name`, `owner_label` (`"Anime"`,
-`"Franchise"`, …), `owner_is_tier`, `cover_image_file`, `cover_image_focus`, `franchise_id`,
-`owner_nav_path`, `missing`.
-
-Grouping is done server-side because only the server can turn a
-`(type, id)` pair into a name and cover.
+**Refusals the API page does not spell out.** A quote already owned by another
+meme is a 400 with the other meme's id; the conflict lookup leaves out the meme
+being edited. A meme detail is 404 when missing or when its owner is hidden, a
+quote's when missing or when its entry is hidden.
 
 ### Favourites
 
 Whether a quote or a meme is a favourite is **each account's own**, in
-`user_favorite`, and a granted feature (`favourites`). Every response's
-`is_favorite` is the viewer's own (`services/domain/user_favorite.py`,
-`attach_favorites`) and false for anyone without the feature - a guest, the
-admin, an account with the switch off. The `is_favorite` filter asks the
-same rows. The catalogue writes do not carry the field (a key sent is
-ignored); the one write is
-
-| Method | Path | Notes |
-|---|---|---|
-| PUT | `/api/me/favorites/{kind}/{id}` | `kind` `quote` or `meme`; body `{"is_favorite": bool}`; idempotent; behind the `favourites` and `quotes_memes` features (401 without either); 404 for a missing item or one whose entry or owner the caller cannot see |
+`user_favorite`, and a granted feature (`favourites`). How `is_favorite` is read
+and filtered is in
+[api/quotes-memes-resources.md](../api/quotes-memes-resources.md#quote--apiquote);
+the one write, with its gates and 404s, is
+[`PUT /api/me/favorites/{kind}/{id}`](../api/personal.md#my-favourites--apime).
 
 Deleting the quote, the meme or the account deletes the favourite with it.
 
@@ -168,72 +150,53 @@ Meme reads call `drop_hidden_rows(db, viewer, rows, type_attr, id_attr)` from
 
 ## Public pages
 
-| Route | File | Feed |
-|---|---|---|
-| `/quote` | `frontend/src/pages/public/Quotes.jsx` | `GET /api/quote/grouped` |
-| `/meme` | `frontend/src/pages/public/Memes.jsx` | `GET /api/meme/grouped` |
-
-Both render through `components/layout/GroupedEntryPage.jsx` and differ only
-in their row component and filter bar. Filters are applied server-side (media
-type / owner type, general-only, favourites-only, needs-review, search) so the
-grouped shape and entry headers stay intact; the React Query keys are
-`["quotes-grouped"]` and `["memes-grouped"]`. When an admin is logged in each
-row offers inline edit (PATCH) and delete, via `endpoints.quotes.*` /
-`endpoints.memes.*` in `frontend/src/api/endpoints.js`. The favourites-only
-filter and each row's star - on these pages and in the notes page's Quotes
-and Memes sections - show only for an account holding the `favourites`
-feature (`components/ui/FavoriteStar.jsx`); see [Favourites](#favourites).
+`/quote` and `/meme`. What they filter by and what a row offers:
+[frontend/pages/other-pages.md](../frontend/pages/other-pages.md#quotes--quote--memes--meme).
+Filters are applied server-side so the grouped shape and the entry headers stay
+intact.
 
 ## Admin UI
 
-| Page | Tab | Component |
-|---|---|---|
-| Add | `quote` | `pages/add-tabs/QuoteAddTab.jsx` → `POST /api/quote/` |
-| Add | `meme` | `pages/add-tabs/MemeAddTab.jsx` → `POST /api/meme/` |
-| Modify / Delete | `quote` | `pages/modify-tabs/QuoteManageTab.jsx` (one component, `mode` prop) |
-| Modify / Delete | `meme` | `pages/modify-tabs/MemeManageTab.jsx` (same pattern) |
-
-`mode="modify"` lists on mount and filters per keystroke. `mode="delete"`
-queries nothing until there is a search (debounced 250 ms) or a picked entry
-or owner, and says so in its empty state - see
-[frontend/admin-pages/delete.md](../frontend/admin-pages/delete.md#delete-deletejsx).
+The Add page's `quote` and `meme` tabs create
+(`pages/add-tabs/QuoteAddTab.jsx`, `MemeAddTab.jsx`); the Modify and Delete
+pages share one component each (`pages/modify-tabs/QuoteManageTab.jsx`,
+`MemeManageTab.jsx`). Modify lists at once and filters as you type; Delete lists
+nothing until there is a search or a picked entry or owner
+([frontend/admin-pages/delete.md](../frontend/admin-pages/delete.md#quote-and-meme-tabs)).
 
 ### Pickers and forms (`frontend/src/components/forms/`)
 
-| Component | Role |
-|---|---|
-| `ComboBox` | generic search-or-type control. Contract: `items: [{id,label}]`, `selectedId`, `inputText`, **`onSelect(id, label)`** when an existing item is picked, `onType(text)`, `onClear()`, `allowNew`, `required`. |
-| `QuoteEntryPicker` | media-type `<select>` (`MEDIA_TYPE_OPTIONS`, eight keys: the mainstream types but game) + a `ComboBox` over that type's list from `useMediaList`; calls `onChange(mediaType, id)`. Loads only the chosen type so admin pages don't fetch every library up front. |
-| `MemeOwnerPicker` | same shape but `OWNER_TYPE_OPTIONS` (eleven keys - those eight and the three tiers - with a `tier` flag) and exports `isTierOwner()`. |
-| `QuoteForm` | field editor; exports `emptyQuote()` and `toQuotePayload()`. |
-| `MemeForm` | field editor; exports `emptyMeme()` / `toMemePayload()`. Given `ownerType`/`ownerId` it lists that entry's quotes (`endpoints.quotes.byEntry`) in a `ComboBox` for `quote_id`, and offers "create a quote from this text" which POSTs a quote for the same entry and links it. Hidden for tier owners. |
+- **`QuoteEntryPicker`**: a media type, then search-or-type over that type's
+  list. It offers the eight mainstream types but not game, and loads only the
+  chosen type, so admin pages don't fetch every library up front.
+- **`MemeOwnerPicker`**: the same, over those eight and the three tiers.
+- **`QuoteForm`**, **`MemeForm`**: the field editors. Given an owner, `MemeForm`
+  lists that entry's quotes to link, and offers "create a quote from this text",
+  which POSTs a quote for the same entry and links it. Both are hidden for a
+  tier owner.
 
 ## Images
 
-Both `QuoteForm` and `MemeForm` edit the image through
-`components/forms/ImagePicker.jsx`: upload
-(`POST /api/images`) and attach (`POST /api/images/{id}/attach`,
-`owner_type` `quote` or `meme`) are two separate calls the picker makes in
-sequence, and the image library (`docs/data-model.md#image-library`) is the
-source of truth. `image_file` is kept written-through by attach/detach for
-every reader, and holds a bare file name under `static/quotes/` - placed by
-hand; `app/main.py` creates the folder at startup - or a library key,
-`library/<checksum>.jpg` for anything attached through the picker.
-`getQuoteImageUrl()` in `frontend/src/lib/covers.js` resolves a
-`library/`-prefixed value to `/static/<value>` and a `covers/`-prefixed one to
-`/api/<value>` on every host; a bare file name resolves to
-`/static/quotes/<file>` only on localhost and `null` otherwise.
-Deleting a quote or meme never touches the file or its library row — the
-image stays in the library, unattached.
+Both forms edit the image through `components/forms/ImagePicker.jsx`
+([how it uploads and attaches](../frontend/components/forms.md#imagepicker)),
+and the [image library](../data-model/images.md) is the source of truth.
 
-A brand-new quote or meme has no `system_id` until first saved, so
-`ImagePicker` cannot attach yet; it uploads anyway and hands the form the
-storage key, which the form persists on the create `POST` itself. Once the
-row exists, a picker call that fails — an unsupported owner type, for
-instance — surfaces as an error rather than being swallowed. `quote` and
-`meme` carry no content label of their own, so attach, detach and clear ask
-whether the quote's entry, or the meme's entry or group, is visible (see
-`docs/authorization.md`).
+- `image_file` is kept written-through by attach and detach for every reader. It
+  holds a bare file name under `static/quotes/` - placed by hand; `app/main.py`
+  creates the folder at startup - or a library key, `library/<checksum>.jpg`, for
+  anything attached through the picker.
+- `getQuoteImageUrl()` in `frontend/src/lib/covers.js` resolves a
+  `library/`-prefixed value to `/static/<value>` and a `covers/`-prefixed one to
+  `/api/<value>` on every host; a bare file name resolves to
+  `/static/quotes/<file>` only on localhost and `null` otherwise.
+- Deleting a quote or meme never touches the file or its library row — the
+  image stays in the library, unattached.
+- A brand-new quote or meme has no `system_id` until first saved, so the picker
+  uploads without attaching and hands the form the storage key, which the form
+  persists on the create `POST` itself.
+- `quote` and `meme` carry no content label of their own, so attach, detach and
+  clear ask whether the quote's entry, or the meme's entry or group, is visible
+  ([authorization/enforcement.md](../authorization/enforcement.md)).
 
 **A quote or meme always holds text, an image, or both.** Text only and
 image only are both fine; neither is refused with 422 on create and on every
@@ -246,31 +209,30 @@ text first. Pull keeps what the sheet holds.
 
 ## Google Sheets
 
-`app/services/pipelines/tabs.py` registers `SheetTab("Quote", …)` then
-`SheetTab("Meme", …)` — memes name quotes, so they are imported after them.
-Parsers are `parse_quote_from_sheet` / `parse_meme_from_sheet`. On Pull
-(`pipelines/pull.py`) an id-less row is matched on `(media_id, text)` for
-quotes and on the owner column plus `text` for memes — neither has a name of
-its own to match on — so re-importing the same sheet updates rather than
-duplicates. The tab headers carry the
-`(media_type, entry_id)` and `(owner_type, owner_id)` pair a human reads during
-an environment switch, and the parser translates it onto the columns (a Meme
-row's pair is renamed to `_legacy_*` on the way in). The author travels as
-`username` in place of `author_id`, whose uuid is minted per database, and Pull
-resolves it back to the local account. A blank `username` is an unattributed
-row and restores with `author_id` null; a row whose author is unknown here, or
-a sheet with no `username` column, falls back to the installation owner
-rather than failing — and with no owner either is skipped and reported as
-`no installation owner` ([google-sheets.md](../external-sources/google-sheets.md#the-installation-owner));
-a sheet carrying `author_id` instead is resolved by
-that uuid first. Blank timestamp
-cells parse to `None`, which is why `created_at`/`updated_at` are optional in
-the response schemas.
+The Meme tab follows the Quote tab, because memes name quotes. Parsers are
+`parse_quote_from_sheet` / `parse_meme_from_sheet`.
 
-Favourites travel on their own **User Favorite** tab, after Meme, by
-`username` - see [google-sheets.md](../external-sources/google-sheets.md). An
-`is_favorite` column on the Quote and Meme tabs is filed as the installation
-owner's favourites.
+- On Pull an id-less row is matched on `(media_id, text)` for quotes and on the
+  owner column plus `text` for memes — neither has a name of its own to match
+  on — so re-importing the same sheet updates rather than duplicates.
+- The tabs carry the owner columns themselves: `media_id` on Quote, the four
+  owner columns on Meme. A sheet carrying the `(media_type, entry_id)` or
+  `(owner_type, owner_id)` pair still Pulls.
+- The author travels as `username` in place of `author_id`, whose uuid is minted
+  per database, and Pull resolves it back to the local account.
+  - A blank `username` is an unattributed row and restores with `author_id`
+    null.
+  - A row whose author is unknown here, or a sheet with no `username` column,
+    falls back to the installation owner rather than failing, and with no owner
+    either is skipped and reported as `no installation owner`
+    ([google-sheets.md](../external-sources/google-sheets.md#the-installation-owner)).
+  - A sheet carrying `author_id` instead is resolved by that uuid first.
+- Blank timestamp cells parse to `None`, which is why
+  `created_at`/`updated_at` are optional in the response schemas.
+- Favourites travel on their own **User Favorite** tab, after Meme, by
+  `username`. An `is_favorite` column on the Quote and Meme tabs is filed as the
+  installation owner's favourites
+  ([tabs-personal.md](../external-sources/google-sheets/tabs-personal.md)).
 
 ## Related
 

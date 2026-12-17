@@ -9,8 +9,8 @@ badly-signed cookie, a deleted user, or a missing role all fall back to guest.
 
 Permissions are resolved **per request from the database**, not carried in the
 JWT, so revoking one takes effect on the holder's next request rather than
-whenever their cookie expires. A process-local cache keyed by `role_id` keeps
-that to roughly zero queries; every write below calls `rbac.cache.bump()`.
+whenever their cookie expires. They are cached per process, and every write
+below clears the cache (`rbac.cache.bump()`).
 
 A viewer who may not see something gets **404**, not 403, using each router's
 own existing not-found message — a hidden entry is indistinguishable from one
@@ -46,8 +46,7 @@ it.
 
 **`visible_gated_types`** is the sorted list of gated media types this session
 may see (`gated_types.visible_gated_types`): `["h-comic", "h-game", "hentai"]`
-in `unrestricted`, which shows every label, and `[]` in every other mode,
-none of which shows a gated type's label. Only the seeable types are named,
+in `unrestricted`, and `[]` in every other mode. Only the seeable types are named,
 so a session that cannot see a gated type is not told it exists. The SPA reads
 it to decide whether to offer a gated type's navigation at all.
 
@@ -134,11 +133,16 @@ deletes or regrants a mode.
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/access-modes/` | Every mode as `AccessModeResponse` (`system_id`, `key`, `label`, `description`, `sort_order`, `is_system`, `label_keys`, `field_group_keys`, `user_count`, `rank`), ordered by `sort_order`. `label_keys` and `field_group_keys` are **derived** from the mode's key — the same derivation a session in the mode resolves with — and read-only: `unrestricted` lists every label row, the others the labels whose lowest mode is at or below them. `rank` is the mode's place in `MODE_ORDER`, `safe` 0 to `unrestricted` 3; null for a mode outside it, which no ceiling reaches. `user_count` is the number of accounts whose ceiling reaches the mode. |
+| GET | `/api/access-modes/` | Every mode as `AccessModeResponse`, ordered by `sort_order`. |
 | GET | `/api/access-modes/{id}` | One mode, the same shape. 404 if it does not exist. |
 | PATCH | `/api/access-modes/{id}` | `label`, `description`, `sort_order`. Not `key` — the key is what the derivation, the ceiling and the anonymous policy read — and nothing about the anonymous policy: a logged-out visitor always resolves the `safe` mode, by key, and no endpoint can move it. `is_system` is never settable. |
 
-`PATCH` calls `cache.bump()`.
+**`GET /api/access-modes/`**
+
+- Every mode as `AccessModeResponse` (`system_id`, `key`, `label`, `description`, `sort_order`, `is_system`, `label_keys`, `field_group_keys`, `user_count`, `rank`), ordered by `sort_order`.
+- `label_keys` and `field_group_keys` are **derived** from the mode's key — the same derivation a session in the mode resolves with — and read-only: `unrestricted` lists every label row, the others the labels whose lowest mode is at or below them.
+- `rank` is the mode's place in `MODE_ORDER`, `safe` 0 to `unrestricted` 3; null for a mode outside it, which no ceiling reaches.
+- `user_count` is the number of accounts whose ceiling reaches the mode.
 
 ## `PUT /api/users/{id}/access-modes` — admin (`admin.authz`)
 
@@ -176,10 +180,16 @@ source and this endpoint returns the same shape.
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/roles/` | Roles with their grants and user counts. |
-| GET | `/api/roles/catalog` | Every grantable permission, grouped by family — **five of them** (`admin`, `manage`, `media_type`, `self`, `view`) with human labels. The role editor is built from this, so its checkboxes cannot drift from what the write path accepts. `field_group` and `label` are deliberately absent: they are the access-mode axis, and a role cannot express "minus this label" because permission resolution is a union. |
+| GET | `/api/roles/catalog` | Every grantable permission, grouped by family. |
 | GET | `/api/roles/{id}` | |
 | PATCH | `/api/roles/{id}` | Label, description, sort order. `name` is not editable — code reads every role by name. |
 | PUT | `/api/roles/{id}/permissions` | **Replaces the whole set**, the same contract as `PUT /api/credits/...`. 422 on an unknown permission; 409 on a payload that disagrees with the role's locks (below). |
+
+**`GET /api/roles/catalog`**
+
+- Every grantable permission, grouped by family — **five of them** (`admin`, `manage`, `media_type`, `self`, `view`) with human labels.
+- The role editor is built from this, so its checkboxes cannot drift from what the write path accepts.
+- `field_group` and `label` are deliberately absent: they are the access-mode axis, and a role cannot express "minus this label" because permission resolution is a union.
 
 **There are exactly five roles** — `admin`, `super`, `user`, `guest`,
 `shared` — and no route creates or deletes one: `POST /api/roles/` and
@@ -210,15 +220,29 @@ along with the rest of the record.
 
 | Method | Path | Gate | Body / notes |
 |---|---|---|---|
-| GET | `/api/content-labels/` | either | The label reference: every label row as `ContentLabelResponse`, in the code's order (`CONTENT_LABELS`) — `system_id`, `key`, `label`, `description`, `sort_order`, the last three read from the code by key (the row holds only `system_id` and `key`); `lowest_mode`, the lowest mode that shows it; `modes`, the keys of every mode that shows it, narrowest first; `also_carries`, `["nsfw"]` for a label that brings `nsfw` (`brings_nsfw` in `app/services/rbac/labels.py`: today every label but `nsfw`) and `[]` otherwise; `entry_count`, `collection_count`, `franchise_count` and `series_count`, how many entries, collections, franchises and series carry it directly (a group's label is not counted again on what it cascades to). `modes` and `also_carries` are generated from the code, not stored. A row the code does not name comes last, its `label` its key, `description` null, `lowest_mode: null` and `modes: ["unrestricted"]`. 401 for a session holding neither gate. |
+| GET | `/api/content-labels/` | either | The label reference: every label row as `ContentLabelResponse`, in the code's order (`CONTENT_LABELS`). 401 for a session holding neither gate. |
 | GET | `/api/content-labels/entry/{media_type}/{entry_id}` | `manage.catalog` | The label keys this entry carries. |
-| PUT | `/api/content-labels/entry/{media_type}/{entry_id}` | `manage.catalog` | `{"label_keys": [...]}` — replaces the set. 400 on an unknown media type, 404 on a missing **or hidden** entry, 422 on an unknown label, 422 on a gated entry whose new set lacks its required label - `h-comic` on an h-comic, `h-game` on an h-game - and 422, naming the label and the type, on a set naming a gated label the type may not carry: an entry carries only its own type's gated label, and an ungated entry none (both checked before anything is deleted). |
+| PUT | `/api/content-labels/entry/{media_type}/{entry_id}` | `manage.catalog` | `{"label_keys": [...]}` — replaces the set. |
 | GET | `/api/content-labels/collection/{collection_id}` | `manage.catalog` | The label keys this collection carries — its own, sorted. 404 "Collection not found." on a missing or hidden collection. |
 | PUT | `/api/content-labels/collection/{collection_id}` | `manage.catalog` | Same body and same answers as the entry PUT, less the media type and the gated-type rule. A collection's labels hide the collection, **every franchise in it, their series and every entry under them**. |
 | GET | `/api/content-labels/franchise/{franchise_id}` | `manage.catalog` | The label keys this franchise carries. |
 | PUT | `/api/content-labels/franchise/{franchise_id}` | `manage.catalog` | Same body and same answers, one tier up. A franchise's labels hide the franchise, **its series and every entry in it** — not its collection. 422 on a franchise whose type includes a gated type (`H-Comic`, `Hentai`, `H-Game`) when the new set lacks that type's label. |
 | GET | `/api/content-labels/series/{series_id}` | `manage.catalog` | The label keys this series carries. 404 "Series not found." on a missing or hidden series. |
 | PUT | `/api/content-labels/series/{series_id}` | `manage.catalog` | Same body and same answers as the collection PUT. A series' labels hide the series **and every entry in it** — not its franchise or its sibling series. |
+
+**`GET /api/content-labels/`**
+
+- The label reference: every label row as `ContentLabelResponse`, in the code's order (`CONTENT_LABELS`) — `system_id`, `key`, `label`, `description`, `sort_order`, the last three read from the code by key (the row holds only `system_id` and `key`); `lowest_mode`, the lowest mode that shows it; `modes`, the keys of every mode that shows it, narrowest first; `also_carries`, `["nsfw"]` for a label that brings `nsfw` (`brings_nsfw` in `app/services/rbac/labels.py`: today every label but `nsfw`) and `[]` otherwise; `entry_count`, `collection_count`, `franchise_count` and `series_count`, how many entries, collections, franchises and series carry it directly (a group's label is not counted again on what it cascades to).
+- `modes` and `also_carries` are generated from the code, not stored.
+- A row the code does not name comes last, its `label` its key, `description` null, `lowest_mode: null` and `modes: ["unrestricted"]`.
+- 401 for a session holding neither gate.
+
+**`PUT /api/content-labels/entry/{media_type}/{entry_id}`**
+
+- 400 on an unknown media type, 404 on a missing **or hidden** entry, 422 on an unknown label.
+- 422 on a gated entry whose new set lacks its required label - `h-comic` on an h-comic, `h-game` on an h-game.
+- 422, naming the label and the type, on a set naming a gated label the type may not carry: an entry carries only its own type's gated label, and an ungated entry none.
+- The label checks run before anything is deleted.
 
 Every assignment surface binds to the read: a thing the caller's active mode
 cannot see answers 404, so a narrowed editor cannot clear the label that is

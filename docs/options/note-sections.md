@@ -11,10 +11,10 @@ The registry of what a `note` row may be. Full behaviour is in
 `STORED_SHAPES`) plus `external` (quotes and memes, which live in their own
 tables). A `structured` section declares its own ordered
 field spec and one component renders it. `name_entries` is owned by no
-section today — a title plus one ordered `entries`
-array whose items are each a line of text or a labelled link. `name_links`
-can only hold URLs and `text_links` has no title, so neither could say
-"here is my Malenia plan: two notes and a video".
+section today: a title plus one ordered `entries` array whose items are each a
+line of text or a labelled link, which neither `name_links` (URLs only) nor
+`text_links` (no title) can hold. What each shape holds:
+[systems/notes/structure.md](../systems/notes/structure.md).
 
 **Groups** (`NOTE_GROUPS`, the collapsible cards):
 
@@ -44,6 +44,13 @@ h-game" is `GAME_OWNERS`, and h-game reads those under game's labels,
 placeholders and groups; a section marked "game" alone is one an h-game leaves
 out. What the three gated types keep is in
 [systems/notes/highlights-and-guides.md](../systems/notes/highlights-and-guides.md#the-gated-types-notes).
+The section keys by owner: [entry-types/note-sections.md](../entry-types/note-sections.md).
+
+The last column of the three gear sections (`weapons_and_gear`, `items`,
+`collectibles`) is the same but for the category that suggests the type: type,
+name, variant, description, links, collect status (default `not collected`;
+personal), total, collected amount (personal), NG reset (`yes` / `no`, default
+`yes`); groupable by type.
 
 | Key | Shape | Label | Owners | Group | Kinds / statuses |
 |---|---|---|---|---|---|
@@ -79,9 +86,9 @@ out. What the three gated types keep is in
 | `skills` | structured | 技能 Skills | game, h-game | builds | type, name, description, links; groupable by type |
 | `builds_and_styles` | structured | 配裝&流派 Builds & Styles | game, h-game | builds | name, five nested lists, description, links |
 | `team_composition` | structured | 隊伍組成 Team Composition | game, h-game | builds | name, members list (name, 定位, build, notes), description, links |
-| `weapons_and_gear` | structured | 武器&裝備 Weapons & Gear | game, h-game | gear | type (suggested from `Weapon & Gear Type`), name, variant, description, links, collect status (default `not collected`; personal), total, collected amount (personal), NG reset (`yes` / `no`, default `yes`); groupable by type |
-| `items` | structured | 道具 Items | game, h-game | gear | type (suggested from `Item Type`), name, variant, description, links, collect status (default `not collected`; personal), total, collected amount (personal), NG reset (`yes` / `no`, default `yes`); groupable by type |
-| `collectibles` | structured | 收集物 Collectibles | game, h-game | gear | type (suggested from `Collectible Type`), name, variant, description, links, collect status (default `not collected`; personal), total, collected amount (personal), NG reset (`yes` / `no`, default `yes`); groupable by type |
+| `weapons_and_gear` | structured | 武器&裝備 Weapons & Gear | game, h-game | gear | type (suggested from `Weapon & Gear Type`); the gear fields above |
+| `items` | structured | 道具 Items | game, h-game | gear | type (suggested from `Item Type`); the gear fields above |
+| `collectibles` | structured | 收集物 Collectibles | game, h-game | gear | type (suggested from `Collectible Type`); the gear fields above |
 | `characters_guide` | structured | 角色 Characters | game, h-game | compendium | group (suggested from `Character Group`), name, alias, description, My Remark (multi-line; personal); groupable by group |
 | `enemies` | structured | 敵人 Enemies | game, h-game | compendium | tier (suggested from `Enemy Tier`), region, name, alias, description, beaten status (default `to beat`; personal), My Remark (multi-line; personal); groupable by tier |
 | `game_terms` | structured | 遊戲名詞 Game Terms | game, h-game | compendium | name (CN), alt name, description |
@@ -130,9 +137,10 @@ Kind vocabularies:
 | `MUSIC_TYPE_KEYS` | `op`, `ed`, `insert_songs`, `ost` — the kinds of `music_status` |
 | `HIGHLIGHT_KINDS` | `神回`, `神片段`, `神篇章` |
 
-The music group's two status vocabularies are `constants.MUSIC_STATUSES` and
-`constants.MUSIC_TYPE_STATUSES` above, imported by the registry. An OP or ED's
-Song Type is free text, suggested from the `Song Type` option category below.
+The music group's two status vocabularies are `MUSIC_STATUSES` and
+`MUSIC_TYPE_STATUSES` in [constants.md](constants.md#apputilsconstantspy),
+imported by the registry. An OP or ED's Song Type is free text, suggested from
+the [`Song Type`](system-options.md#common-options) option category.
 
 **`guide_resources` is not `resources`, and neither replaces the other.** The
 site-wide `resources` section (`name_links`, all owners, standalone) holds

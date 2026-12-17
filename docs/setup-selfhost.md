@@ -45,8 +45,7 @@ build, and one deliberate 30-minute soak test.
 ## The six phases
 
 The work moves between two machines, and most confusion about this procedure is
-really confusion about which one you are sitting at. Do them in order — each
-phase is a heading below, with its steps under it.
+really confusion about which one you are sitting at. Do them in order.
 
 | Phase | Where you are | Steps | What happens |
 | --- | --- | --- | --- |

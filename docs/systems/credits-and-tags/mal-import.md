@@ -2,22 +2,25 @@
 
 Last verified: 2026-12-16
 
-**A character's MAL link.** `character.mal_link` is the character's
-`myanimelist.net/character/<id>` page, and `character.mal_id` is derived from
-it (`extract_mal_id_character`) on every `POST`, `PUT` and `PATCH` that
-carries one. On `POST /api/character` and `POST /api/character/{id}/autofill`
-(Autofill & update, and the Modify tab's Save & Replace) a character with a
-`mal_id` is filled from Tenrai's `GET /characters/{id}/full`
-(`autofill_character_from_mal`), **fill-only**: a blank `name_en` (MAL's name
-in western order, "Elric, Edward" → "Edward Elric"), a blank `name_jp`
-(`name_kanji`, spaces removed: `安曇 美姫` → `安曇美姫`), a blank `name_alt` (the nicknames, comma-joined), and the
-portrait under `character/<system_id>.jpg` when `cover_needs_download` says
-so. `about` is dropped. `PUT` and `PATCH` re-derive `mal_id` but never
-fetch. A failure is swallowed, and the autofill route answers it in
-`autofill_warnings`. There is no name-collision check, unlike the
-person autofill: [character names are not unique](../../notes/decisions/2026-09-05-casting-is-the-only-cast-record.md).
+## A character's MAL link
 
-**Merging fills blanks.** Every merge - character, person, studio,
+`character.mal_link` is the character's `myanimelist.net/character/<id>` page,
+and `character.mal_id` is derived from it (`extract_mal_id_character`) on every
+`POST`, `PUT` and `PATCH` that carries one. No save fetches.
+
+`POST /api/character/{id}/autofill` - Autofill & update, the Add page after its
+save, and the Modify tab's Save & Replace - fills a character with a `mal_id`
+from Tenrai (`autofill_character_from_mal`), **fill-only**: a blank name or
+photo is filled and nothing held is overwritten. Which MAL field fills which
+column is in
+[external-sources/tenrai.md](../../external-sources/tenrai.md#mapping-for-character--map_tenrai_to_character_data).
+A failed fetch is answered in `autofill_warnings`, not raised. There is no
+name-collision check, unlike the person autofill:
+[character names are not unique](../../notes/decisions/2026-09-05-casting-is-the-only-cast-record.md).
+
+## Merging fills blanks
+
+Every merge - character, person, studio,
 publisher - ends in `finish_merge` (`app/services/domain/merge_fill.py`):
 once the links are repointed, the loser is deleted and every column the
 survivor leaves blank (`NULL` or whitespace) is filled from the loser's. A
@@ -28,7 +31,6 @@ chose to keep - and the ids and timestamps are never copied.
   account's `user_rating` row for it moves to the survivor when that account
   has none there; an account that rated both keeps its rating of the
   survivor (`merge_user_ratings`, `app/services/domain/user_rating.py`).
-
 - **The picture travels whole.** A photo or logo is taken only when the
   survivor has none, and its focus comes with it, since a focus describes one
   picture. A downloaded one is stored under the loser's id
@@ -50,19 +52,22 @@ chose to keep - and the ids and timestamps are never copied.
   survivor, after the survivor's own rows in each section
   (`move_entity_notes`, `app/services/domain/entity_remarks.py`).
 
-**Importing a cast.** `POST /api/casting/mal` (`manage.catalog`,
-`app/services/domain/mal_cast.py`) takes `{media_type, mal_link,
-character_ids, main_only}`. `mal_link` is the entry's own MAL page: `/anime/<id>` for anime, anime-movie and hentai, read
-through Tenrai's `GET /anime/{id}/characters`; `/manga/<id>` for manga, book
-and h-comic, through `GET /manga/{id}/characters`. A game is a 422: it is
-voiced, but MAL has no game records, and the editor offers no import on it. **It writes nothing.** It returns `{cast, new_characters, new_people, warnings}`, where `cast` rows have
-the shape `GET /api/casting/{media_type}/{entry_id}` returns, in MAL's order,
-and `new_characters` / `new_people` count the rows and voices marked new.
-`character_ids` (optional, default empty) is every character the editor's
-form holds, saved or not. `main_only` (optional, default false) keeps only
-the characters MAL calls Main, and drops the rest before anything is matched,
-so a side character and their seiyuu are not returned - the
-editor's **Import main cast from MAL**.
+## Importing a cast
+
+`POST /api/casting/mal` (`app/services/domain/mal_cast.py`) reads the entry's
+own MAL page and answers the cast rows the editor appends to its form. **It
+writes nothing.** Its body and answer are in
+[api/credits-and-casting.md](../../api/credits-and-casting.md#casting--apicasting).
+
+- An anime, anime-movie or hentai link is an `/anime/<id>` page; a manga, book
+  or h-comic one is `/manga/<id>`.
+- A game is a 422: it is voiced, but MAL has no game records, and the editor
+  offers no import on it.
+- `main_only` - the editor's **Import main cast from MAL** - drops everyone MAL
+  does not call Main before anything is matched, so a side character and their
+  seiyuu are not returned.
+
+How the rows are matched:
 
 - **A character is matched by `character.mal_id` first**, and never by name
   across the database (character names are not unique:
@@ -70,8 +75,9 @@ editor's **Import main cast from MAL**.
   see (`apply_shared_visibility`) - reusing a hidden one would put its name in
   the caller's form.
 - **Within this cast, a character with no `mal_id` is matched by name.** A
-  MAL row no `mal_id` matches is compared with the `character_ids` characters
-  the caller can see that have no `mal_id`, so a character added to the cast
+  MAL row no `mal_id` matches is compared with the characters the editor's form
+  holds, saved or not (`character_ids`), that
+  the caller can see and that have no `mal_id`, so a character added to the cast
   by hand is not minted a second time. Names compare through
   `normalize_name` (width, case and spacing ignored) against `name_en`,
   `name_cn`, `name_jp` and each comma-separated `name_alt`; the MAL side
@@ -114,7 +120,9 @@ editor's **Import main cast from MAL**.
   Tenrai answers with no cast. The calls share the one Tenrai rate-limit
   budget ([external-sources/tenrai.md](../../external-sources/tenrai.md)).
 
-**Removing characters nobody is cast as.** An import marks a character new
+## Removing characters nobody is cast as
+
+An import marks a character new
 for every name on MAL's cast list it does not find, and the save creates
 only those still in the cast, so a row removed before the save creates
 nothing. A character unlinked from a saved cast, or one cast only on a media
@@ -122,15 +130,12 @@ entry since deleted, is left with zero castings. The System page's **Remove
 Uncast Characters** sweeps them up
 (`app/services/domain/uncast_characters.py`):
 
-- `GET /api/data-control/check/uncast-characters` lists every character with
-  no `character_casting` row, sorted by display name, each with
-  `identity_count`, `identities` (their names, which Remove Selected's
-  confirmation lists) and `has_photo`. It is read-only.
-- `POST /api/data-control/calculate/remove-uncast-characters`
-  `{system_ids}` deletes the listed characters **that are still uncast**. A
-  character cast since the list was drawn is skipped and counted in
-  `skipped_count`, never deleted. The list is required and names exactly what
-  is removed, as `clean/apply` does.
+- The check lists every character with no `character_casting` row and is
+  read-only. The removal deletes the listed characters **that are still
+  uncast**: one cast since the list was drawn is skipped and counted, never
+  deleted. The list is required and names exactly what is removed, as
+  `clean/apply` does. Both routes are in
+  [api/checks.md](../../api/checks.md).
 - **The character is what gets swept, never an identity on its own.** An
   identity with no casting may still belong to a character who is cast
   elsewhere. A removed character's identities do go with it, because
@@ -145,6 +150,3 @@ Uncast Characters** sweeps them up
   Files are deleted only after the commit.
 - Each removed character is recorded in Data History (`deleted_record`, type
   `Character`); its identities go with it unrecorded.
-- Both routes are gated on `manage.pipelines`, as is the rest of
-  `/api/data-control`. Removal writes a `Calculate` / `Remove Uncast
-  Characters` log row with `rows_deleted`.

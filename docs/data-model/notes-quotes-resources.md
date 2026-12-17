@@ -19,29 +19,46 @@ its section's *shape* in `app/utils/note_sections.py`
 | `studio_id` / `publisher_id` / `person_id` / `character_id` / `identity_id` | UUID | yes | | FK to `studio`, `publisher`, `person`, `character` and `character_identity`, ON DELETE CASCADE, indexed - set when the owner is an entity. An entity owns only the `remark`, `personal_notes` and `resources` sections. `ENTITY_NOTE_COLUMNS` (`app/models/note.py`) maps each owner type to its column |
 | `author_id` | UUID | yes | | FK `users.id` ON DELETE SET NULL, indexed. Who wrote the row; null once its author's account is deleted - see [`note`, `quote` and `meme`: who wrote it](../data-model.md#note-quote-and-meme-who-wrote-it) |
 | `section` | String | yes | | Key in NOTE_SECTIONS, indexed |
-| `personal` | Boolean | **no** | false (server default) | A personal row of a mixed section (`NoteSection.mixed`): one account's own, read and written by its `author_id` alone, beside the section's catalogue rows. False on a catalogue row and on a row of a personal-scope section, which is personal by its section. Set by the server on create from `manage.catalog`; nothing changes it after. A catalogue row may not nest under a personal one (the router refuses it). In a section with `kind_choice` (優點, 缺點, 優缺點) its writer picks it, and an editor may switch it on a row it wrote |
-| `parent_id` | UUID | yes | | FK `note.system_id` ON DELETE CASCADE, indexed. The row this one nests under, for a section the registry marks `hierarchical`; unbounded depth. In a mixed section, deleting a catalogue row first moves members' personal rows under it to the top level, so the CASCADE takes only catalogue rows. A child is kept in its parent's owner and section by the router, not by the database - a CHECK cannot read another row. |
+| `personal` | Boolean | **no** | false (server default) | A personal row of a mixed section (`NoteSection.mixed`): one account's own, beside the section's catalogue rows. [Notes](#personal-rows-nesting-and-status) |
+| `parent_id` | UUID | yes | | FK `note.system_id` ON DELETE CASCADE, indexed. The row this one nests under, for a section the registry marks `hierarchical`; unbounded depth. [Notes](#personal-rows-nesting-and-status) |
 | `locator` | String | yes | | Where in the work: episode, chapter, scene, timestamp, or a question's source. The section supplies the label and whether it is required. |
 | `kind` | String | yes | | Only where the section declares `kinds`, a `kind_category` (free text - an OP or ED's Song Type) or `kind_is_group` (free text - a Resources row's group). On a `music_status` row, the song list it is about (`op`, `ed`, `insert_songs`, `ost`) |
-| `status` | String | yes | | The second dropdown's column. On every section whose status is a viewer's own - the song lists, `music_status`, and the structured `collected` / `beaten` / `completion` / mods `status` / side quests' `status` - it is never stored and stays null: the value lives in [`note_mark`](#note_mark) and each read fills the column with the viewer's own |
+| `status` | String | yes | | The second dropdown's column. Null where the status is a viewer's own. [Notes](#personal-rows-nesting-and-status) |
 | `title` | String | yes | | Name half of `name_links` / song name of a `music_track` row |
 | `content` | Text | yes | | Body |
 | `links` | JSONB | yes | | List of titled links, `{"text": str or null, "url": str}` - the text an optional title - on every section that takes links (`note_sections.takes_links`). One shape for every section and every row |
-| `entries` | JSONB | yes | | The `name_entries` shape's ordered items - each `{"type": "text" or "link", "value": str, "label": str or null}`. Deliberately not folded into `links`: one column meaning two things is how subtle bugs start. |
-| `fields` | JSONB | yes | | The `structured` shape's registry-declared fields, keyed by `NoteField.key`, plus any nested list. Only what the section's spec does not map onto a column - a structured name is `title` and its description `content` - so this holds the leftovers and the nested lists. Validated against the spec; an unknown key is a 422. |
+| `entries` | JSONB | yes | | The `name_entries` shape's ordered items - each `{"type": "text" or "link", "value": str, "label": str or null}`. Not folded into `links`, so that one column never means two things |
+| `fields` | JSONB | yes | | The `structured` shape's registry-declared fields, keyed by `NoteField.key`, plus any nested list: only what the section's spec does not map onto a column (a structured name is `title`, its description `content`). Validated against the spec; an unknown key is a 422 |
 | `sort_index` | Float | yes | | Ordering within (owner, section) - in a mixed section within one kind: the catalogue rows, and each account's personal rows after them |
 | `created_at` / `updated_at` | DateTime | yes | now | |
+
+#### Personal rows, nesting and status
+
+- **`personal`**: such a row is read and written by its `author_id` alone. It is
+  false on a catalogue row and on a row of a personal-scope section, which is
+  personal by its section. Set by the server on create from `manage.catalog`;
+  nothing changes it after. In a section with `kind_choice` (優點, 缺點,
+  優缺點) its writer picks it, and an editor may switch it on a row it wrote.
+- **`parent_id`**: a child is kept in its parent's owner and section by the
+  router, not by the database - a CHECK cannot read another row. A catalogue row
+  may not nest under a personal one (the router refuses it). In a mixed section,
+  deleting a catalogue row first moves members' personal rows under it to the
+  top level, so the CASCADE takes only catalogue rows.
+- **`status`**: on every section whose status is a viewer's own - the song
+  lists, `music_status`, and the structured `collected` / `beaten` /
+  `completion` / mods `status` / side quests' `status` - it is never stored and
+  stays null: the value lives in [`note_mark`](#note_mark) and each read fills
+  the column with the viewer's own.
+
+#### Owner, scope and indexes
 
 `ck_note_one_owner` CHECKs `num_nonnulls(media_id, collection_id,
 franchise_id, series_id, studio_id, publisher_id, person_id, character_id,
 identity_id) = 1`, so exactly one owner is set. **`owner_type` and `owner_id`
-are not stored**: nine real foreign keys stand in for the pair so every owner
-cascades. The column order is the Note sheet tab's column order, and the tab
-carries the owner columns (Pull still reads an `owner_type` / `owner_id` pair
-from a sheet that has one). Both are read-only Python properties derived from
-whichever column is set, which is how the API and the SPA keep the pair's
-vocabulary. The API's `owner_type` / `owner_id` parameters are translated
-onto the columns in `app/routers/note.py`.
+are not stored** ([why](../data-model.md#cross-table-references-without-foreign-keys)).
+The column order is the Note sheet tab's column order, and the tab carries the
+owner columns (Pull still reads an `owner_type` / `owner_id` pair from a sheet
+that has one).
 
 Each section also declares a **scope** - `catalog` (shared) or `personal` (one
 set per user) - which decides who may write a row and whose rows a read
@@ -53,8 +70,7 @@ Indexes: `ix_note_owner_section` (the four entry and tier owner columns +
 notes page's only read path; **`ix_note_one_music_status_per_kind`**
 - partial UNIQUE over `(media_id, kind)`, `WHERE section = 'music_status'`,
 because each song list of an anime has one row for its status to hang on
-(and `music_status` is anime-only, so `media_id` is the whole owner). The
-status itself is each viewer's own note mark. No other section is limited
+(and `music_status` is anime-only, so `media_id` is the whole owner). No other section is limited
 in how many rows an owner holds: `remark` is a list like the rest.
 
 ### `note_mark`
@@ -99,7 +115,7 @@ a specific work). Model: `Quote`.
 | `original_source` | String | yes | | Set when the speaker is themselves quoting something |
 | `episode` | String | yes | | Free text: "S2E4", "Ch. 12", "Vol. 3" |
 | `link` | String | yes | | |
-| `image_file` | String | yes | | Bare filename under `static/quotes/` - a flat directory of its own, not the owner-typed `static/covers/` layout |
+| `image_file` | String | yes | | A hand-placed image's bare filename under `static/quotes/` (a flat directory of its own, not the owner-typed `static/covers/` layout), or an uploaded one's `library/` storage key |
 | `tags` | JSONB | yes | | |
 | `is_general` | Boolean | yes | `False` | Works in any conversation ("hi") - meant to be sent as a message |
 | `needs_review` | Boolean | yes | `False` | A row still to be checked; the quote list filters on it (`?needs_review=`) |
@@ -107,11 +123,9 @@ a specific work). Model: `Quote`.
 | `remark` | Text | yes | | Real column |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
-`media_type` and `entry_id` are not stored: `entry_id` is a **synonym** for
-`media_id` (readable, writable, filterable) and `media_type` a read-only
-`column_property` off the `media` row, both attached at the bottom of
-`app/models/__init__.py` - the same treatment `order_item` gets. So the
-pair cannot disagree with the entry it points at.
+`media_type` and `entry_id` are not stored; they are derived from `media_id`, as
+on `order_item`
+([how](../data-model.md#tables-that-hang-off-an-entry-or-a-group)).
 
 ### `meme`
 
@@ -125,7 +139,7 @@ gag often spans a franchise). Sibling of Quote, not a variant of it. Model: `Mem
 | `collection_id` / `franchise_id` / `series_id` | UUID | yes | | FK to the matching tier table, ON DELETE CASCADE, indexed - set when the owner is a grouping tier. `ck_meme_one_owner` CHECKs that exactly one of the four is set |
 | `author_id` | UUID | yes | | FK `users.id` ON DELETE SET NULL, indexed - provenance only; memes are universal and no read consults it. Null once its author's account is deleted |
 | `text` | Text | yes | | |
-| `image_file` | String | yes | | Bare filename under `static/quotes/`, local only |
+| `image_file` | String | yes | | As `quote.image_file` |
 | `quote_id` | UUID | yes | | FK `quote.system_id` ON DELETE SET NULL, **UNIQUE** (a quote belongs to at most one meme; many NULLs allowed), indexed |
 | `episode` | String | yes | | |
 | `link` | String | yes | | |
@@ -163,5 +177,3 @@ items share one `sort_index` order inside their parent. Model:
 two shapes. That a parent is a group, and that a group is not moved under
 itself, read another row, so the router enforces them rather than a
 constraint.
-
----

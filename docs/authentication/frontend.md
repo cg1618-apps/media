@@ -12,7 +12,7 @@ Last verified: 2026-12-10
 | `username` | `null` when anonymous |
 | `role` | Role name, `"guest"` by default |
 | `permissions` | Array of grant strings |
-| `has(permission)` | `permissions.includes(permission)`, backed by a `Set` - the same plain membership test as `Viewer.has` on the server, for every role |
+| `has(permission)` | The same plain membership test as `Viewer.has` on the server, for every role |
 | `loading` | True until the first `/me` response |
 | `refetchAuth()` | Re-runs the `/me` fetch. Nothing calls it on an identity change - see below |
 
@@ -53,18 +53,13 @@ URL from scratch, through `hardNavigate()` in `frontend/src/lib/hardNavigate.js`
 None of the three swaps the auth snapshot and stays put.
 
 Swapping the snapshot is not enough, and the failure is a leak rather than a
-cosmetic one: every answer React Query has already cached was computed for the
-outgoing identity, and `staleTime` (30 s, `refetchOnWindowFocus` off) serves
-those cached answers again without asking the server. Signing out on a
-dashboard in place would leave the previous account's rows on screen, to a
-guest, until something happened to evict them. Clearing the query cache would fix that
-half and not the other: component state holds the same rows in places the cache
-does not own.
+cosmetic one: every cached answer was computed for the outgoing identity, so
+signing out in place would leave the previous account's rows on screen, to a
+guest. Clearing the query cache would not be enough either, because component
+state holds the same rows.
 
-A full load fixes both by construction, and it is the browser doing something
-it already does well. What it costs is a flash and any unsaved form state -
-both acceptable at the moment WHO the session is has changed. `ProtectedRoute`
-then decides where the new identity may actually stand.
+A full load fixes both. What it costs is a flash and any unsaved form state -
+both acceptable at the moment WHO the session is has changed.
 
 ## No automatic redirect on 401
 

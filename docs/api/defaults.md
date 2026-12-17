@@ -5,17 +5,16 @@ Last verified: 2026-12-16
 ## Form Defaults — `/api/form-defaults`
 
 Backs the admin **Form Defaults** page (`/defaults`). Per media type it stores the
-initial value of each Add-form field and which fields auto-fill copies. Like
-announcements, it reuses `system_configs` — one row per media type, keyed
-`form_defaults:<media_type>`, with a JSON blob as `config_value`. No dedicated table.
+initial value of each Add-form field and which fields auto-fill copies. One
+`system_configs` row per media type, keyed `form_defaults:<media_type>`, JSON
+in `config_value`.
 
 `media_type` is one of the form tabs — the twelve media slugs (`anime`, `anime-movie`,
 `movie`, `tv-show`, `cartoon`, `manga`, `book`, `comic`, `game`, `h-comic`, `h-game`, `hentai`), the grouping tiers
 (`collection`, `franchise`, `series`) and the entities (`studio`, `publisher`, `person`,
 `character`); anything else is 400. These are the keys of `FORM_TABS` in
 `frontend/src/config/adminTabs.js`, whose three gated tabs are offered only to a session
-that can see their type. The media slugs are each registered type's `owner_type` in
-`app/registry.py`; only the seven group and entity keys are written out in the router.
+that can see their type.
 
 | Method   | Path            | Auth  | Description                                                                     |
 | -------- | --------------- | ----- | ------------------------------------------------------------------------------- |
@@ -124,7 +123,12 @@ access mode cannot see, is **404** `Media entry not found.`
 |---|---|---|---|
 | `GET` | `/{media_type}/{entry_id}` | — | The stored media entry's answer (below). |
 | `POST` | `/{media_type}/{entry_id}/preview` | `{values: {key: value}, marks: [key]}` | The answer for the media entry as the edit form would save it: each key of `values` the type's table or its conditions read replaces the stored value, any other key is ignored, and a key left out keeps the stored value. `marks` is the form's whole set of marks. Saves nothing. A mark outside the table is **422**. |
-| `PUT` | `/{media_type}/{entry_id}/marks` | `{fields: [key]}` | Replaces the media entry's marks with `fields` - a field left out is unmarked - and returns the new answer. A field already holding a value is dropped rather than marked - a date short of a day is not a value, so its mark stands; a field outside the type's table is **422** and nothing is written. An empty set stores `NULL`. |
+| `PUT` | `/{media_type}/{entry_id}/marks` | `{fields: [key]}` | Replaces the media entry's marks with `fields` - a field left out is unmarked - and returns the new answer. |
+
+**`PUT /{media_type}/{entry_id}/marks`**
+
+- A field already holding a value is dropped rather than marked - a date short of a day is not a value, so its mark stands; a field outside the type's table is **422** and nothing is written.
+- An empty set stores `NULL`.
 
 The answer:
 
@@ -137,5 +141,3 @@ The answer:
 | `marks` | The marked keys, sorted. |
 | `fields` | The type's table in order: `{key, label, tiers, condition, applies, filled, lacks_day, marked}`. `condition` is the "Only when" text or `null`; `applies` whether this media entry meets it; `filled` whether the field holds a value, a mark aside - a date short of a day (`2020`, `2020-05`) is not one; `lacks_day` whether it is such a date. |
 | `condition_fields` | The keys the conditions and Temporarily complete read (`airing_type`, `region`, `type`, `game_type`, `serialization_status`), which `preview` also takes in `values`. |
-
----

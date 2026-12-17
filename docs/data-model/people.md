@@ -10,7 +10,7 @@ One human credited on a media entry (Tier 3 entity - see
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
 | `system_id` | UUID | no | uuid4 | PK |
-| `public_id` | Integer | no | `person_public_id_seq` | The short id in the detail-page URL - see **Public id** under [Conventions](../data-model.md#conventions-shared-by-every-table) |
+| `public_id` | Integer | no | `person_public_id_seq` | The id in the detail-page URL ([Public id](../data-model.md#conventions-shared-by-every-table)) |
 | `name_en` | String | yes | | Indexed |
 | `name_cn` | String | yes | | |
 | `name_jp` | String | yes | | |
@@ -18,8 +18,8 @@ One human credited on a media entry (Tier 3 entity - see
 | `display_name_field` | String | yes | | `en` / `cn` / `jp` / `alt`, or NULL for the fallback chain |
 | `gender` | String | yes | | PERSON_GENDERS (`男` / `女`), or NULL for not set — narrower than a character's GENDERS. On the base table, not a seiyuu extension: a fact about the person, not the role. Filled from TMDB only when TMDB says male or female — see [external-sources/tmdb-omdb.md](../external-sources/tmdb-omdb.md#person-tmdb---map_tmdb_to_person_data) |
 | `photo_file` | String | yes | | Storage key under `static/covers/`, `staff/<system_id>.jpg`. Filled from MAL's people photo for any person with a `mal_id`, then from TMDB's profile photo for one with an `imdb_id` while it is still empty — see [external-sources/tenrai.md](../external-sources/tenrai.md#mapping-for-person-mal--map_tenrai_to_person_data) |
-| `photo_focus` | String | yes | | `photo_file`'s focal point and zoom, `"X% Y%"`, optionally zoomed (`"X% Y% 1.5"`) or fitted (`"X% Y% fit"`); NULL centres it. Reset to NULL when the photo changes — see [image focal points](images.md#image-focal-points) |
-| `photo_fallback_entry_id` | UUID | yes | | A `media.system_id` whose cover stands in when `photo_file` is NULL; must be an entry the person is credited on or voices a character in. No FK, like `franchise.cover_entry_id`: a stale id falls through to the automatic choice ([systems/credits-and-tags/images-and-remarks.md](../systems/credits-and-tags/images-and-remarks.md#photo-fallback)). |
+| `photo_focus` | String | yes | | `photo_file`'s [focal point and zoom](images.md#image-focal-points) |
+| `photo_fallback_entry_id` | UUID | yes | | A `media.system_id` whose cover stands in when `photo_file` is NULL; must be an entry the person is credited on or voices a character in. No FK: a stale id falls through to the [automatic choice](../systems/credits-and-tags/images-and-remarks.md#photo-fallback) |
 | `mal_id` | Integer | yes | | MAL people id. Derived from `mal_link` by `extract_mal_id_person` on every write and on the Person (MAL) Fill, or typed directly. Any person holding one is filled from MAL, whatever their role |
 | `mal_link` | String | yes | | `myanimelist.net/people/<id>/<slug>` |
 | `anilist_link` | String | yes | | `anilist.co/staff/<id>/<slug>`, entered by hand beside `mal_link`. Stored as typed: no id is derived from it, no Fill or autofill reads it, and nothing calls AniList for it |
@@ -29,10 +29,20 @@ One human credited on a media entry (Tier 3 entity - see
 | `ig_link` | String | yes | | Their Instagram page, as `twitter_link` |
 | `pixiv_link` | String | yes | | Their pixiv page, as `twitter_link` |
 | `type_slots` | JSONB | yes | | Which favourite-entity 3×3 grid slot this person holds, as `{gridKey: 1..9}`. Eight grids are keyed here: Anime Director, Non-Anime Director, Composer, Manga Author, Book Author, Illustrator, Female Seiyuu, Male Seiyuu. Written only by the Fav 3x3 editor's PATCH; no form or PUT carries it |
-| `content_rating` | String | no | `'normal'` | `normal`, `borderline` or `unrestricted` (CHECK `ck_person_content_rating`, `app/utils/content_rating.py`). Hides the person from an access mode below the rating, on top of the connection rule - see [authorization/shared-and-gated.md](../authorization/shared-and-gated.md#shared-records). Restored by Pull, a blank cell as `normal` and an unknown one as `unrestricted`, which Pull names in its details. A person carries no content labels |
+| `content_rating` | String | no | `'normal'` | `normal`, `borderline` or `unrestricted` (CHECK `ck_person_content_rating`). [Notes](#content_rating) |
 | `created_at` / `updated_at` | DateTime | yes | now | |
 
-Constraint: `ck_person_has_a_name` requires at least one name. The names are
+### `content_rating`
+
+Hides the person from an access mode below the rating, on top of the connection
+rule ([shared records](../authorization/shared-and-gated.md#shared-records)).
+The values are in `app/utils/content_rating.py`. Pull restores a blank cell as
+`normal` and an unknown one as `unrestricted`, which it names in its details. A
+person carries no content labels.
+
+### Names
+
+`ck_person_has_a_name` requires at least one name. The names are
 **not unique**: two people may share all four, as two studios or two
 publishers may. Find Duplicates lists such a pair
 ([R02](../business-logic/R02-duplicates-and-uniqueness.md#what-counts-as-a-duplicate)) and Merge joins it.
@@ -43,9 +53,7 @@ A person's 備註 remarks are not a column: they are `note` rows of the
 account's personal notes. The same holds for `studio`, `publisher`,
 `character` and `character_identity` - see [`note`](notes-quotes-resources.md#note).
 
-Same name shape as `studio`, and for the same reason: a person is known by
-whichever names they are known by, and requiring a specific one would force a
-made-up value. `display_name` picks `display_name_field`'s column, falling back
+Same name shape as [`studio`](companies.md#studio), and for the same reason. `display_name` picks `display_name_field`'s column, falling back
 en -> cn -> jp -> alt - or cn -> jp -> en -> alt for a person holding the
 `seiyuu` role ([R05](../business-logic/R05-names-shown.md#which-name-a-person-studio-publisher-or-character-shows)). Which column an automatically created name lands in is
 `name_slot_for`'s decision (`app/utils/name_normalize.py`), shared by

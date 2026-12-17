@@ -29,7 +29,7 @@ write path; see [authorization/shared-and-gated.md](../authorization/shared-and-
 | `ch_total` | Float | yes | | **KR.** |
 | `ch_behind` | Float | yes | | **KR.** Chapters behind the official source; hand-set, never derived; takes a fraction |
 | `release_date` / `end_date` | String | yes | | Truncated ISO-8601, CHECKs `ck_h_comic_release_date_iso` / `ck_h_comic_end_date_iso` |
-| `mal_id` | Integer | yes | | Both. Extracted from `mal_link` by the single-entry Replace and every pipeline (`apply_extract_mal_id_manga_book`), not by a save; the key Tenrai is fetched on |
+| `mal_id` | Integer | yes | | Both. Extracted from `mal_link` by every save and every pipeline (`apply_extract_mal_id_manga_book`); the key Tenrai is fetched on |
 | `mal_link` | String | yes | | Both. The MyAnimeList manga URL, typed by hand |
 
 Constraints and wiring, as for every entry table: composite FK `fk_h_comic_media`
@@ -62,7 +62,7 @@ API write path ([options.md](../options.md#fixed-choice-fields-refused-on-change
 |---|---|:-:|---|---|
 | `h_game_name_cn` / `_en` / `_jp` / `_roman` / `_alt` | String | yes | | `display_name` in the display order, CN -> EN -> Roman -> Alt -> JP, as `games` |
 | `series_number` | Integer | yes | | The entry's position in its series |
-| `playstyle` | String | yes | | H_GAME_PLAYSTYLES (ADV / VN / RPG / SLG / ACT / Other) |
+| `playstyle` | String | yes | | H_GAME_PLAYSTYLES |
 | `game_type` | String | yes | | GAME_TYPES |
 | `is_main` | String | yes | | GAME_IS_MAIN, as on `games` |
 | `base_game_id` | UUID | yes | | FK `h_game.system_id` ON DELETE SET NULL. A DLC's base game, among h-games |
@@ -75,13 +75,13 @@ API write path ([options.md](../options.md#fixed-choice-fields-refused-on-change
 | `achievements_earned` / `achievements_total` | Integer | yes | | Steam-fillable |
 | `hltb_main` / `_main_extra` / `_completionist` | Float | yes | | HowLongToBeat's time-to-beat in hours, as on `games`: typed by hand, never fetched |
 | `price_original_us` / `_jp` / `_tw` | Numeric(10,2) | yes | | List prices (MSRP), Steam-fillable and fill-only as on `games` |
-| `language_availability` | String | yes | | H_GAME_LANGUAGE_AVAILABILITY (官方中文 / 非官方中文 / 中文補丁 / 無中文) |
-| `dialogue_audio` | JSONB | yes | | Which parts are voiced: a list over H_GAME_AUDIO_AVAILABILITY (一般對話 / H場景), in vocabulary order. `[]` is "none", null "unknown" |
+| `language_availability` | String | yes | | H_GAME_LANGUAGE_AVAILABILITY |
+| `dialogue_audio` | JSONB | yes | | Which parts are voiced: a list over H_GAME_AUDIO_AVAILABILITY, in vocabulary order. `[]` is "none", null "unknown" |
 | `sound_effect` | JSONB | yes | | Which parts have sound effects: a list over the same vocabulary |
-| `h_presentation` | JSONB | yes | | H 演出形式: a list over H_GAME_H_PRESENTATIONS (靜態 / 動態 / 間接互動 / 直接互動 / null / unknown) |
-| `art_style` | JSONB | yes | | A list over H_GAME_ART_STYLES (2D / 2.5D / 3D / Pixel / Live2D / Live-action-like / Live-action): what the game looks like, independent of `h_presentation` |
-| `h_art_style` | JSONB | yes | | H 演出 art style: a list over H_GAME_H_ART_STYLES (2D / Live2D / 2.5D / 3D模型 / Pixel / Live-action-like / Live-action / null / unknown): what the H scenes look like |
-| `platform` | JSONB | yes | | A list over H_GAME_PLATFORMS (Steam / DLsite / Nintendo / Other). Hand-set, never filled |
+| `h_presentation` | JSONB | yes | | H 演出形式: a list over H_GAME_H_PRESENTATIONS |
+| `art_style` | JSONB | yes | | A list over H_GAME_ART_STYLES: what the game looks like, independent of `h_presentation` |
+| `h_art_style` | JSONB | yes | | H 演出 art style: a list over H_GAME_H_ART_STYLES: what the H scenes look like |
+| `platform` | JSONB | yes | | A list over H_GAME_PLATFORMS. Hand-set, never filled |
 | `igdb_id` / `igdb_link` | Integer / String | yes | | As on `games` |
 | `steam_appid` / `steam_link` | Integer / String | yes | | As on `games`; the SteamDB reference row is derived from the appid |
 | `dlsite_link_jp` / `dlsite_link_tw` | String | yes | | The two DLsite store pages. No id column: the DLsite fill reads the product id (`RJ`/`VJ`/`BJ` + digits) out of the JP link, else the TW link - the same product either way |
@@ -99,10 +99,9 @@ Constraints and wiring, as for every entry table: composite FK `fk_h_game_media`
 Virtual: `play_next`, `to_replay`, `display_name`, `base_game`,
 `copies`, `ownership`, and the `studio` / `h_game_genre` / `h_game_theme` /
 `h_genre_plot` / `h_genre_appearance` / `h_genre_relation` link fields. The
-genre and theme are h-game's own gated vocabularies, `H Game Genre` and
-`H Game Theme` - not game's `game_genre` / `game_theme`, which serve game
-alone - hand-entered and never filled from IGDB
-([options/credits-and-tags.md](../options/credits-and-tags.md#credit-roles-and-tag-fields-apputilscredit_rolespy)).
+genre and theme are h-game's own
+[gated vocabularies](../options/credits-and-tags.md#gated-and-ungated-vocabularies),
+not game's.
 Personal columns: `playing_status`, `my_rating`, `usefulness`, `completed_at`
 on [`user_media_list`](personal-data.md#user_media_list).
 
@@ -142,5 +141,3 @@ Virtual: `watch_next`, `to_rewatch`, `display_name`, and the
 `h_genre_appearance` / `h_genre_relation` link fields. Personal columns: `watching_status`,
 `my_rating`, `ep_fin`, `time_fin`, `usefulness`, `completed_at` on
 [`user_media_list`](personal-data.md#user_media_list).
-
----

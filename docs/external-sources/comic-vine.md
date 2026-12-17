@@ -9,7 +9,7 @@ A Comic Vine **volume** is one numbered run, which is what one `comic` row is. T
 | Endpoints | `GET /volume/4050-{volume_id}/` (`fetch_comicvine_volume`) and `GET /search/?resources=volume&query=…&limit=…` (`search_comicvine_volumes`, the comic picker's search at `GET /api/comic/search-comicvine?q=&limit=` — single attempt, see [Add-tab picker searches](picker-searches.md#add-tab-picker-searches)). Both send `format=json` and a `field_list` (`VOLUME_FIELD_LIST`, `SEARCH_FIELD_LIST`) to keep responses small. |
 | User-Agent | `COMICVINE_USER_AGENT = "CG1618-Media-Tracker/1.0"` — mandatory; default agents are rejected. |
 | ID from link | `extract_comicvine_id` matches `comicvine\.gamespot\.com/[^/]+/4050-(\d+)`. `4050` is the volume prefix; an issue URL (`4000-…`) is rejected rather than stored. |
-| Rate limiter | `ComicVineRateLimiter`: 200 requests per 3600 s. A request past the cap is refused with `LimitUsedUp`, never slept on; the volume autofill turns it into the warning `Comic Vine: hourly request limit used up; skipped`. It also exposes `has_capacity()`, which `specs.py` wires in as the pipeline `budget` — Fill Comic **stops** when the hour is used up and names the comics it skipped, and the log row is `Partial`. `COMICVINE_PAUSE = 1` second between entries. |
+| Rate limiter | `ComicVineRateLimiter`: 200 requests per 3600 s; what happens at the cap is [below](#the-hourly-limit). `COMICVINE_PAUSE = 1` second between entries. |
 | Extra failure codes | 420 (Comic Vine's own "rate limit exceeded") is treated like 429 and retried by the fetcher; the picker search raises instead. A 404, or a 200 whose body has `status_code` 101 ("Object Not Found"), raises `RecordNotFound` without a retry. Any other body `status_code != 1` is an application error: logged, returns `None`. |
 | Placeholder covers | Comic Vine returns a stock image instead of omitting `image`. `_pick_cover_url` walks `COVER_URL_KEYS = ("original_url", "super_url", "medium_url")` and returns `None` if the first present URL contains `blank.png` or `image_not_available` (`PLACEHOLDER_IMAGE_MARKERS`). |
 
@@ -43,4 +43,14 @@ Comic Vine has no such volume, "Comic Vine: fetch failed (unavailable)" on a
 5xx, a rejected key or retries exhausted. A Fill counts the entry as failed;
 the single Replace answers 200 with the reason as a warning.
 
-`end_date` is deliberately not mapped (it would cost a second request per entry). There is no bulk Replace for comics (`replace_select=None`, `in_replace_all=False`) and Fill Comic is excluded from Fill All (`in_fill_all=False`) to protect the hourly quota. The single Replace — the comic page's Autofill button, which the Add page and Modify's Save & Replace also call after a save — runs the same fill for one entry. When `has_capacity()` is false it sends nothing, leaves the entry as saved and answers 200 with a warning (`fetch_warning`: "Comic Vine: hourly budget spent; try again later"), rather than waiting out the hour. No save fetches anything, and a plain Save on Modify spends no quota.
+`end_date` is deliberately not mapped (it would cost a second request per entry).
+
+## The hourly limit
+
+To protect the hourly quota there is no bulk Replace for comics (`replace_select=None`, `in_replace_all=False`), and Fill Comic is excluded from Fill All (`in_fill_all=False`). The single Replace — the comic page's Autofill button, which the Add page and Modify's Save & Replace also call after a save — runs the same fill for one entry.
+
+When the hour is used up:
+
+- **Fill Comic stops**: `has_capacity()` is the spec's `budget`, asked before each comic. The comics left are named as skipped and the log row is `Partial`.
+- **The single Replace** sends nothing, leaves the entry as saved and answers 200 with a warning ("Comic Vine: hourly budget spent; try again later"), rather than waiting out the hour.
+- **A request past the cap inside one entry** is refused with `LimitUsedUp`, never slept on, and the autofill turns it into the warning `Comic Vine: hourly request limit used up; skipped`.

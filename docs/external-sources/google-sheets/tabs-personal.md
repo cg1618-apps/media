@@ -2,6 +2,8 @@
 
 Last verified: 2026-12-16
 
+## Lists, plans, follows and ratings
+
 **`User Media List`** carries every user's list rows. `user_id`, `media_id`
 and `system_id` are dropped for `username`, `media_type` and `public_id` -
 both pairs are exact (`users.username` UNIQUE, `uq_media_type_public_id`), and
@@ -22,23 +24,38 @@ runs on a restore.
 `is_pinged` travels as `TRUE` / `FALSE`. The column is NOT NULL, so a blank
 cell - a sheet backed up before the column existed - restores as `false`.
 
-**`Plan Next`, `Seasonal`, `Order Follow`, `User Rating` and `User Book Unit Rating`** drop `user_id` for `username` too, for the same
-reason (the follow and the two rating tabs meet the fallback below only on a hand-built sheet). **`Order Follow Skip`** drops `follow_id` and writes `username` and `list_id` in its place: a follow is matched by its natural key, so its uuid may differ between databases, and Pull finds the local follow of that order by that user. A row whose follow is not here is skipped and reported. `Order Follow`'s `importance` restores as written, coerced to `Normal` when blank or unknown; a sheet backed up before the column existed leaves a local follow's importance alone and gives a new one `Normal`. Pull falls back to `_restore_owner_id` — the [installation owner](../google-sheets.md#the-installation-owner), and with none the row is skipped and counted — **only** when the header is absent
-altogether, which means a sheet written before the column existed and in which
-everything did belong to one person. A `username` that is present and names
-nobody skips the row and lands in `unresolved_refs` rather than being quietly
-filed under somebody else. `seasonal`'s
-primary key **is** the `(user_id, seasonal)` pair, so the user is not
-decoration there: without it a Pull updates whichever user's row for that
-season happened to be first.
+**`Plan Next`, `Seasonal`, `Order Follow`, `User Rating` and `User Book Unit
+Rating`** drop `user_id` for `username` too, for the same reason.
+
+- A `username` that is present and names nobody skips the row and lands in
+  `unresolved_refs` rather than being quietly filed under somebody else.
+- Pull falls back to `_restore_owner_id` — the
+  [installation owner](../google-sheets.md#the-installation-owner), and with
+  none the row is skipped and counted — **only** when the header is absent
+  altogether, which means a sheet written before the column existed and in
+  which everything did belong to one person. The follow and the two rating tabs
+  meet this only on a hand-built sheet.
+- `seasonal`'s primary key **is** the `(user_id, seasonal)` pair, so the user is
+  not decoration there: without it a Pull updates whichever user's row for that
+  season happened to be first.
+- `Order Follow`'s `importance` restores as written, coerced to `Normal` when
+  blank or unknown; a sheet backed up before the column existed leaves a local
+  follow's importance alone and gives a new one `Normal`.
+
+**`Order Follow Skip`** drops `follow_id` and writes `username` and `list_id` in
+its place: a follow is matched by its natural key, so its uuid may differ
+between databases, and Pull finds the local follow of that order by that user.
+A row whose follow is not here is skipped and reported.
 
 **`User Rating`** carries every account's rating and expectation rows. Its
 natural key is `uq_user_rating_owner` - `user_id` plus the eight owner
 columns, exactly one of them set. The tier, character and identity owner ids
 travel as they are; `person_id`, `studio_id` and `publisher_id` are minted per database
 and are translated through their own tabs (`DERIVED_IDENTITY_PARENTS`).
+
 **`User Book Unit Rating`** keys on `(user_id, unit_id)` =
 `uq_user_book_unit`; `unit_id` travels unchanged.
+
 **`User Highlight Group Order`** carries every account's order of the
 highlight groups on an h-comic or h-game, keyed naturally as `User Media
 List` is: Backup drops `system_id`, `user_id` and `media_id` and writes
@@ -48,14 +65,20 @@ List` is: Backup drops `system_id`, `user_id` and `media_id` and writes
 normalised as the write path does; a row naming an entry of another type, an
 unknown entry or an unknown user, or an order that is not a list of names, is
 skipped and named in `unresolved_refs`, and an empty order is skipped.
+
+## Rows that name a missing entry
+
 **`Media Relation`** rows whose `from` or `to` end names no entry of that type
 here are skipped and named in `unresolved_refs`
 (`_missing_relation_endpoint`): both ends are foreign keys onto `media`, so
 writing one would roll back every relation in the tab at its commit.
+
 **`Character Casting`** and **`Character Casting Voice`** rows whose
 `(media_type, entry_id)` names no media entry here are skipped and named in
 `unresolved_refs` the same way (`_missing_cast_entry`): a cast row's pair is
 `fk_casting_media` onto `media`, and a voice's is a key onto its cast row.
+
+## Notes, marks and favourites
 
 **An H-Comic highlight's labels travel in `fields`** (`fields.label`, a
 list). A sheet backed up while the Label was free text holds it in `kind`;
@@ -95,6 +118,16 @@ by owner and list, any other row by its content twin, exactly as the Note tab
 itself folds them - so a mark follows a row each database minted under its
 own uuid. A cell with no non-blank value is not restored.
 
+**`User Favorite`** carries every account's favourite quotes and memes.
+Backup drops `user_id` for `username`; `quote_id` and `meme_id` are the Quote
+and Meme tabs' uuids and travel unchanged. Pull resolves the name (an unknown
+one skips the row and names it in `unresolved_refs`) and matches on
+`(user_id, quote_id, meme_id)` - `uq_user_favorite_quote` /
+`uq_user_favorite_meme`, exactly one of the two item columns set - so a
+second Pull adds nothing.
+
+## Older backups' personal values
+
 **A backup taken before `n1o2temarks3` still Pulls its personal note
 values.** Its Note tab carries them on the rows - the `status` column on the
 sections whose status is personal, `fields.my_value` on 屬性&配點 - and has no
@@ -111,14 +144,6 @@ H-Comic and H-Game tabs carry `highlight_group_order`, and no `User Highlight
 Group Order` tab. `legacy_personal.py` names that header for both tabs too,
 and files the value as the installation owner's `user_highlight_group_order`
 row; a cell that is not a list of names is named in `unresolved_refs`.
-
-**`User Favorite`** carries every account's favourite quotes and memes.
-Backup drops `user_id` for `username`; `quote_id` and `meme_id` are the Quote
-and Meme tabs' uuids and travel unchanged. Pull resolves the name (an unknown
-one skips the row and names it in `unresolved_refs`) and matches on
-`(user_id, quote_id, meme_id)` - `uq_user_favorite_quote` /
-`uq_user_favorite_meme`, exactly one of the two item columns set - so a
-second Pull adds nothing.
 
 **A backup taken before `f1a2vourites3` still Pulls its favourites.** Its
 Quote and Meme tabs carry `is_favorite`, and it has no User Favorite tab.
@@ -151,6 +176,8 @@ into a Remark row of that entity when the entity's Remark list is still empty
 All's tab loop. The Note tab restores the lists themselves, so either order
 ends with each remark once.
 
+## Needs Work and Resources
+
 **`Needs Work`** is the 待補充 Needs Work marks (`needs_work`), every column
 as it stands. Its four owner columns are real foreign keys onto `media` and the
 three tiers, whose uuids are the same in every database, so they travel
@@ -176,4 +203,6 @@ once before its row loop (`_unrestorable_resource_rows` in `pull.py`) and
 `kind`), whose parent is neither on the tab nor already here, or whose parent
 is an item - and, transitively, every row under one of those.
 
-Note the tab for the `anime_movies` table is named `Anime Movie` (singular), while `Movies`, `TV Shows` and `Cartoons` are plural. Derived lookups: `TAB_BY_NAME`, `TAB_NAMES`, `TAB_MODELS`, `TAB_PARSERS`, `MEDIA_TYPE_FOR_TAB` (only the twelve entry tabs).
+## Tab names
+
+The tab for the `anime_movies` table is named `Anime Movie` (singular), while `Movies`, `TV Shows` and `Cartoons` are plural. Derived lookups: `TAB_BY_NAME`, `TAB_NAMES`, `TAB_MODELS`, `TAB_PARSERS`, `MEDIA_TYPE_FOR_TAB` (only the twelve entry tabs).

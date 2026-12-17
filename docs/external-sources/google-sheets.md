@@ -68,15 +68,18 @@ raises on `Model(**dict)` but **not** on `setattr`, and Pull upserts with
 `setattr`. The rule is enforced statically by
 `tests/services/test_pipelines_write_no_personal_columns.py`, which derives
 the forbidden names from `LIST_FIELDS` so a new column on `user_media_list` is
-guarded from the day it lands. The personal values travel in the **User Media
-List** tab instead, and the twelve media tabs' parsers do not emit them. The
-same holds one level out: a rating or expectation of a collection, franchise,
-series, character, identity, person, studio or publisher travels in the **User Rating**
-tab, a book unit's rating and remark in **User Book Unit Rating**, an
-h-comic's or h-game's highlight group order in **User Highlight Group
-Order**, an account's favourite quotes and memes in **User Favorite**, and
-the tier, entity, Book Unit, H-Comic, H-Game, Quote and Meme tabs carry none
-of them.
+guarded from the day it lands. 
+
+The personal values travel in tabs of their own, and the tabs of the records
+they are about carry none of them:
+
+| Tab | Carries |
+|---|---|
+| **User Media List** | status, rating and progress on a media entry |
+| **User Rating** | the rating or expectation of a collection, franchise, series, character, identity, person, studio or publisher |
+| **User Book Unit Rating** | a book unit's rating and remark |
+| **User Highlight Group Order** | an h-comic's or h-game's highlight group order |
+| **User Favorite** | an account's favourite quotes and memes |
 
 The restore order follows from that: `users` and every media tab must land
 before **User Media List**, because a list row is keyed by `(user_id,
@@ -168,4 +171,4 @@ account — so set one and Pull again. Because the line is in
 `unresolved_refs`, a Pull that hit it answers `warning` and logs its master
 row `Partial` ([Pull All](google-sheets/pull.md#pull-all--execute_pull_all)). Calculate derives no
 reader's half without an owner and says so the same way
-([6](../data-actions/calculate.md#6-calculate-all)).
+([Calculate All](../data-actions/calculate.md#6-calculate-all)).

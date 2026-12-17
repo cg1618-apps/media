@@ -28,7 +28,7 @@ label reference and the RBAC pages — never the catalogue editors.
 | `/random-defaults` | `pages/admin/PickerDefaults.jsx` | Per-mode Random Picker default filters | `manage.catalog` |
 | `/orders` | `pages/admin/Orders.jsx` | Order lists editor | `manage.catalog` |
 | `/relations` | `pages/admin/Relations.jsx` | Relations canvas | `manage.catalog` |
-| `/options` | `pages/admin/SystemOptions.jsx` | Read-only view of the three option tiers | `manage.options` |
+| `/options` | `pages/admin/SystemOptions.jsx` | Read-only view of the fixed lists, options, tags and common options | `manage.options` |
 | `/aliases` | `pages/admin/Aliases.jsx` | Read-only view of the external-source names, inverted by source, with the types each covers and the blocked values | `manage.options` |
 | `/alias-review` | `pages/admin/AliasReview.jsx` | Alias Review: the source values no alias resolves yet, by source and kind, each with Map, New option and Block, previewed before they are confirmed | `manage.options` |
 | `/external-apis` | `pages/admin/ExternalApis.jsx` | Read-only view of which field each external API writes, and whether it fills or replaces it | `manage.options` |
@@ -49,7 +49,8 @@ label reference and the RBAC pages — never the catalogue editors.
 | [Add page: autofill and external search](admin-pages/add-autofill.md) | the two search boxes and what a pick writes |
 | [Add page: saving](admin-pages/add-saving.md) | new groups and characters, duplicate warnings, submit, the group and tier tabs |
 | [Add page: media tabs](admin-pages/add-media-tabs.md) | what the game, H-Comic, H-Game and Hentai tabs add |
-| [Add page: entity and system tabs](admin-pages/add-entity-tabs.md) | person, identity, character, options, alias, studio, publisher |
+| [Add page: entity tabs](admin-pages/add-entity-tabs.md) | person, identity, character, studio, publisher, quote, meme |
+| [Add page: system option and alias tabs](admin-pages/add-system-tabs.md) | options, scopes, usages, aliases, blocked values |
 | [Modify page](admin-pages/modify.md) | `/modify`: finding, opening and saving a media entry or group |
 | [Modify page: entity tabs](admin-pages/modify-entity-tabs.md) | studio, publisher, person, identity, character |
 | [Delete page](admin-pages/delete.md) | `/delete` |

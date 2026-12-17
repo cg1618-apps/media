@@ -27,7 +27,7 @@ uses.
 
 Which media types a value is offered in. A value with **no** scope rows is
 offered everywhere. Scopes are admin-managed data; a tag write only widens a
-value that is already scoped ([options/system-options.md](../options/system-options.md#tier-2-system-options)).
+value that is already scoped ([option rules](../options/option-rules.md#scopes)).
 
 | Column | Type | Null | Default | Description |
 |---|---|:-:|---|---|
@@ -59,13 +59,11 @@ one vocabulary: the `media_source` access rows ("where can I watch this")
 *and* the `original_source` / `exclusive_source` tag fields ("where did this
 first air / is it exclusive to"). Some values answer only one — Fox, ABC and
 The CW are places a show first aired, never places to go and watch it now, and
-that origin-only set keeps growing (NBC, CBS, AMC, FX for TV;
-Nickelodeon, Adult Swim, Cartoon Network for cartoons). A value with `usage =
-"origin"` is filtered out of every watch-source picker; a value with
-`usage = "watch"` (or no rows at all) is offered normally. Backed up and
-restored through the `System Option Usage` tab, like its
-`system_option_scope` sibling, so a row set on one machine reaches the other.
-See [google-sheets.md](../external-sources/google-sheets.md).
+that origin-only set keeps growing (NBC, CBS, AMC, FX for TV; Nickelodeon,
+Adult Swim, Cartoon Network for cartoons). What each usage hides:
+[option rules](../options/option-rules.md#usage). Backed up and restored
+through the `System Option Usage` tab
+([google-sheets.md](../external-sources/google-sheets.md)).
 
 ## `system_option_alias`
 
@@ -96,24 +94,18 @@ source, and every lookup compares the same expression - through
 stored `action`.
 
 Exists because vocabulary values are stored in **Chinese** - that is what the
-pickers show - while an external API speaks English. The English is a wire
-format, resolved through this table on the way in by
-`resolve_source_value(db, source, kind, value, media_type)`
-(`app/services/domain/aliases.py`): of the value's rows covering the entry's
-type, the source's own are the whole answer when there is any, and the `all`
-rows are read only when there is none; of those, a block wins, otherwise
-every mapped row whose option's category the value's kind may land in and
-the type has a field for. A value may be blocked
+pickers show - while an external API speaks English. How a value is resolved
+through this table (`resolve_source_value`), and why a value with no row is
+pending rather than permitted, is in
+[systems/aliases.md](../systems/aliases.md#resolution). A value may be blocked
 on one type and mapped on another, never both on one type - every write that
 could make it so is a 422.
 
-**Unlike its two siblings, absence is not permissive.** A value with no scope
-rows is offered everywhere; a source value with no alias row simply cannot be
-resolved - it is pending review. Aliases ride on `SystemOptionCreate` /
-`SystemOptionResponse` as `{source, value, media_types}` (the update path
-diffs them by source and value, so a kept row keeps its id), blocks are
-listed by `GET /api/aliases/blocked`, and both are backed up through the
-`System Option Alias` tab, a block with a blank `option_id`.
+Aliases ride on `SystemOptionCreate` / `SystemOptionResponse` as `{source,
+value, media_types}` (the update path diffs them by source and value, so a kept
+row keeps its id), blocks are listed by `GET /api/aliases/blocked`, and both are
+backed up through the `System Option Alias` tab, a block with a blank
+`option_id`.
 
 ## `system_option_alias_type`
 
@@ -153,12 +145,10 @@ by `record_source_values` (`app/services/domain/aliases.py`).
 Indexes: `uq_source_value_normalised` UNIQUE (`media_id`, `source`, `kind`,
 `lower(btrim(value))`); `ix_source_value_lookup` (`source`,
 `lower(btrim(value))`). A later fetch bumps `last_seen_at`; a value it no
-longer returns is kept. Fill deletes every row of a media entry once none of
-its values is pending - each mapped or blocked for its type
-(`clear_settled_source_values`, [systems/aliases.md](../systems/aliases.md#settled-values-are-cleared)) -
-so the rows that stay are those of media entries with a value still waiting
-on review, and of media entries fetched since the last Fill. Backed up and
-restored through the `Source Value` tab, matched by its natural key.
+longer returns is kept until Fill clears the media entry's rows, once none of
+its values is pending
+([systems/aliases.md](../systems/aliases.md#settled-values-are-cleared)). Backed
+up and restored through the `Source Value` tab, matched by its natural key.
 
 ## `system_configs`
 
@@ -220,7 +210,7 @@ while the day is neither `spent` nor at the limit (`OMDB_DAILY_LIMIT`, 1000),
 and the claim commits in a transaction of its own, so an entry the runner rolls
 back never un-counts a request OMDb already counted. A new day starts a new row;
 old rows are kept and nothing reads them. The full rule is
-[external-sources/tmdb-omdb.md](../external-sources/tmdb-omdb.md#omdbs-daily-quota).
+[external-sources/tmdb-omdb/omdb.md](../external-sources/tmdb-omdb/omdb.md#the-daily-quota).
 
 **Not backed up.** The table is per-machine state: it is not a sheet tab, so
 Backup never writes it and Pull never restores it, and each database counts
@@ -252,5 +242,3 @@ Unique `uq_mal_unmatched_name` on `(media_id, role, mal_name)`: holding a name
 again updates its row. **Not backed up**: local to the machine like
 `external_api_usage`, not a sheet tab; the next Fill holds again whatever is
 still unmatched.
-
----

@@ -18,22 +18,16 @@ Owner: `app/models/user_request.py` (model `UserRequest`), table
 [data-model/requests-and-logs.md](../data-model/requests-and-logs.md#user_request). Named `user_request` rather than
 `request` because `fastapi.Request` is imported across the routers.
 
-- **`kind`** is one of `REQUEST_KINDS` in `app/utils/constants.py`: `new_entry`,
-  `data_error`, `incomplete_data`, `bug`, `other`. Served by `/api/constants` as
-  `request_kind`, and CHECK-constrained, so a new kind is a constant and a
-  migration together.
-- **`status`** is one of `REQUEST_STATUSES`: `open`, `done`, `declined`. Served as
-  `request_status`, CHECK-constrained, `open` by default.
+- **`kind`** (`REQUEST_KINDS`) and **`status`** (`REQUEST_STATUSES`,
+  `app/utils/constants.py`) are CHECK-constrained, so a new value is a constant
+  and a migration together. `/api/constants` serves them as `request_kind` and
+  `request_status`.
 - **The target** is an FK-less `(target_type, target_id)` pair, both or
-  neither (`ck_user_request_target_pair`). `target_type` is a key of
-  `REQUEST_TARGET_TABLES` in `app/utils/media_resolver.py` - the twelve media
-  types, `series`, `franchise`, `collection`, and the five entities `studio`,
-  `publisher`, `person`, `character`, `identity` (`ENTITY_TABLES`). No other
-  table resolves against that map.
+  neither. `target_type` is a key of `REQUEST_TARGET_TABLES` in
+  `app/utils/media_resolver.py` - the twelve media types, the three grouping
+  tiers and the five entities.
 - **`target_label`** is the target's name copied when the request is filed, so
   a request whose target was later deleted still says what it was about.
-- **`page_path`** is the SPA path the request was filed from: where a report
-  was made, and a bug report's page address.
 - **Both account references are `ON DELETE SET NULL`.** A deleted account's
   requests stay in the inbox, shown as from a deleted account, and whoever
   handled a request can be deleted without losing it. Nothing removes a
@@ -101,8 +95,11 @@ this feature asks anything else:
 
 | Permission | Dependency | Means | Held by |
 |---|---|---|---|
-| `self.requests` | `require_file_requests` | file a request; read and edit your own | `shared` (locked on), `user` (locked on), `super` (locked on). A shared account's requests are everyone's who uses that login. Never the `admin` role, which has every `self.*` key locked off, so the admin account files nothing. Locked off for `guest` |
-| `manage.requests` | `require_handle_requests` | the inbox: read every request, set its status, delete it | `super` (locked on), `admin` (locked on). Locked off for `shared`, `user` and `guest` |
+| `self.requests` | `require_file_requests` | file a request; read and edit your own | `shared`, `user` and `super`, locked on. Locked off for `guest` and `admin` |
+| `manage.requests` | `require_handle_requests` | the inbox: read every request, set its status, delete it | `super` and `admin`, locked on. Locked off for the rest |
+
+A shared account's requests are everyone's who uses that login. The admin
+account files nothing, since it has every `self.*` key locked off.
 
 A refusal is **401**, as everywhere. The locks are in
 [authorization/roles.md](../authorization/roles.md#locked-grants); there are exactly five
@@ -110,24 +107,9 @@ roles, so neither is ever a free choice.
 
 ## API
 
-`app/routers/requests.py`, prefix `/api/requests`. Full request and response
-shapes are in [api/requests.md](../api/requests.md#requests--apirequests).
-
-| Method + path | Gate | Does |
-|---|---|---|
-| `GET /api/requests/mine` | `self.requests` | the caller's own, newest first; `?status=` narrows to one status |
-| `POST /api/requests` | `self.requests` | file one; **201** |
-| `PATCH /api/requests/{id}` | `self.requests` | edit your own open one |
-| `GET /api/requests` | `manage.requests` | the inbox, newest first; `?status=` `open` (default), `done`, `declined` or `all` |
-| `GET /api/requests/summary` | `manage.requests` | `{open: n}` |
-| `PUT /api/requests/{id}/status` | `manage.requests` | `{status, response}` |
-| `DELETE /api/requests/{id}` | `manage.requests` | **204** |
-
-Each request comes back with its author's and handler's usernames (null for a
-deleted account), the target resolved to `{type, type_label, id, label,
-nav_path, missing}` - the live name while the target exists, the stored
-`target_label` once it does not - and `can_edit`, true when it is the caller's
-own and still open.
+`app/routers/requests.py`, prefix `/api/requests`. Every route with its gate,
+request and response shapes:
+[api/requests.md](../api/requests.md#requests--apirequests).
 
 ## Not on the Sheets backup
 

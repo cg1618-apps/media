@@ -18,7 +18,7 @@ elsewhere.
 | Location | Files | Test functions | Needs |
 |---|---|---|---|
 | `tests/unit/` | 172 | 2225 | Python only, no database, no network |
-| `tests/api/` | 447 | 5319 | PostgreSQL: the run's own database (see "One database per run") |
+| `tests/api/` | 447 | 5319 | PostgreSQL: the run's own database ([One database per run](#one-database-per-run)) |
 | `tests/services/` | 4 | 32 | Mostly Python only: pure checks on the pipelines (Clean's tab list, the no-personal-columns rule, the User Media List tab); the backfill check reads whatever database the suite points at and skips when it holds no list rows |
 | `frontend/src/**/*.test.{js,jsx}` | 455 | 4627 `it`/`test` blocks | Node + jsdom |
 
@@ -38,10 +38,10 @@ Frontend tests are co-located with the source they cover
 | File | Role |
 |---|---|
 | `pytest.ini` | `testpaths = tests`, `test_*.py` / `Test*` / `test_*` discovery, `addopts = -v --tb=short`. There is no `pyproject.toml`. |
-| `tests/conftest.py` | Runs before any app import. Assigns `POSTGRES_DB` a fresh `media_test_<epoch>_<hex>` name and creates that database at import (see "One database per run"); drops it in `pytest_unconfigure`. Sets `POSTGRES_USER=postgres`, a throwaway `JWT_SECRET_KEY`, `ADMIN_PASSWORD=testadmin123` and `APP_ENV=development` via `os.environ.setdefault`. `POSTGRES_PASSWORD` is deliberately not defaulted: it comes from your `.env` (pydantic-settings) or the CI job env. |
+| `tests/conftest.py` | Runs before any app import. Assigns `POSTGRES_DB` a fresh `media_test_<epoch>_<hex>` name and creates that database at import ([One database per run](#one-database-per-run)); drops it in `pytest_unconfigure`. Sets `POSTGRES_USER=postgres`, a throwaway `JWT_SECRET_KEY`, `ADMIN_PASSWORD=testadmin123` and `APP_ENV=development` via `os.environ.setdefault`. `POSTGRES_PASSWORD` is deliberately not defaulted: it comes from your `.env` (pydantic-settings) or the CI job env. |
 | `tests/databases.py` | Names, creates and drops every test database - the run's own and every scratch one - and drops leftovers from crashed runs. Imports nothing from `app` at module scope, so the root conftest can use it before the app reads the environment. |
-| `tests/api/conftest.py` | Engine, session, client and sample-row fixtures for the API tier, the migrated-database fixtures, and `cover_on_disk` (see below). |
-| `scripts/pr_tests.py` | Which backend tests a pull request's own CI run executes (see "What CI runs"). Tested by `tests/unit/test_pr_tests.py`. |
+| `tests/api/conftest.py` | Engine, session, client and sample-row fixtures for the API tier, the migrated-database fixtures, and `cover_on_disk` — [Fixtures](testing/writing-tests.md#fixtures-in-testsapiconftestpy). |
+| `scripts/pr_tests.py` | Which backend tests a pull request's own CI run executes ([What CI runs](testing/ci.md#a-pull-request-into-dev-runs-a-selected-backend-suite)). Tested by `tests/unit/test_pr_tests.py`. |
 | `frontend/vitest.config.js` | `environment: "jsdom"`, `globals: true` (so `it`/`expect` need no import), `setupFiles: ["./src/test-setup.js"]`, React plugin. |
 | `frontend/src/test-setup.js` | One line: `import "@testing-library/jest-dom"` for DOM matchers. |
 | `ruff.toml` | Backend lint that CI runs before the tests (`E`, `F`, `I`, `B`; `tests/**` may shadow imported fixtures). |
@@ -56,30 +56,13 @@ metadata and registries. No fixture in this tier opens a database connection;
 the only file that touches `app.database` is `test_schema_guard.py`, which
 reads model metadata. Time-sensitive JWT tests use `freezegun`.
 
-Representative files: `test_utils.py`, `test_tenrai_utils.py`,
-`test_tmdb_utils.py`, `test_comicvine_utils.py`, `test_formatter_*.py`,
-`test_derivations.py`, `test_checking_rules.py`, `test_security.py`,
-`test_release_date*.py`, `test_note_*.py`, `test_rbac_permissions.py`,
-`test_rbac_viewer.py`, `test_field_groups.py`, `test_link_fields_schema.py`,
-`test_sheets_retry.py`. Book units: `test_book_unit_model.py` (columns, kind vocabulary),
-`test_book_unit_schemas.py` (`BookUnitWrite`/`Response`, `display_key`),
-`test_book_progress.py` (`normalize_arc_progress` rollover,
-`derive_book_catalog`, `derive_book_list`, `unit_display_key`), `test_book_completion.py`
-(`mark_book_catalog` and `mark_book_list` with and without arc rows), `test_formatter_book_unit.py`
-(`parse_book_unit_from_sheet`, the "Book Unit" sheet tab).
-`test_book_vocabulary.py` covers the `type` vocabulary and the rules that
-branch on it, and `legacy_names.py`'s mapping of an older sheet's values;
-`test_copy_legacy_cover_folders.py` covers the startup copy of the old
-`novel/` cover folders (copied, never moved or overwritten);
-`test_book_volume_only_types.py` the types counted in volumes only. Their
-API-tier partner is `test_pull_pre_book_sheet.py`, which Pulls a sheet still
-carrying the `Novel` tab titles, headers and cell values. `test_upcoming_volumes.py` (API tier)
-covers a unit's release dates and a manga's next volume's through the API,
-each refusal of a malformed date beside the same write with a good one; a
-unit's cover through the image library, refused to a writer who cannot see
-its labelled book and taken from one who can; the Book Unit and Manga tabs
-round-tripping through Backup and Pull, and each still pulling from a tab
-without the columns.
+The files are named for what they test (`test_formatter_*.py`,
+`test_release_date*.py`, `test_note_*.py`). Two that are not obvious:
+`test_book_vocabulary.py` also covers `legacy_names.py`'s mapping of an older
+sheet's values, and `test_copy_legacy_cover_folders.py` the startup copy of the
+old `novel/` cover folders (copied, never moved or overwritten). Their API-tier
+partner is `test_pull_pre_book_sheet.py`, which Pulls a sheet still carrying
+the `Novel` tab titles, headers and cell values.
 
 ### API (`tests/api/`)
 
@@ -91,11 +74,8 @@ PostgreSQL database. `tests/api/conftest.py` does the following:
    database, which `tests/conftest.py` created empty - so there is no stale
    schema to reset and no other run's tables to wipe. Alembic is not run for
    *this* schema; it comes from the current models, which is why the migration
-   guards run it separately (see "Migration tests"). The RBAC roles a migration
-   seeds are created once here via
-   `ensure_rbac_seed`, followed by `ensure_access_mode_seed`,
-   `ensure_labels` and `ensure_shared_accounts`. The whole database is
-   dropped at session end.
+   guards run it separately (see [Migration tests](#migration-tests)). The
+   roles, access modes, labels and shared accounts are seeded once here.
 
    **Anything the lifespan seeds must be seeded here too, committed.**
    `with TestClient(app)` runs the lifespan on its
@@ -114,19 +94,11 @@ PostgreSQL database. `tests/api/conftest.py` does the following:
    test writes survives it.
 3. `_clear_permission_cache` (autouse) bumps the process-global caches before
    and after every test, because they are not part of the rolled-back
-   transaction. There are **three** of them - role permissions,
-   access-mode items, per-account denials - and one `bump()` clears all three.
-   If that ever stops being true, mode state leaks between tests and the
-   failures are random and order-dependent.
+   transaction. If one `bump()` ever stops clearing all of them, mode state
+   leaks between tests and the failures are random and order-dependent.
 
 The `anyio` marker is served by the `anyio` plugin that ships with
 Starlette/httpx; there is no `pytest-asyncio`.
-`test_book_units_api.py` covers `units` on `POST`/`PUT /api/book`
-(insert/update/delete-by-omission via `write_book_units`, `display_key` on
-the response, derived `ch_fin` with `arc_total`/`ch_total` left as typed, volume rows never
-touching the volume counters, cascade delete on the parent book, and
-`selectinload` avoiding N+1 on list), plus `PATCH` rolling the
-`arc_fin`/`ch_fin_in_arc` cursor over an arc boundary.
 
 ### Frontend (`frontend/src/**/*.test.*`)
 
@@ -134,14 +106,13 @@ Vitest with jsdom and Testing Library. Roughly half the files test pure
 modules (`lib/`, `utils/`, `config/`, `api/endpoints`), the rest render
 components with `@testing-library/react` and drive them with
 `@testing-library/user-event`; 309 files stub modules or fetch with
-`vi.mock`/`vi.fn`/`vi.spyOn`. `src/config/bookUnitKinds.test.js` is a
-drift guard in the `planNext.test.js` style — it reads
-`app/utils/constants.py` off disk (not a duplicated JS copy) and fails if
-`BOOK_UNIT_KINDS_BY_TYPE` in `lib/bookUnits.js` diverges from it, guarded
-against a hollow pass by asserting the parsed map is non-empty and contains
-all six book types before comparing. `components/forms/BookUnitsEditor.test.jsx`
-covers the editor; `components/tracker/BookDashboardCard.test.jsx` covers
-the two-stage cursor stepper.
+`vi.mock`/`vi.fn`/`vi.spyOn`.
+
+`src/config/bookUnitKinds.test.js` is a drift guard in the `planNext.test.js`
+style — it reads `app/utils/constants.py` off disk (not a duplicated JS copy)
+and fails if `BOOK_UNIT_KINDS_BY_TYPE` in `lib/bookUnits.js` diverges from it,
+guarded against a hollow pass by asserting the parsed map holds all six book
+types before comparing.
 
 ## How to run
 
@@ -173,8 +144,7 @@ npm run test:ui         # vitest browser UI
 npm run lint            # eslint src
 ```
 
-`POSTGRES_PASSWORD` must be set in `.env` for the API tier to connect. The
-`test_engine` guard aborts if the configured database name lacks `test`, and
+`POSTGRES_PASSWORD` must be set in `.env` for the API tier to connect.
 `tests/databases.py` refuses to create or drop a name it did not mint.
 
 ## One database per run
@@ -216,8 +186,7 @@ repository, "How an app's tests use the shared server").
   subprocess.
 
 So any number of runs may go at once, in this app or alongside the others on
-the same server, and there is no lock to take (the platform's `CLAUDE.md`,
-"Test runs are isolated by database"). A new test that names a fixed
+the same server, and there is no lock to take. A new test that names a fixed
 database, writes outside `tmp_path` or creates a cluster-wide object brings
 the collisions back for every app, so it is a defect.
 
@@ -231,11 +200,19 @@ Two kinds, with different lifetimes (the platform's rule, same page as above).
 | Test | Guards |
 |---|---|
 | `tests/api/test_migrations_build_the_schema.py` | `alembic upgrade head` on an empty database builds exactly what `create_all` builds - every named object, every column's type, nullability and default, and every constraint's deferrability. Reads `migrated_head` and `created_from_models` |
-| `tests/api/test_migration_round_trip.py` | **The release comes back.** Downgrades a copy of `migrated_head` to the revision `origin/main` is at - what a rollback of the release does - upgrades again, and compares the schema with the one it started from. One step (`-1`) when the branch holds no revision beyond `main`. A revision declaring `irreversible = True` cannot be stepped through, so the walk stops above it, and the test skips when that is the head. Also checks the marker's spelling, which `deploy/migrations` reads |
+| `tests/api/test_migration_round_trip.py` | **The release comes back** - below |
 | CI's `One Alembic head` step | Exactly one head, before anything else runs |
 | `tests/unit/test_migration_order.py`, `test_migration_imports.py`, `test_open_migrations.py`, `test_deploy_scripts.py` | The chain's order and imports, the open-pull-request collision check, and the deploy hook |
 
-The round trip reads `origin/main` and fails rather than guessing when it
+**The round trip** downgrades a copy of `migrated_head` to the revision
+`origin/main` is at - what a rollback of the release does - upgrades again, and
+compares the schema with the one it started from. It is one step (`-1`) when
+the branch holds no revision beyond `main`. A revision declaring
+`irreversible = True` cannot be stepped through, so the walk stops above it,
+and the test skips when that is the head. It also checks the marker's
+spelling, which `deploy/migrations` reads.
+
+It reads `origin/main` and fails rather than guessing when it
 cannot (`git fetch origin`). Several revisions from concurrent sessions often
 land in one release, and stepping back only the head would leave the earlier
 ones' `downgrade()` unrun until the day a rollback needs it.

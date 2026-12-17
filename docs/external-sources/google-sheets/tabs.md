@@ -80,6 +80,8 @@ row adopts the `media` row the Media tab has already restored, with its
 column and appends a derived, read-only `display_name` for the human reader;
 Pull drops any header that is not a column of the model (`drop_non_columns`).
 
+## Entry tabs: columns and older headers
+
 **`Movies`** and **`Anime Movie`** carry `release_status`, in the film
 vocabulary (`Not Released` / `Released` / `Canceled`), and `Anime Movie` also
 `release_type`. A tab written before a film's `airing_status` became
@@ -106,19 +108,22 @@ A tab backed up before these columns existed has no such header: its parser
 reads each missing cell as `null`, so the tab still restores, with those
 values empty.
 
-A tab backed up before a column was renamed still restores. `RENAMED_COLUMNS`
-in `pull.py` names the old header and the columns its parser reads it into -
-the Anime tab's single `release_date` into both `release_date_jp` and
-`release_date_tw` and its `original_or_remake` into the boolean `is_remake`
-(`Remake` is `true`, anything else `false`), the Cartoons tab's `length_ep_min` into `runtime_min`, the
-Book tab's `novel_name_*` into `book_name_*` and its single `release_date`
-into `release_date_jp` only (it was always the original's date, so
-`release_date_tw` starts empty), and the Book Unit tab's `novel_id` into
-`book_id` - and Pull keeps those values past its header filter only when the
-sheet carries none of the new headers, so a current sheet is read exactly as
-written. Every old header is in `RENAMED_HEADERS`, and the Book tab's dropped
-`read_order` is in `RETIRED_HEADERS`, so `unexpected_headers` reports none of
-them.
+**A tab backed up before a column was renamed still restores.** `RENAMED_COLUMNS`
+in `pull.py` names the old header and the columns its parser reads it into:
+
+| Tab | Old header | Read into |
+|---|---|---|
+| Anime | `release_date` | both `release_date_jp` and `release_date_tw` |
+| Anime | `original_or_remake` | the boolean `is_remake` (`Remake` is `true`, anything else `false`) |
+| Cartoons | `length_ep_min` | `runtime_min` |
+| Book | `novel_name_*` | `book_name_*` |
+| Book | `release_date` | `release_date_jp` only: it was always the original's date, so `release_date_tw` starts empty |
+| Book Unit | `novel_id` | `book_id` |
+
+Pull keeps those values past its header filter only when the sheet carries none
+of the new headers, so a current sheet is read exactly as written. Every old
+header is in `RENAMED_HEADERS`, and the Book tab's dropped `read_order` is in
+`RETIRED_HEADERS`, so `unexpected_headers` reports none of them.
 
 **Headers and cells from before the Book type still restore.** Backup
 writes only the current names and deletes every tab it does not write, so
@@ -128,48 +133,48 @@ older name onto the current ones before anything parses a row
 (`app/services/pipelines/legacy_names.py`):
 
 - **Headers**, through `RENAMED_COLUMNS` above.
-- **Cell values** (`legacy_cell_values`). The media-type key `novel` becomes
-  `book` in the type, scope and owner columns of Media, User Media List, User
-  Highlight Group Order, Plan Next, Character Casting, Character Casting
-  Voice, Media Relation (both ends), Person Role, Publisher Scope, System
-  Option Scope, Note and Meme; a `novel/` cover path on Media and Book becomes
-  `book/`; the Book tab's old `type` vocabulary maps `Light Novel` → `輕小說`,
-  `Novel` → `小說`, `Web` → `網路小說`, `Other` → `其他`, and its English
-  `region` codes their Chinese names, `Western` → `歐美`, `JP` → `日本`,
-  `CN` → `中國`, `KR` → `韓國`, `TW` → `台灣` (`BOOK_REGION_RENAMES`); the
-  Franchise tab's
-  `Novel` franchise-type token becomes `Book` (token-wise, never listed twice)
-  and a `type_covers` choice under `Novel` moves to `Book` unless one is
-  already filed there; and System Configs' `form_defaults:novel` and
-  `random_picker_defaults:novel` become `...:book`, with the field names
-  (`novel_name_*`, `release_date`) and `type` values inside renamed. A `main`
-  guide row on Media Source becomes an `other` one named by its
-  `option_value`, and the guide rows in `form_defaults:game` and
-  `form_defaults:h-game` move to `other` the same way. A row
-  already in the current spelling comes back unchanged.
+- **Cell values** (`legacy_cell_values`). A row already in the current spelling
+  comes back unchanged.
+
+| Where | Old → current |
+|---|---|
+| the type, scope and owner columns of Media, User Media List, User Highlight Group Order, Plan Next, Character Casting, Character Casting Voice, Media Relation (both ends), Person Role, Publisher Scope, System Option Scope, Note and Meme | `novel` → `book` |
+| Media and Book, cover path | `novel/` → `book/` |
+| Book, `type` | `Light Novel` → `輕小說`, `Novel` → `小說`, `Web` → `網路小說`, `Other` → `其他` |
+| Book, `region` (`BOOK_REGION_RENAMES`) | `Western` → `歐美`, `JP` → `日本`, `CN` → `中國`, `KR` → `韓國`, `TW` → `台灣` |
+| Franchise, type token | `Novel` → `Book` (token-wise, never listed twice); a `type_covers` choice under `Novel` moves to `Book` unless one is already filed there |
+| System Configs | `form_defaults:novel` and `random_picker_defaults:novel` → `...:book`, with the field names (`novel_name_*`, `release_date`) and `type` values inside renamed |
+| Media Source, and the guide rows in `form_defaults:game` and `form_defaults:h-game` | a `main` guide row → an `other` one named by its `option_value` |
+
 A TV Shows tab with no `airing_type` header leaves an existing show's value
 as it is and gives a new one the column default, `TV`.
+
+## Users
 
 **`Users`** carries `id`, `username`, `is_installation_owner`, `status`, `open_request_limit`, `mode_ceiling`, `mode_default`, the four feature switches (`feature_quotes_memes`, `feature_favourites`, `feature_music_status`, `feature_mod_status`) and `role`.
 An older sheet whose Users tab still has a `list_is_public` header Pulls
 cleanly: `RETIRED_HEADERS` in `pull.py` names it, so `unexpected_headers` does
 not report it among the run's `unresolved_refs` the way it reports a stale
 header, and the value is not read.
-`hashed_password`, `role_id` and `session_version` are dropped.
-`session_version` because it is this machine's revocation counter: carried
-across, it would sign people out on the other machine for nothing, or roll a
-counter back and revive a token revoked here. `role_id` because
-`role.system_id` is minted per database by `ensure_rbac_seed`, so the role
-**name** travels instead and Pull resolves it locally - the same arrangement
-`Media Source` has with `option_id`; a role name this database does not know
-skips the row and lands in `unresolved_refs`, because `users.role_id` is NOT
-NULL with `ondelete="RESTRICT"` and one bad row must not cost every other
-account. `hashed_password` because it is credential material for other
-people's accounts and a Backup writes the sheet outside this database's trust
-boundary; Pull stamps `UNUSABLE_PASSWORD_HASH` on an account it creates and
-**never** touches an existing account's hash. The identity is `username`
-(UNIQUE), not `id`: the lifespan mints the `admin` account on every machine,
-so the same person holds a different uuid here and there.
+
+Three columns are dropped:
+
+- **`session_version`**, because it is this machine's revocation counter:
+  carried across, it would sign people out on the other machine for nothing, or
+  roll a counter back and revive a token revoked here.
+- **`role_id`**, because `role.system_id` is minted per database by
+  `ensure_rbac_seed`, so the role **name** travels instead and Pull resolves it
+  locally. A role name this database does not know skips the row and lands in
+  `unresolved_refs`, because `users.role_id` is NOT NULL with
+  `ondelete="RESTRICT"` and one bad row must not cost every other account.
+- **`hashed_password`**, because it is credential material for other people's
+  accounts and a Backup writes the sheet outside this database's trust
+  boundary. Pull stamps `UNUSABLE_PASSWORD_HASH` on an account it creates and
+  **never** touches an existing account's hash.
+
+The identity is `username` (UNIQUE), not `id`: the lifespan mints the `admin`
+account on every machine, so the same person holds a different uuid here and
+there.
 
 The tab carries **`status`** for `active` and `disabled`, so a Pull does not
 re-activate an account disabled on the other machine. Any other value, and a
@@ -188,7 +193,9 @@ owner. **An admin-role row is restored without the flag** - no admin account
 is the owner - and the tab adds `Users: '<name>' is an admin account and
 cannot be the installation owner; restored without the flag` to
 `unresolved_refs`; the clearing step does not run for it, so the local holder
-keeps its flag. `parse_user_from_sheet` is an
+keeps its flag.
+
+`parse_user_from_sheet` is an
 explicit projection, so a column added to the User model does not travel until
 it is named there. `open_request_limit` is named there; a blank cell is NULL
 (no limit), and a sheet with no header for it leaves the local value alone.
@@ -197,6 +204,8 @@ sheet with no header for one leaves the local value alone, and an account the
 Pull creates gets false. A switch restored onto an account that is not `user`
 or `super` is stored but opens nothing, because the feature gate asks the role
 as well as the column ([authorization/permissions.md](../../authorization/permissions.md#per-account-feature-switches)).
+
+## Not on the sheet
 
 **Requests are not on the sheet.** `user_request` has no tab, so Backup and
 Pull never touch it: the inbox lives on the box and in its own dumps, and a

@@ -2,26 +2,30 @@
 
 Last verified: 2026-12-12
 
-From `PIPELINES` in `app/services/pipelines/specs.py` (the runner loop itself is in [data-actions.md](../data-actions.md)):
+From `PIPELINES` in `app/services/pipelines/specs.py`. This page says who calls what, in call order. What makes an entry eligible, how ids are read from links, the pause between entries and the rate-limit stops are the table in [Fill](../data-actions/fill.md); what Replace overwrites is [Replace](../data-actions/replace.md).
 
-| Pipeline key | ID extraction | Fill calls | Pause between entries | Services hit |
-|---|---|---|---|---|
-| `anime` | `apply_extract_mal_id_anime` | `autofill_anime_from_mal`, `autofill_from_anilist` | `MAL_PAUSE` (1 s) | Tenrai, AniList |
-| `anime-movie` | `apply_extract_mal_id_anime` | `autofill_anime_movie_from_mal`, `autofill_from_anilist` | 1 s | Tenrai, AniList |
-| `movie` | `apply_extract_imdb_id` | `autofill_movie_from_imdb`, for a movie with an `imdb_id` and an empty fillable column; TMDB is asked only while a TMDB column is empty, OMDb only while `imdb_rating` is, and the rating is fill-only. Bulk Replace selects every movie with an IMDb id or link, stalest `ratings_refreshed_at` first (never refreshed first), and asks both every time, OMDb within its daily quota | none | TMDB, OMDb |
-| `tv-show` | `apply_extract_imdb_id` | `autofill_tv_show_from_imdb`, as movie; on TV (or with no airing type) the TV path, a `Special` routed by TMDB's Find to the movie, TV or episode path | none | TMDB (+ season on the TV path), OMDb (+ season on the TV path) |
-| `cartoon` | `apply_extract_imdb_id` | `autofill_cartoon_from_imdb`, as movie, on every airing type: `TV` the TV path, `Movie` the movie path, `Special` and anything else routed by TMDB's Find | none | TMDB (+ season on the TV path, + the show for an episode), OMDb (+ season on the TV path) |
-| `manga` | `apply_extract_mal_id_manga_book` | `autofill_manga_from_mal`, `autofill_from_anilist` | 1 s | Tenrai, AniList |
-| `book` | `apply_extract_book_ids` (`apply_extract_mal_id_manga_book` then `apply_extract_openlibrary_id`) | `autofill_book_from_mal` + `autofill_from_anilist` when `mal_link` is present, else `autofill_book_from_openlibrary` alone (nothing for AniList to key on without a `mal_id`); Replace (bulk and single, `apply_single_replace_book`) routes the same way and also selects books linked only to Open Library | 1 s | Tenrai **or** Open Library, plus AniList on the Tenrai branch |
-| `studio` | `apply_extract_studio_ids` (MAL, and IGDB) | `autofill_studio_from_sources`: MAL for a studio with a `mal_id` and a blank MAL column, then IGDB for one with an IGDB id or page link and a blank IGDB column ([IGDB](igdb.md#a-companys-own-record)); `fill_only`, so no Replace routes exist | 1 s | Tenrai, IGDB |
-| `publisher` | `apply_extract_igdb_id_company` | `autofill_publisher_from_igdb`, for a publisher with an IGDB id or page link and a blank IGDB column; runs after `studio`; `fill_only`, so no Replace routes exist | `IGDB_PAUSE` (0.25 s) | IGDB |
-| `person-mal` | `apply_extract_mal_id_person` (every person) | `autofill_person_from_mal`, for any person with a `mal_id` and a blank MAL-fillable column; `fill_only`, so no Replace routes exist | 1 s | Tenrai |
-| `person-tmdb` | `apply_extract_imdb_id_person` (every person) | `autofill_person_from_tmdb`, for any person with an `imdb_id` and a blank `name_en`, `photo_file` or `gender`; runs after `person-mal`; `fill_only`, so no Replace routes exist | none | TMDB |
-| `character` | `apply_extract_mal_id_character` | `autofill_character_from_mal`, for a character with a `mal_id` and a blank fillable column; identities are not walked; `fill_only`, so no Replace routes exist | 1 s | Tenrai |
-| `comic` | `apply_extract_comicvine_id` | `autofill_comic_from_comicvine`; stops when `comicvine_rate_limiter.has_capacity()` is false; not in Fill All; no bulk Replace; the single Replace (Autofill button) runs the same fill; a fetch that returns nothing is reported as a failure | `COMICVINE_PAUSE` (1 s) | Comic Vine |
-| `game` | `apply_extract_game_ids` (IGDB then Steam) | `autofill_igdb_id_from_link` (the id of an entry with only a public IGDB link, by its slug), `autofill_game_from_igdb` (no budget), then `autofill_game_from_steam` (`budget=steam_store_rate_limiter.has_capacity`; Fill writes the Metacritic score and progress only where empty), then `autofill_cover_from_steam` and `autofill_cover_from_steam_header` while the cover is still empty; in Fill All; Replace (bulk and single) runs all five, IGDB fill-only, overwrites Steam's score and progress; a single Replace skips Steam with a warning when the storefront window has no room for the game | `STEAM_PAUSE` (0.5 s) | IGDB (+ Twitch for the token), Steam |
-| `h-comic` | `apply_extract_mal_id_manga_book` | `autofill_h_comic_from_mal` - manga's record, the columns `h_comic` has; all fill-only; no AniList; in Fill All and Replace All, and Replace (`apply_single_replace_h_comic`) runs the same fetch | 1 s | Tenrai |
-| `hentai` | `apply_extract_hentai_ids` (MAL, and the AniDB id from `anidb_link`, which nothing fetches) | `autofill_hentai_from_mal`; all fill-only; in Fill All; Replace (`apply_single_replace_hentai`) runs the same fetch | 1 s | Tenrai |
-| `h-game` | as game | `_fill_h_game`: `autofill_h_game_from_dlsite`, then the IGDB slug lookup and game's IGDB and Steam autofills on the `h_game` table writing only what it has (IGDB's cover held back; IGDB writes no tag - an h-game's genre and theme are the gated, alias-free `H Game Genre` / `H Game Theme`, hand-entered, and DLsite writes no genre either), then `autofill_cover_from_steam`, `autofill_game_cover_from_igdb` and `autofill_cover_from_steam_header` - the cover comes DLsite, Steam's capsule, IGDB, Steam's header (see [DLsite](dlsite.md)); in Fill All; Replace (`apply_single_replace_h_game`) runs the same order and also selects entries linked only to DLsite. `/api/h-game/search-igdb` is game's picker | `STEAM_PAUSE` (0.5 s) | DLsite, IGDB (+ Twitch), Steam (storefront and image CDN) |
+| Pipeline key | Autofills, in order | Services hit | Replace |
+|---|---|---|---|
+| `anime` | `autofill_anime_from_mal`, `autofill_from_anilist` | Tenrai, AniList | bulk and single |
+| `anime-movie` | `autofill_anime_movie_from_mal`, `autofill_from_anilist` | Tenrai, AniList | bulk and single |
+| `movie` | `autofill_movie_from_imdb` | TMDB, OMDb | bulk and single |
+| `tv-show` | `autofill_tv_show_from_imdb` | TMDB and OMDb (each with a season call on the TV path) | bulk and single |
+| `cartoon` | `autofill_cartoon_from_imdb` | TMDB (+ season on the TV path, + the show for an episode), OMDb (+ season on the TV path) | bulk and single |
+| `manga` | `autofill_manga_from_mal`, `autofill_from_anilist` | Tenrai, AniList | bulk and single |
+| `book` | with a `mal_link`, `autofill_book_from_mal` and `autofill_from_anilist`; else `autofill_book_from_openlibrary` alone (nothing for AniList to key on without a `mal_id`) | Tenrai and AniList, **or** Open Library | bulk and single, routed the same way |
+| `comic` | `autofill_comic_from_comicvine` | Comic Vine | single only; not in Fill All |
+| `game` | `autofill_igdb_id_from_link`, `autofill_game_from_igdb`, `autofill_game_from_steam`, then `autofill_cover_from_steam` and `autofill_cover_from_steam_header` while the cover is still empty | IGDB (+ Twitch for the token), Steam | bulk and single |
+| `h-comic` | `autofill_h_comic_from_mal` | Tenrai | bulk and single |
+| `hentai` | `autofill_hentai_from_mal` | Tenrai | bulk and single |
+| `h-game` | `autofill_h_game_from_dlsite`, then game's IGDB and Steam autofills, then the covers, in [this order](dlsite.md#the-h-game-order-and-why-the-cover-comes-dlsite-steam-igdb-steams-header) | DLsite, IGDB (+ Twitch), Steam (storefront and image CDN) | bulk and single |
+| `studio` | `autofill_studio_from_sources`: MAL for a studio with a `mal_id` and a blank MAL column, then IGDB for one with an IGDB id or page link and a blank IGDB column ([IGDB](igdb.md#a-companys-own-record)) | Tenrai, IGDB | none (`fill_only`) |
+| `publisher` | `autofill_publisher_from_igdb` | IGDB | none (`fill_only`) |
+| `person-mal` | `autofill_person_from_mal` | Tenrai | none (`fill_only`) |
+| `person-tmdb` | `autofill_person_from_tmdb` | TMDB | none (`fill_only`) |
+| `character` | `autofill_character_from_mal`; identities are not walked | Tenrai | none (`fill_only`) |
 
-Fill passes `force_replace_ratings=False` and AniList `overwrite=False`, so it writes a MAL, AniList or IMDb score or rank only where the entry has none. Bulk Replace (`_linked(...)`, and `_imdb_linked(...)` for the three IMDb-keyed types) re-fetches only entries that already have an external id or link, using the same autofill functions with `force_replace_ratings=True`. A run whose OMDb quota runs out does not fail the entries it could not rate: it says how many entries' ratings were not refreshed and lists them in the log ([TMDB and OMDb](tmdb-omdb.md#omdbs-daily-quota)). On the four AniList types the batched AniList fetch covers exactly the run's entries: the spec's `prime` hook runs once Fill has read ids from links and picked its queue, and once bulk Replace has selected its entries ([AniList](anilist.md)). Backup and Pull use Sheets only; the Control Center's Check & Download Covers tools touch local disk and, for missing covers, a Fill of each media entry whose file is gone ([Cover images](cover-images.md)).
+- **Fill** passes `force_replace_ratings=False`, and AniList `overwrite=False`, so it writes a MAL, AniList or IMDb score or rank only where the entry has none.
+- **Bulk Replace** re-fetches only entries that already have an external id or link, using the same autofill functions with `force_replace_ratings=True`.
+- **AniList is batched** on its four types: the spec's `prime` hook fetches exactly the run's entries ([AniList](anilist.md)).
+- **Backup and Pull** use Sheets only.
+- **The Control Center's Check & Download Covers** tools touch local disk and, for missing covers, a Fill of each media entry whose file is gone ([Cover images](cover-images.md#download-missing-covers)).

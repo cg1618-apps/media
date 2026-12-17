@@ -24,16 +24,12 @@ libraries and the four entity libraries. Left to right:
 - A media library adds its result count at the end; the group and entity
   libraries keep their title and count above the row.
 
-**The direction button reverses the chosen sort.** Each sort keeps its
-natural direction - a title A to Z, a rating best first, a library's release
-date newest first, a count most first - and the button runs it backwards,
-tie-breaks included (`directed` in `lib/sortDirection.js`). Its icon and title
-say which way the list runs now: Ascending or Descending, off the option's
-`descending` flag (a media sortDef says the opposite, `ascending: true`, on
-its title sort). The direction is held beside the sort (`hooks/useSortState.js`
-on the libraries, the tab's view on a hub), and choosing a different sort
-starts it in its own natural direction again. Nothing about it is persisted,
-any more than the sort is.
+**The direction button reverses the chosen sort**, tie-breaks included
+(`lib/sortDirection.js`). Each sort starts in its natural direction - a title
+A to Z, a rating best first, a library's release date newest first, a count
+most first - and choosing a different sort starts that one in its own. The
+button's icon and title say which way the list runs now: Ascending or
+Descending. Neither the sort nor its direction is persisted.
 
 ## Library — `/library/:type`
 
@@ -47,90 +43,57 @@ Files `pages/library/Library.jsx`, `pages/library/configs/index.js` +
 One page, one config per type. The type is the route's `:type`, or the
 `type` prop of the three routes that name it - `/library/h-comic`,
 `/library/h-game` and `/library/hentai`, declared separately so their gates
-run first. The h-comic
-config filters by region,
-reading status, serialization status, originality, animation status and
-usefulness, and its Progress column reads in the region's unit (pages on JP,
-chapters on KR). The h-game config is Game's without playtime or Metacritic:
-it filters by type, play status, play style, language, platform (an entry
-matches when its list holds a chosen value), ownership, release status and
-usefulness, and its columns add style, language and achievements. The
-hentai config filters by watch status, airing status, source material,
-originality and usefulness, sorts by title, release date and my rating, and
-its columns are franchise, title, source, airing status, cartoon's EP column
-(`ep_fin / ep_total`), usefulness, my rating, the watch button and the
-watch-next / to-rewatch flags; its library card counts episodes as a
-cartoon's does (`MediaCard`'s `ProgressDisplay`). All three also sort by usefulness
-(`usefulnessSort`), in the vocabulary's order - 非常實用, 實用, 特定情況實用,
-不實用 - with an unset value last; no other library offers it. `Library.jsx` looks up `LIBRARY_CONFIGS[type]`,
-runs `useMediaList(type, LIST_OPTIONS)`, `useMediaList("franchise")` and
-(when `config.usesSeries`) `useMediaList("series")`, and hands everything to
-`LibraryLayout`. `useLibraryState` holds search text, sort, grid/table view,
-the filter panel toggle and the filter values — **none of it is persisted**;
-navigating away resets the page. Filtering is entirely client-side over the
-≤2000 rows: search (`config.buildSearchString`, normalised by `cleanString`)
-→ active `filterDefs` (`match(item, value, franchiseDict, seriesDict)`) →
-`sortDefs[currentSort].compare`. The filter half is shared with the random
-picker: `hooks/useFilterState.js` holds the chip and toggle values,
-`lib/libraryFilters.js` applies them (`applyFilterDefs`), and
-`components/layout/FilterPanel.jsx` draws them. A set-type def may carry
-`optionLabel(value)` when its chip text should differ from the stored value,
-and a `set` def may carry a **parent chip**, `parent: { label, children }` —
-see `components.md`, "FilterPanel". The entity libraries — studio,
-publisher, person and character — use the same machinery.
+run first.
 
-A sort may also name the figure a **grid card** shows in its score slot,
-through `cardScoreField` on the sortDef: `LibraryLayout` reads it off the
-active sort and passes it to `MediaCard` as `scoreField`, so an anime, anime
-movie, manga or book library sorted by either AniList figure shows the
-AniList score on every card instead of the MAL one. Both AniList sorts point
-at `anilist_rating` — a card has one score slot, and a popularity rank is
-not the number worth reading in it. A sort that names nothing leaves the card
-on its default, which is what the eight types with no AniList figure do.
+Search, sort and filtering are entirely client-side over the ≤2000 loaded
+rows (`LIST_OPTIONS`): the search string (`config.buildSearchString`,
+normalised by `cleanString`), then the active `filterDefs`, then the sort.
+**Nothing is persisted** - search text, sort, grid/table view, the panel's
+open state and the filter values all reset on navigating away.
 
-Filter types: `set` (static `options`), `set-dynamic` (options derived from
-the data), `set-grouped` (group labels mapped through `WATCHING_STATUS_GROUP`
-/ `READING_STATUS_GROUP`), `boolean` (checkbox; no library config has one,
-the machinery stays for the FilterDef shape). A set-type def may carry
-`optionHint(value)`, the chip's hover title, and any def `advanced: true`,
-which puts it in the collapsed advanced section. Top bar: the shared
-`LibraryToolbar` every library draws (see "The library toolbar" below), here
-with the Filters button, the grid/table toggle and the result count. Table
-rows link to `${config.navPath}/${id}`; table cells receive
-`{ franchiseDict, seriesDict, canTrack, handleStatusToggle }`, and
-`handleStatusToggle` goes through `useStatusToggle(type)` with toasts
-("Added to Watch/Read Next", "Marked for rewatch/reread", "Status → X"); the
-hook writes a status to `/api/me/list` and a plan flag to
-`/api/me/plan-flags`.
+The filter machinery (`hooks/useFilterState.js`, `lib/libraryFilters.js`,
+`components/layout/FilterPanel.jsx`) is shared with the random picker and the
+four entity libraries. Parent chips, hints, rows on one line and the advanced
+section are described in
+[FilterPanel](../components/config-and-filters.md#filterpanel). Filter types:
+
+- `set` - static `options`
+- `set-dynamic` - options derived from the data
+- `set-grouped` - group labels mapped through a status-group map
+- `range` - a minimum and a maximum over one number
+- `boolean` - a checkbox; no library config has one
+
+A set-type def may carry `optionLabel(value)` when its chip text should
+differ from the stored value.
+
+**Sorted by an AniList figure, every card shows the AniList score** instead of
+the MAL one - on the anime, anime movie, manga and book libraries, through the
+sortDef's `cardScoreField`. Both AniList sorts point at `anilist_rating`: a
+card has one score slot, and a popularity rank is not the number worth reading
+in it.
+
+A table row opens the entry's page. The status button and the plan-flag
+checkboxes toast what they did ("Status → X", "Added to Watch/Read Next",
+"Marked for rewatch/reread"); a status is written to `/api/me/list`, a plan
+flag to `/api/me/plan-flags`.
 
 **The status button off Completed resets progress.** The card's and the
-table's status button (`+`, `…`, `~`, `✓`, `✕`) writes what
-`statusToggleFields` (`lib/status.js`) returns: the new status, and - when it
-moves a row from `Completed` or `Completed (解說)` to anything else - every
-finished count of the type set to `0` (`FINISHED_COUNT_FIELDS`: `ep_fin`;
-manga `vol_fin`, `vol_fin_page`, `ch_fin`; book `vol_fin`, `arc_fin`,
-`ch_fin`, `ch_fin_in_arc`; comic `issue_fin`; h-comic `page_fin`, `ch_fin`).
-Films and games have no count. A status picked from a select, the tracker or
-the Modify form leaves the counts as they are.
-
-**The viewer's own** in tables (`canTrack = has("self.list")`): the
-watch/read/play status button advances the status on click
-(`watchButtonColumn` / `readButtonColumn` / `playButtonColumn`), and the
-plan-flag checkboxes (`planFlagColumn`) work.
+table's status button (`+`, `…`, `~`, `✓`, `✕`) writes the new status and -
+when it moves a row from `Completed` or `Completed (解說)` to anything else -
+sets every finished count of the type to `0` (`statusToggleFields` in
+`lib/status.js`): `ep_fin`; manga `vol_fin`, `vol_fin_page`, `ch_fin`; book
+`vol_fin`, `arc_fin`, `ch_fin`, `ch_fin_in_arc`; comic `issue_fin`; h-comic
+`page_fin`, `ch_fin`. Films and games have no count. A status picked from a
+select, the tracker or the Modify form leaves the counts as they are.
 
 **A viewer without a list is shown the catalogue parts only.** Every filter
 def, sort def and table column whose value is the viewer's own carries
-`personal: true`, and `LibraryLayout` drops all of them when
-`useViewScope().ownData` (`self.list`) is false, before `useLibraryState`,
-the filter panel, the sort select or the table read the config
-(`libraryConfigFor` in `lib/libraryScope.js`). So guest and shared see no
-status filter, no My Rating or Usefulness sort, and no status, my, progress,
-usefulness or plan-flag column at all - not empty ones - while super and user
-see every def, the personal ones holding their own values. A default sort
-that names a dropped sort falls back to the first remaining one, and the body
-is keyed on the scope, so a sort or filter chosen before the viewer's
-permissions changed is not carried across. Grid cards are `MediaCard`, which
-draws no status button or chip without `ownData` on its own.
+`personal: true` and is dropped without `self.list`
+(`useViewScope().ownData`). So guest and shared see no status filter, no My
+Rating or Usefulness sort, and no status, my, progress, usefulness or
+plan-flag column at all - not empty ones. How they are dropped, and what a
+dropped default sort falls back to, is in
+[The `personal` flag](../components/config-and-filters.md#the-personal-flag).
 
 The flag decides by the value, not the name: personal means a field in the
 server's `LIST_FIELDS` (`app/services/domain/user_list.py`) or a per-user
@@ -139,7 +102,7 @@ table - status and its status-group filter, my rating, usefulness, every
 derived from the viewer's own `game_copy` rows. Airing, serialization and
 release status, the external ratings, game `hours_played` and h-game
 achievements are catalogue columns on the entry's row and are shown to every
-viewer. In the table below the personal defs are marked *(p)*.
+viewer. Below, the personal defs are marked *(p)*.
 
 | Type | Series? | Filters (key: type) | Sorts | Table columns |
 |---|---|---|---|---|
@@ -151,17 +114,48 @@ viewer. In the table below the personal defs are marked *(p)*.
 | manga | yes | serializationStatus (BOOK_SERIALIZATION_STATUSES order) · readingStatus: set-grouped *(p)* · region (MANGA_REGIONS order: 日漫 韓漫 國漫 台漫 其他) | title, release_date, end_date, my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank | franchise, title_cn, title_en, status, ch *(p)*, vol *(p)*, my *(p)*, mal, read *(p)*, read_next *(p)*, to_reread *(p)* |
 | book | yes | serializationStatus (BOOK_SERIALIZATION_STATUSES order) · readingStatus *(p)* · type (BOOK_TYPES order: 小說 輕小說 網路小說 短篇集 指南/設定集 其他) · region (BOOK_REGIONS order: 歐美 日本 中國 韓國 台灣) | title, release_date (jp→tw), end_date, my_rating *(p)*, mal_rating, anilist_rating, anilist_popularity_rank | franchise, title_cn, title_en, status, progress (`getBookProgress`) *(p)*, my *(p)*, mal, read *(p)*, read_next *(p)*, to_reread *(p)* |
 | comic | yes | comicType: set-dynamic · readingStatus *(p)* (Era and Event are advanced filters, below) | title (EN-first), release_date, my_rating *(p)* | franchise, title_en, title_cn, volume_label, comic_type, era, progress (`issue_fin / issue_total ISS`) *(p)*, my *(p)*, read *(p)*, to_reread *(p)* |
-| game | yes | gameType (`GAME_TYPES` order: Base Game, DLC, Expansion, Bundle) and releaseStatus (`GAME_RELEASE_STATUSES` order: Unreleased, Early Access, Released, Ongoing, Discontinued, Cancelled) on one line · playingStatus: set-grouped (Might Play / Planned / Playing / Stopped / Completed / Dropped via `PLAYING_STATUS_GROUP`, a hint per chip and the circled ?) *(p)* · gameMode and combatMode (`game_mode`, `combat_mode`) on one line · gamePlatform (`game_platform`; the main platforms first in their fixed order PC, PlayStation, Xbox, Nintendo, Mobile, Browser, then the specific ones by how many games carry each - `mainPlatformsFirst`) | title (EN-first, `getSortName`), release_date, my_rating *(p)*, metacritic_score ("Metacritic"), metacritic_user_score ("Metacritic User"), hours_played ("Playtime"), price_original_us ("US Price") - each number highest first, a missing one last | franchise, title_cn, title_en, game_type, hours_played (`32.5 h`), my *(p)*, play (`playButtonColumn`) *(p)*, to_replay *(p)* |
+| game | yes | gameType · releaseStatus · playingStatus *(p)* · gameMode · combatMode · gamePlatform - see [below](#game-filters) | title (EN-first, `getSortName`), release_date, my_rating *(p)*, metacritic_score ("Metacritic"), metacritic_user_score ("Metacritic User"), hours_played ("Playtime"), price_original_us ("US Price") - each number highest first, a missing one last | franchise, title_cn, title_en, game_type, hours_played (`32.5 h`), my *(p)*, play (`playButtonColumn`) *(p)*, to_replay *(p)* |
 
-Every library's filters end in an **advanced section** — tag filters, drawn
-by `FilterPanel` behind a collapsed **Advanced filters** toggle (see
-`components.md`, "FilterPanel"). They are catalogue filters, built by
-`tagFilter` in `lib/libraryFilterDefs.js`: `set-dynamic` over a `", "`-joined
-tag link field, chips the values the library holds - most-carried first
-(`valuesByAppearance`: a value counts once per entry that carries it, a tie
-in name order), so the commonest genre or label of that type leads - an
-entry matching when it carries any chosen value. Exclusive Source comes first where a type has
-it, after anime's Remake and game's Main / Remake:
+The three gated types:
+
+- **h-comic** filters by region, reading status *(p)*, serialization status,
+  originality, animation status and usefulness *(p)*. Its Progress column
+  reads in the region's unit: pages on JP, chapters on KR.
+- **h-game** is Game's config without playtime or Metacritic. It filters by
+  type, play status *(p)*, play style, language, platform (an entry matches
+  when its list holds a chosen value), ownership *(p)*, release status and
+  usefulness *(p)*; its columns add style, language and achievements.
+- **hentai** filters by watch status *(p)*, airing status, source material,
+  originality and usefulness *(p)*, and sorts by title, release date and my
+  rating *(p)*. Its columns are franchise, title, source, airing status,
+  cartoon's EP column (`ep_fin / ep_total`), usefulness, my rating, the watch
+  button and the watch-next / to-rewatch flags. Its library card counts
+  episodes as a cartoon's does.
+- All three also sort by **usefulness** (`usefulnessSort`), in the
+  vocabulary's order - 非常實用, 實用, 特定情況實用, 不實用 - with an unset
+  value last; no other library offers it.
+
+### Game filters
+
+- **gameType** (`GAME_TYPES` order: Base Game, DLC, Expansion, Bundle) and
+  **releaseStatus** (`GAME_RELEASE_STATUSES` order: Unreleased, Early Access,
+  Released, Ongoing, Discontinued, Cancelled), on one line
+- **playingStatus** *(p)*: set-grouped (Might Play / Planned / Playing /
+  Stopped / Completed / Dropped via `PLAYING_STATUS_GROUP`), a hint per chip
+  and the circled **?**
+- **gameMode** and **combatMode** (`game_mode`, `combat_mode`), on one line
+- **gamePlatform** (`game_platform`): the main platforms first in their fixed
+  order PC, PlayStation, Xbox, Nintendo, Mobile, Browser, then the specific
+  ones by how many games carry each
+
+### Advanced filters
+
+Every library's filters end in a collapsed **Advanced filters** section of tag
+filters, built by `tagFilter` in `lib/libraryFilterDefs.js`. Chips are the
+values the library holds, most-carried first (a value counts once per entry, a
+tie in name order); an entry matches when it carries any chosen value.
+Exclusive Source comes first where a type has it, after anime's Remake and
+game's Main / Remake:
 
 | Type | Advanced filters (response attribute) |
 |---|---|
@@ -176,10 +170,8 @@ it, after anime's Remake and game's Main / Remake:
 | h-comic, hentai | My Rating *(p)* · Genre Plot · Genre Appearance · Genre Relation |
 
 **My Rating** *(p)* sits in every one of the twelve advanced sections,
-directly above the first genre filter (Genre Main, a game's Genre, a gated
-type's Genre Plot): `myRatingFilter({ advanced: true })` in
-`lib/libraryFilterDefs.js`, a chip per rating (S A+ A B C D E F) then
-**Unrated** for a row with none. It and a game's Ownership are the two
+directly above the first genre filter: a chip per rating (S A+ A B C D E F)
+then **Unrated** for a row with none. It and a game's Ownership are the two
 personal advanced filters; the random picker keeps its own rating filter and
 does not take this one.
 
@@ -192,51 +184,46 @@ Genre Sub and Label; Genre, Theme and Label on a game; the gated genres -
 always come last, except on comic, whose Era and Event filters follow them
 (`configs/filters.test.js` holds every library to it).
 
+### Status filters
+
 **Airing Status is one def on all four airing libraries** — anime, TV show,
-cartoon and hentai — `airingStatusFilter()` in `lib/libraryFilterDefs.js`.
-Its chips are `AIRING_STATUSES` in the order a title moves through them:
-Not Yet Aired, Airing, Finished Airing, Canceled.
+cartoon and hentai — `airingStatusFilter()` in `lib/libraryFilterDefs.js`,
+its chips in the order a title moves through them: Not Yet Aired, Airing,
+Finished Airing, Canceled.
 
 **Watch Status is one def on all six watch libraries** — anime, anime
-movie, movie, TV show, cartoon and hentai — `watchStatusFilter(type)` in
-`lib/libraryFilterDefs.js`. Its chips run Might Watch, Planned, Watching,
-Stopped, Completed, Dropped, each a group of stored statuses through
-`WATCHING_STATUS_GROUP`, and each chip's hover title (`optionHint`) lists the
-statuses it includes in that type's vocabulary (`watchingStatusesFor`). The
-circled **?** after the **Watch Status** label shows the whole table below
-on hover or focus:
+movie, movie, TV show, cartoon and hentai (`watchStatusFilter(type)`).
+**Read Status on manga and book** (`readStatusFilter()`) is the same kind of
+def. Each chip is a group of stored statuses, its hover title lists the ones
+it includes in that type's vocabulary, and the circled **?** after the label
+shows them all on hover or focus:
 
-| Chip | Includes |
-|---|---|
-| Might Watch | Might Watch, and a row with no status |
-| Planned | Plan to Watch, Watch When Airs (airing types) or Watch When Released (movie, anime movie) |
-| Watching | Active Watching, Passive Watching |
-| Stopped | Paused, Temp Dropped |
-| Completed | Completed, Completed (解說) |
-| Dropped | Dropped, Won't Watch |
+| Watch chip | Includes | Read chip | Includes |
+|---|---|---|---|
+| Might Watch | Might Watch, and a row with no status | Might Read | Might Read, and a row with no status |
+| Planned | Plan to Watch, Watch When Airs (airing types) or Watch When Released (movie, anime movie) | Planned | Plan to Read |
+| Watching | Active Watching, Passive Watching | Reading | Active Reading, Passive Reading |
+| Stopped | Paused, Temp Dropped | Stopped | Paused, Temp Dropped |
+| Completed | Completed, Completed (解說) | Completed | Completed, Completed (解說) |
+| Dropped | Dropped, Won't Watch | Dropped | Dropped, Won't Read |
 
-**Read Status on manga and book is the same kind of def**, `readStatusFilter()`:
-chips Might Read, Planned, Reading, Stopped, Completed, Dropped through
-`READING_STATUS_GROUP`, each with its included statuses as a hint and the
-circled **?** after the label listing them all - Might Read is Might Read and
-a row with no status; Planned, Plan to Read; Reading, Active Reading, Passive
-Reading; Stopped, Paused and Temp Dropped; Completed, Completed and
-Completed (解說); Dropped, Dropped and Won't Read. Comic, h-comic and h-game
-group their status filters through the same maps, so Paused and Temp
-Dropped are Stopped there too.
+Comic, h-comic and h-game group their status filters through the same maps, so
+Paused and Temp Dropped are Stopped there too.
 
 **A vocabulary column's chips follow the vocabulary** on manga and book -
 Serialization Status, Region and Type, through `vocabularyFilter(key, label,
 field, vocabulary)`: only the values the library holds, in the vocabulary's
 own order, with any value outside it (a legacy one) after them in name order.
 
+### Sorts
 **My Rating breaks a tie on the type's public score, then on the title**
 (`myRatingSort({ publicScore, title })` in `libraryColumns.jsx`): MAL for
 anime, anime movie, manga and book; IMDb (`imdb_rating`) for movie, TV show
 and cartoon (on the last two that is the season's episode average); Metacritic for game - each higher first, unscored last - and the
 library's own title order after it. Comic, H-Comic, H-Game and Hentai carry
 no public score and go from my rating straight to the title. An entry carries
-no expectation, so that tie-break is the group libraries' alone (below).
+no expectation, so that tie-break is the
+[group libraries'](group-libraries.md) alone.
 
 **TV shows and cartoons carry two IMDb sorts**, listed right after My
 Rating: **IMDb Rating** (`imdb_series_rating`, the whole show's) and then
@@ -246,22 +233,20 @@ card's score reads the same way: the show's rating with the season's average
 in brackets, "9.5 (avg 9.4)", or the entry's own score alone when there is no
 show rating (a cartoon movie).
 
-All default to the `title` sort. **Every library's title sort reads the English name first** — `getSortName` for the media types and the three groups, `entitySortName` (`name_en`, then `display_name`) for studios, publishers, people and characters — and compares through `compareTitles` (`lib/naming.js`), an `Intl.Collator` fixed to `en`, so a Latin title sorts before a CJK one whatever the browser's language (a `zh-TW` browser's own collation puts Han first). `configs/titleSort.test.js` runs every config's title sort under a `zh-TW` default. `Library.test.jsx` pins the twelve config
-keys, requires more than three table columns and a `my_rating` sort per
-config, and checks the unknown-type redirect; it also renders one library
-for a guest and for a `self.list` holder on the same data and checks the
-personal filter, sort and columns are drawn for the second only.
-`configs/personal.test.js` requires every config's status-group filter,
-my-rating sort, status, my and plan-flag columns to carry `personal: true`,
-and every config to keep a catalogue sort and columns. Search strings cover every name
-field of the entry plus franchise/series names, release date/season (anime
-also matches `SPR2024` / `Spring2024`), genres, studio, label, for comic the
-writer and volume label, and for game the game type and release status.
+All default to the `title` sort. **Every library's title sort reads the
+English name first** — `getSortName` for the media types and the three groups,
+`entitySortName` (`name_en`, then `display_name`) for studios, publishers,
+people and characters — and compares through `compareTitles`
+(`lib/naming.js`), fixed to `en`, so a Latin title sorts before a CJK one
+whatever the browser's language (a `zh-TW` browser's own collation puts Han
+first).
 
-The game row's `ownership` filter reads a plain string: it is derived
-server-side from the viewer's own `game_copy` rows and stored nowhere, which is
-why it is `personal`. `playButtonColumn` is the third
-`statusToggleColumn` beside `watchButtonColumn` / `readButtonColumn`, driven by
-`getPlayingButtonConfig`; every one of them also echoes its `statusField`
-and `fallback` back on the column object so a test can read which field it
-toggles.
+### Search
+
+Search covers every name field of the entry plus franchise/series names,
+release date/season (anime also matches `SPR2024` / `Spring2024`), genres,
+studio, label, for comic the writer and volume label, and for game the game
+type and release status.
+
+`Library.test.jsx`, `configs/titleSort.test.js` and `configs/personal.test.js`
+hold every config to these rules.

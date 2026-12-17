@@ -1,6 +1,7 @@
 # The machine and its storage
 
 Last verified: 2026-12-10 (the box itself last checked on its cable and serving
+at `media.cg1618.com` on 2026-09-24)
 
 ## The machine
 
@@ -125,8 +126,7 @@ it is what grows fastest as comics are added.
 ### Backups are what made capacity not a risk
 
 280 MB is small enough that a complete off-box copy is trivial — comfortably
-inside Cloudflare R2's free tier even as `static/library/` grows with every
-upload in a way the cover directories do not. See [Backups](backups-and-deploys.md#backups) for the
+inside Cloudflare R2's free tier even as `static/library/` grows. See [Backups](backups-and-deploys.md#backups) for the
 schedule, and [notes/decisions/2026-09-14-off-box-backups.md](../notes/decisions/2026-09-14-off-box-backups.md)
 for why R2 and not something else.
 

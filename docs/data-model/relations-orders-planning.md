@@ -29,8 +29,9 @@ from_id = to_id)`; `uq_media_relation_pair` UNIQUE (`from_type`, `from_id`,
 "same fact from the other side" duplicate. The wider rule - one relation per
 pair, whatever its kind, and a DLC only between two games - is the router's
 (`app/routers/media_relation.py`), not the table's, so rows stored before it
-are kept; indexes `ix_media_relation_from`,
-`ix_media_relation_to`. `fk_media_relation_from` (`from_id`, `from_type`) and
+are kept.
+
+Indexes: `ix_media_relation_from`, `ix_media_relation_to`. `fk_media_relation_from` (`from_id`, `from_type`) and
 `fk_media_relation_to` (`to_id`, `to_type`) each reference
 `media(system_id, media_type)` ON DELETE CASCADE, so deleting an entry deletes
 every relation touching it from either end, and a relation can neither name a
@@ -52,7 +53,7 @@ series. Model: `OrderList` (`app/models/order.py`).
 | `list_type` | String | yes | `"Custom"` | `Custom`, `Chronological`, `Release` or `Recommended` - the four the order editor offers (`LIST_TYPES` in `frontend/src/components/tracker/OrderEditor.jsx`); `Release` is stamped on generated lists. Plain string, not validated as an enum |
 | `is_default` | Boolean | yes | `False` | The list that opens first |
 | `is_most_recommended` | Boolean | yes | `False` | The single one to follow; need not be the default |
-| `auto_source` | String | yes | | NULL for an ordinary list. `release` (Release Order) or `release-<type key>` (one media type's Release Order (<type>)) mark a **generated** list whose steps are built from release dates on every read; it has no item rows and the item endpoints refuse to write to it (`BUILT_IN_KINDS` in `app/routers/order.py`). |
+| `auto_source` | String | yes | | NULL for an ordinary list. `release` (Release Order) or `release-<type key>` (one media type's) marks a **generated** list, whose steps are built from release dates on every read: it has no item rows, and the item endpoints refuse to write to it (`BUILT_IN_KINDS` in `app/routers/order.py`) |
 | `sort_index` | Float | yes | | |
 | `remark` | Text | yes | | |
 | `created_at` / `updated_at` | DateTime | yes | now | |
@@ -158,8 +159,18 @@ row's existence is the flag** - un-planning deletes the row. Model: `PlanNext` (
 | `franchise_id` | UUID | yes | | Franchise-scope owner. FK `fk_plan_next_franchise` `ON DELETE CASCADE` |
 | `series_id` | UUID | yes | | Series-scope owner. FK `fk_plan_next_series` `ON DELETE CASCADE` |
 | `remark` | Text | yes | | e.g. "after the movie" |
-| `platform_group` | String | yes | | The group a queued game or h-game is filed under on the Plan page's Do next tab: one of `PLATFORM_GROUPS` (`PC`, `Console`, `Handheld Console`, `Switch`) in `app/utils/plan_next_kinds.py`, or NULL for ungrouped. Only a game's or an h-game's `kind = next` row may hold one (`PLATFORM_GROUP_MEDIA_TYPES`); the router refuses it (422) anywhere else. Validated in the API layer, not a DB enum. Travels in the Plan Next sheet tab; a sheet backed up before the column existed restores every row ungrouped |
+| `platform_group` | String | yes | | The group a queued game or h-game is filed under on the Plan page's Do next tab: one of `PLATFORM_GROUPS` (`PC`, `Console`, `Handheld Console`, `Switch`), or NULL for ungrouped. [Notes](#platform_group) |
 | `created_at` / `updated_at` | DateTime | yes | now | |
+
+#### `platform_group`
+
+Only a game's or an h-game's `kind = next` row may hold one
+(`PLATFORM_GROUP_MEDIA_TYPES` in `app/utils/plan_next_kinds.py`); the router
+refuses it (422) anywhere else. Validated in the API layer, not a DB enum.
+Travels in the Plan Next sheet tab; a sheet with no such column restores every
+row ungrouped.
+
+#### Owner and constraints
 
 Exactly one owner column is set: `ck_plan_next_one_owner` is
 `CHECK (num_nonnulls(media_id, franchise_id, series_id) = 1)`. There is no
@@ -168,11 +179,8 @@ collection scope, because `SCOPES` has none.
 Constraints: `uq_plan_next_target`
 `UNIQUE NULLS NOT DISTINCT (user_id, kind, media_type, media_id, franchise_id,
 series_id)`; index `ix_plan_next_user_kind_type` on
-`(user_id, kind, media_type)`. Nothing clears these rows by hand: every
-owner, and the user, cascades in the database.
+`(user_id, kind, media_type)`.
 
 `scope` and `target_id` are not columns: they are read-only properties on the
 model, derived from whichever owner column is set, and they are the API's
 wire format and the Plan Next sheet tab's headers.
-
----

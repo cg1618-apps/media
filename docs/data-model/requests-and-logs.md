@@ -117,5 +117,3 @@ Model: `DeletedRecord`.
 | `category` | String | yes | | A character identity's character name; NULL otherwise |
 | `name_cn` / `name_en` | String | yes | | |
 | `timestamp` | DateTime | yes | now | |
-
----

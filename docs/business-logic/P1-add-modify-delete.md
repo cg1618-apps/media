@@ -39,7 +39,7 @@
 1. Cast check (types with a cast): a cast row with no identity picked → refused
 2. Exclusive-source check (Anime, Anime Movie): platform must be a Main Source marked Available
 3. Type's required fields checked (per-type table below)
-4. Duplicate warning (above); Cancel stops the save; content labels added → the confirm, as Modify
+4. Content labels added → the confirm, as Modify; then new characters in the cast (Quick create or Fill in details); then the duplicate warning (above); Cancel at any of them stops the save
 5. Franchise / series creation dialogs when the typed name is new (above); Cancel stops the save
 6. The save runs (D5, Add)
 7. Toast: green success; yellow with the source's reason when a source failed or warned; yellow "Saved, but autofill failed: … - run Autofill later." when the route or the re-read failed

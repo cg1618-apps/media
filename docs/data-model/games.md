@@ -15,25 +15,59 @@ same table carrying a `base_game_id`, not a row in a second table. Model:
 |---|---|:-:|---|---|
 | `game_name_en` / `_cn` / `_roman` / `_jp` / `_alt` | String | yes | | `display_name` in the display order, CN -> EN -> Roman -> Alt -> JP |
 | `game_type` | String | yes | | GAME_TYPES (Base Game / DLC / Expansion / Bundle) |
-| `is_main` | String | yes | | GAME_IS_MAIN (Main / Remake / Remaster) - the game types' own vocabulary, not the shared IS_MAIN the other types' `is_main` reads. A plain label, independent of `game_type` and of the `remake` / `remaster` relation kinds; nothing derives or syncs it. Part of the duplicate key, because a remake usually shares its original's name |
+| `is_main` | String | yes | | GAME_IS_MAIN (Main / Remake / Remaster) - the game types' own vocabulary, not the shared IS_MAIN the other types' `is_main` reads. A plain label, independent of `game_type` and of the `remake` / `remaster` relation kinds. Part of the duplicate key, because a remake usually shares its original's name |
 | `base_game_id` | UUID | yes | | Self-FK `games.system_id` ON DELETE **SET NULL** - deleting a base game must not delete the DLC rows bought separately. Deliberately nullable even for a DLC: a DLC is often entered before its base game exists, and a link filled in later beats a write that fails on entry order. |
-| `completion_level` | String | yes | | COMPLETION_LEVELS (Main Story / Main + Extras / Post-game / Completionist). Independent of `playing_status`. |
-| `all_endings` | String | yes | | GAME_COMPLETION_FLAGS (Yes / No / Inapplicable), orthogonal to `completion_level`. `NULL` is the fourth state, "not recorded yet"; `Inapplicable` is the game having no endings at all, which is an answer rather than an absence of one |
-| `all_achievements` | String | yes | | GAME_ACHIEVEMENT_FLAGS (Fully / Yes / No / Inapplicable): `Fully` is every achievement including the hidden ones, `Yes` every one except them, `NULL` "not recorded yet". Its own vocabulary, not GAME_COMPLETION_FLAGS, because the hidden ones are a question the other axes do not have. **Stored, never derived** from the counts below - a game often publishes no achievement list to count against, which is what `Inapplicable` records |
-| `all_collected` | String | yes | | GAME_COMPLETION_FLAGS: every in-game collectible found, or `Inapplicable` for a game that hides none |
-| `steam_progress_sync` | Boolean | yes | | A tristate boolean, and the one flag here that is NOT a completion axis - it is about the source, not the game, so it is a boolean where the three above are a vocabulary. `NULL`/`true` = Steam is the authority for `hours_played` and `achievements_earned`; `false` blocks Steam from writing either, for a game owned on Steam but played elsewhere. Governs those two columns only - prices and the Metacritic score ignore it entirely. |
-| `achievements_earned` / `achievements_total` | Integer | yes | | A count, independent of `all_achievements`. `achievements_earned` is Steam-fillable - overwritten by Replace, written only when empty by Fill - guarded by `steam_progress_sync` and a zero/unknown check - see [external-sources/steam.md](../external-sources/steam.md); `achievements_total` is fill-only. |
+| `completion_level` | String | yes | | COMPLETION_LEVELS (Main Story / Main + Extras / Post-game / Completionist). [Completion](#completion) |
+| `all_endings` | String | yes | | GAME_COMPLETION_FLAGS (Yes / No / Inapplicable). [Completion](#completion) |
+| `all_achievements` | String | yes | | GAME_ACHIEVEMENT_FLAGS (Fully / Yes / No / Inapplicable). **Stored, never derived** from the counts below. [Completion](#completion) |
+| `all_collected` | String | yes | | GAME_COMPLETION_FLAGS: every in-game collectible found. [Completion](#completion) |
+| `steam_progress_sync` | Boolean | yes | | Not a completion axis: it is about the source, not the game. `NULL`/`true` = Steam is the authority for `hours_played` and `achievements_earned`; `false` blocks Steam from writing either, for a game owned on Steam but played elsewhere. Prices and the Metacritic score ignore it |
+| `achievements_earned` / `achievements_total` | Integer | yes | | Counts. `achievements_earned` is [Steam progress](#what-fills-them); `achievements_total` is fill-only |
 | `release_status` | String | yes | | GAME_RELEASE_STATUSES (Unreleased / Early Access / Released / Ongoing / Discontinued / Cancelled) |
 | `release_date` | String | yes | | Truncated ISO-8601, CHECK `ck_games_release_date_iso` |
 | `current_patch` | String | yes | | What is installed, not what changed in it: "1.6.1", "Update 7" |
-| `hours_played` | Float | yes | | Steam-fillable - overwritten by Replace, written only when empty by Fill - guarded by `steam_progress_sync` and a zero/unknown check (minutes ÷ 60 from `GetOwnedGames`) - see [external-sources/steam.md](../external-sources/steam.md) |
+| `hours_played` | Float | yes | | [Steam progress](#what-fills-them): minutes ÷ 60 from `GetOwnedGames` |
 | `hltb_main` / `hltb_main_extra` / `hltb_completionist` | Float | yes | | HowLongToBeat's three time-to-beat tiers (Main Story, Main + Extras, Completionist), in hours. Typed by hand on Add and Modify; no source fills them, and Fill and Replace never touch them. See [2026-12-10-howlongtobeat-is-typed-by-hand.md](../notes/decisions/2026-12-10-howlongtobeat-is-typed-by-hand.md) |
 | `price_original_us` / `_jp` / `_tw` | Numeric(10,2) | yes | | The game's **list price** (MSRP) per region - Steam's undiscounted `initial` price, Steam-fillable and fill-only. What I paid is per-copy, on `game_copy`. No sale price is stored: it is stale as soon as the sale ends, and the list price alone serves every statistic. |
-| `metacritic_score` | Integer | yes | | Metacritic's critic metascore, out of 100. Steam-fillable - overwritten by Replace, written only when empty by Fill |
+| `metacritic_score` | Integer | yes | | Metacritic's critic metascore, out of 100. Steam overwrites it on Replace, and writes it only when empty on Fill |
 | `metacritic_user_score` | Float | yes | | Metacritic's user score, out of 10. A second column rather than a second reading of the first: the two scales differ, and neither is `my_rating` |
-| `igdb_id` / `igdb_link` | Integer / String | yes | | The external pair Fill fetches on. `igdb_id` is what Fill runs on and is typed in or set by the IGDB picker; `apply_extract_igdb_id` recovers it only from an `api.igdb.com` link, and an entry with only a public `www.igdb.com/games/<slug>` link has it looked up from IGDB by the slug inside Fill and Replace (`autofill_igdb_id_from_link`) - see [external-sources/igdb.md](../external-sources/igdb.md#the-id-from-a-public-link). |
-| `steam_appid` / `steam_link` | Integer / String | yes | | Written by **IGDB**, not by Steam: `map_igdb_to_game_data` reads `external_games` and adopts the pair fill-only, only when the entry has neither, so a hand-typed `steam_link` is never paired with IGDB's appid for a different edition. `apply_extract_steam_appid` also recovers `steam_appid` from a hand-typed `steam_link` (`store.steampowered.com/app/<id>`), the same way `apply_extract_igdb_id` does for `igdb_link` - see [D1](../business-logic/D1-logic-that-does-work.md#ids-read-from-links). Steam itself only ever *reads* `steam_appid`; it never writes either column. |
+| `igdb_id` / `igdb_link` | Integer / String | yes | | The external pair Fill fetches on ([where the id comes from](#what-fills-them)) |
+| `steam_appid` / `steam_link` | Integer / String | yes | | Written by **IGDB**, not by Steam ([where the pair comes from](#what-fills-them)) |
 | `type_slots` | JSONB | yes | | Which favourite 3×3 grid slot this row holds, as `{gridKey: 1..9}` - see [frontend/pages/statistics.md](../frontend/pages/statistics.md#statistics--statistics--completions--completions). One grid is keyed here, Game - the favourite *games*, distinct from the favourite game *franchises*. |
+| `note_section_marks` | JSONB | yes | NULL | The note sections marked Not needed, and only those: `{"lore": "not_needed"}`. `NULL` when none is. The detail page leaves a marked section out for every viewer; written by the media entry's save as `not_needed_sections` ([systems/notes/groups.md](../systems/notes/groups.md#not-needed-sections)). Backup and Pull carry it as a column of the Game tab |
+
+### Completion
+
+The axes are independent of each other and of `playing_status`; nothing is
+derived from anything.
+
+- On `all_endings`, `all_achievements` and `all_collected`, `NULL` is the state
+  outside the vocabulary, "not recorded yet". `Inapplicable` is the game having
+  no endings, no achievement list or no collectibles at all, which is an answer
+  rather than an absence of one.
+- `all_achievements` reads `Fully` for every achievement including the hidden
+  ones and `Yes` for every one except them. It has its own vocabulary because
+  the hidden ones are a question the other axes do not have, and it is not
+  derived because a game often publishes no achievement list to count against.
+
+### What fills them
+
+- **Steam progress** (`hours_played`, `achievements_earned`): overwritten by
+  Replace, written only when empty by Fill, and guarded by
+  `steam_progress_sync` and a zero/unknown check
+  ([external-sources/steam.md](../external-sources/steam.md)).
+- **`igdb_id`** is what Fill runs on, typed in or set by the IGDB picker. A save
+  recovers it only from an `api.igdb.com` link; from a public
+  `www.igdb.com/games/<slug>` link Fill and Replace look it up by the slug
+  ([external-sources/igdb.md](../external-sources/igdb.md#the-id-from-a-public-link)).
+- **`steam_appid` / `steam_link`** are adopted from IGDB's `external_games` as a
+  pair, only when the entry has neither, so a hand-typed `steam_link` is never
+  paired with IGDB's appid for a different edition. `steam_appid` is also read
+  out of a hand-typed `steam_link` (`store.steampowered.com/app/<id>`,
+  [D1](../business-logic/D1-logic-that-does-work.md#ids-read-from-links)).
+  Steam itself only ever *reads* `steam_appid`.
+
+### Constraints and virtual fields
 
 CHECKs beyond the date one: `ck_games_base_no_parent`
 (`game_type <> 'Base Game' OR base_game_id IS NULL`) and
@@ -42,7 +76,7 @@ CHECKs beyond the date one: `ck_games_base_no_parent`
 Virtual: `play_next`, `to_replay`, `display_name`, `copies`,
 `ownership` (see `game_copy`), and the `studio` / `publisher` / `director` /
 `composer` / `game_genre` / `game_theme` / `game_mode` / `combat_mode` /
-`game_platform` / `label` link fields.
+`exclusive_platform` / `game_platform` / `label` link fields.
 
 ## `game_copy`
 
@@ -53,7 +87,8 @@ Deliberately **not** a `media_source` row. "Where can I watch this" and "which
 storefront do I own this on" look alike at one field, but a copy carries six
 more (ownership, format, acquisition, price paid, currency, date) and at that
 size it is a purchase record, not a source. Putting it on `media_source` would
-mean six columns meaning nothing for the other eleven media types. And
+mean six columns meaning nothing for the types that hold no copies.
+
 `game_id` is a real foreign key rather than the polymorphic `(media_type,
 entry_id)` pair the other child tables use. It points at `media.system_id`,
 which every entry shares with its detail row, so one FK covers game and h-game
@@ -88,10 +123,8 @@ the same edition. Pull matches a Game Copy row by its `system_id` only.
 
 On the read side, `attach_own_copies` narrows a game's or an h-game's
 `copies` (`COPY_OWNER_TYPES`) to the acting user's rows before the response is
-built. It populates the loaded value
-rather than assigning to the relationship, because `Game.copies` is
-`cascade="all, delete-orphan"` and an assignment would delete every row the
-filter dropped.
+built. It populates the loaded value rather than assigning to `Game.copies`,
+whose `delete-orphan` cascade would delete every row the filter dropped.
 
 A game's **ownership is derived from these rows and stored nowhere**:
 `derive_game_ownership` (`app/services/domain/game_copies.py`) returns the
@@ -189,11 +222,9 @@ Constraints: unique `uq_game_choice_mark_node` (`user_id`, `node_id`) - one
 mark per person per item. A mark that is neither done nor carries a note is
 deleted rather than stored.
 
-**Deletes.** Deleting a game takes all four tables' rows. Deleting a group
-takes its items; deleting an item takes every connection into or out of it
-and every mark on it, all by foreign key. Before a single item is deleted,
-the router joins its neighbours when it led to exactly one item (the
-connections into it are repointed there). The router also strips
-`fields.choice_node` from every `note` naming a deleted item - the one place
-the graph reaches into `note`, which has no foreign key to it. Deleting a
-connection takes nothing else.
+**Deletes.** Deleting a game takes all four tables' rows; deleting a group
+takes its items; deleting an item takes every connection into or out of it and
+every mark on it, all by foreign key. `fields.choice_node` on a `note` is the
+one place the graph is named without a foreign key, so the router strips it
+from every note naming a deleted item. What is rejoined around a deleted item:
+[systems/game-choices.md](../systems/game-choices.md#rewiring-an-item---appservicesdomaingame_choicepy).

@@ -12,10 +12,9 @@ same answer a `GET` of it would: the per-type routes and `casting`/`credits`
 their existing 404, `media_relation`/`order` their existing
 `400 "Referenced entry does not exist."`, `note` its existing
 `404 "Owner not found."`, `images` its existing `404 "Entry not found."`.
-`entry_visible` (`enforcement.py`) is the single place this is decided;
-nothing else re-implements the check. No route gained a new status code or a
-new message — a 403 would itself confirm the entry exists, which is the
-property being protected.
+`entry_visible` (`enforcement.py`) is the single place this is decided. No
+route has a status code or a message of its own for it — a 403 would itself
+confirm the entry exists, which is the property being protected.
 
 `images.py`'s `POST /api/images/{image_id}/attach` is gated by
 `require_manage_catalog` first — that answers *may this account write the
@@ -23,19 +22,17 @@ catalogue at all* — and only then, when `owner_type` names a media type,
 calls `entry_visible` to answer *may it reach this particular entry*. A
 holder of `manage.catalog` who lacks an entry's restriction label would
 otherwise be able to attach a cover to (and so overwrite the cover of) an
-entry it cannot even read; the same trap `casting.py`'s `_resolve_entry`
-documents. An entity owner (`staff`, `character`, `publisher`, `studio`) is a
+entry it cannot even read. An entity owner (`staff`, `character`, `publisher`, `studio`) is a
 shared record and is asked through `shared_record_visible`, with the same 404;
 a `character-identity` owner is visible exactly when its character is
 (`identity_visible`).
-`quote`/`meme` carry no content label, so attach skips the check for them —
-there is nothing for it to test.
+A quote owner is asked through its entry, and a meme owner through its entry or
+group ([Covered surfaces](enforcement.md#covered-surfaces)).
 
 `_factory.py::_get_or_404`'s `viewer` parameter **has no default, and must not
 be given one**. `entry_visible` returns `True` for a `None` viewer, so a
-default silently closes the check on every call site that omits it,
-including the four per-type write routes across all twelve media types.
-Required means a write route that forgets it is a `TypeError` rather than a
+default silently skips the check on every call site that omits it. Required
+means a write route that forgets it is a `TypeError` rather than a
 silent grant.
 
 That is nine routers, not *every* route in the app.
@@ -49,18 +46,15 @@ evidence of anything**: gating on it checks the wrong `media_type.<key>`
 permission while the label half, keyed on `media_id`, still bites, which is a
 silent bypass of the type axis alone. All three share
 `enforcement.require_visible_media(db, viewer, entry_id, detail)`, which
-resolves the type from the media row and raises the caller's own 404. The
-helper exists because the shortest form has to be the safe one.
+resolves the type from the media row and raises the caller's own 404.
 
 `content_labels.py`'s eight assignment routes (a GET and a PUT per entry,
 collection, franchise and series) bind the same way, through `_resolve_entry`
 / `_resolve_group`: assignment is `manage.catalog`, which
 says nothing about which objects a session reaches, so a narrowed editor who
 knew the id could otherwise clear the very label hiding the thing from them.
-Both answer 404 in the words the router already uses for missing. A replace
-that would drop a gated type's label from one of its entries or from a
-franchise of its franchise type (`h-comic` / `H-Comic`, `h-game` / `H-Game`, `hentai` / `Hentai`)
-is a **422**, checked before anything is deleted - see
+Both answer 404 in the words the router already uses for missing. Dropping a
+gated type's required label is a **422** - see
 [Gated types](shared-and-gated.md#gated-types).
 
 A media entry's, collection's, franchise's or series' Add and Modify carry
@@ -107,7 +101,9 @@ whole save unwritten. The SPA writes labels only that way.
   unauthenticated, so anyone holding the URL gets the bytes — but a
   `/static/library/<checksum>.jpg` path is **not constructible**: the key is a
   content hash, so nothing a viewer already knows about an entry yields one.
-  An uploaded image is therefore not "secure", only unguessable. Quote images
+  An uploaded image is therefore not "secure", only unguessable.
+
+  Quote images
   under `/static/quotes/` are the same bargain with legacy filenames. A cover
   copied into the library from an entry (`POST /api/images/from-entry`) joins
   this bargain too: the copy is a library image, so it no longer carries the
@@ -184,11 +180,10 @@ renumbers one kind: the catalogue rows for a `manage.catalog` holder, the
 caller's own personal rows for anyone else. No write changes a row's kind,
 except the kind switch in a `kind_choice` section.
 
-**Two answers, and there is no 403 in this router.** `401` means *you may not
-do this kind of thing* — a capability failure, matching what
-`require_permission` returns and the one error shape the SPA knows. `404`
-means *this object is not yours to see*, in the same words a genuinely absent
-row gets, because a 403 confirms a row exists exactly as surely as a 200 does.
+**Two answers, and there is no 403 in this router**, for the reason in
+[Rules not to break](../authorization.md#the-rules): `401` is a capability
+failure, `404` is an object that is not yours to see, in the same words a
+genuinely absent row gets.
 
 | Situation | Answer |
 |---|---|
@@ -234,12 +229,8 @@ not see them at all - not on the rows, not in `/api/notes/sections`, not in
 the Control Center's Music To Track pop-up, which lists only the caller's own
 statuses.
 Every check goes through `has_feature(db, viewer, name)` in
-`app/services/rbac/features.py`, over `FEATURE_NAMES` (`quotes_memes`,
-`favourites`, `music_status`, `mod_status`); an unknown name raises
-`ValueError`. It answers from the account's switch, as
-[Per-account feature switches](permissions.md#per-account-feature-switches) describes: only
-a `user` or `super` account with the switch on holds one, and the admin
-holds neither status.
+`app/services/rbac/features.py`; an unknown name raises `ValueError`. Who holds
+one is [Per-account feature switches](permissions.md#per-account-feature-switches).
 
 **Quotes and memes are untouched by scope.** They carry an `author_id` for
 provenance and every viewer holding the `quotes_memes` feature reads the same
@@ -258,8 +249,9 @@ h-game's highlight group order is per account too, in
 rows per owner - written under `manage.catalog` and read by everyone who can
 see the owner, a logged-out visitor included. A member's own notes on an
 entry, a group or an entity go in 個人筆記 `personal_notes`, which is
-personal; there is no per-account remark route. An entity - studio,
-publisher, person, character, identity - owns these two sections and 資源
-Resources (`resources`), and no other, and is seen as its own page is: its view permission (an identity's is
-`view.character`) and `shared_record_visible`; anything else is **404 "Owner
-not found."**
+personal; there is no per-account remark route.
+
+An entity - studio, publisher, person, character, identity - owns these two
+sections and 資源 Resources (`resources`), and no other, and is seen as its own
+page is ([Notes](enforcement.md#notes)); anything else is **404 "Owner not
+found."**
