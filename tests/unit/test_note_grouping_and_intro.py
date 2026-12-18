@@ -27,6 +27,7 @@ GROUPABLE = {
     "skills": "type",
     "weapons_and_gear": "type",
     "items": "type",
+    "materials": "type",
     "collectibles": "type",
     "characters_guide": "group",
     "enemies": "tier",

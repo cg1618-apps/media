@@ -471,6 +471,14 @@ class NoteSection:
     # grouped and offers no toggle. Rows are still moved within their group.
     # Only beside a `groupable_by`; checked at import.
     always_grouped: bool = False
+    # The key of a free-text `text` field (stored in `fields`) the reader may
+    # group by INSTEAD of `groupable_by` - 武器&裝備's 套裝 Set. Turned on, the
+    # rows carrying no value are drawn first, grouped by `groupable_by` as
+    # usual; the rows carrying one follow, one group per value; the rows
+    # carrying neither come last. A way of reading the list only: nothing is
+    # stored, and rows and groups are moved in the other views. Only beside a
+    # `groupable_by`; checked at import.
+    set_groupable_by: str | None = None
     # Owner-entry columns this section is limited to: {column: allowed
     # values}. The note router refuses (422) a row on an owner whose column
     # holds anything else, and the page renders no card for it. Empty means
@@ -547,6 +555,9 @@ SONG_SOURCE_CATEGORY = "Song Source"
 # "Cameos", "Callbacks", "Hidden details". Suggests only: the group is stored
 # as typed, so a group the list does not hold is still a group.
 EASTER_EGG_GROUP_CATEGORY = "Easter Egg Group"
+# The common names a 資源 Resources row's optional Group is suggested from,
+# the same way: "OST", "攻略", "訪談".
+RESOURCE_GROUP_CATEGORY = "Resource Group"
 
 # The four song lists, in display order. Each is a music_track section, and
 # each has one `music_status` row per anime, keyed by this key.
@@ -630,7 +641,9 @@ MOD_KINDS = ("Mod", "Tool")
 
 # Whether a 物品 row's collect status goes back to "not collected" when a new
 # cycle starts. Closed, like the collect status itself: a fact about the game.
+# The read view flags the rows that reset and says nothing on the rest.
 NG_RESET_OPTIONS = ("yes", "no")
+NG_RESET_VIEW_LABELS = (("yes", "Resets on NG"),)
 
 # Whether a 物品 row is counted at all. Most are one-off things, so a row
 # opens on no and its two amounts stay hidden until it says yes.
@@ -645,6 +658,8 @@ COLLECTIBLE_TYPE_CATEGORY = "Collectible Type"
 ITEM_TYPE_CATEGORY = "Item Type"
 WEAPON_GEAR_TYPE_CATEGORY = "Weapon & Gear Type"
 ENEMY_TIER_CATEGORY = "Enemy Tier"
+MATERIAL_TYPE_CATEGORY = "Material Type"
+GUIDE_RESOURCE_GROUP_CATEGORY = "Guide Resource Group"
 GEOGRAPHY_GROUP_CATEGORY = "Geography Group"
 SIDE_QUEST_TYPE_CATEGORY = "Side Quest Type"
 
@@ -658,17 +673,20 @@ def _named_thing_fields(
     variant: bool = False,
     collected: bool = False,
     type_category: str | None = None,
+    ng_reset: bool = True,
+    extra: tuple["NoteField", ...] = (),
 ) -> tuple["NoteField", ...]:
     """
-    The shape four guide sections share: a typed, named thing with a body and
+    The shape five guide sections share: a typed, named thing with a body and
     its sources.
 
-    Skills, collectibles, items and weapons differ only in whether a row can
-    carry a variant ("+3", "Ashes of War", "NG+ only") and whether collecting
-    it is something you track, so they share a spec rather than repeating one
-    four times. The three 物品 sections take both; 技能 Skills takes neither -
-    a skill is learned rather than collected, and a collect status on it would
-    be a field nobody could answer.
+    Skills, collectibles, items, materials and weapons differ only in whether
+    a row can carry a variant ("+3", "Ashes of War", "NG+ only") and whether
+    collecting it is something you track, so they share a spec rather than
+    repeating one five times. The four 物品 sections take both; 技能 Skills
+    takes neither - a skill is learned rather than collected, and a collect
+    status on it would be a field nobody could answer. `extra` follows the
+    variant: 武器&裝備's 套裝 Set.
 
     The `type` field is a free-text select on `kind`: every one of these
     vocabularies is the game's rather than ours, so a closed list would be
@@ -683,8 +701,12 @@ def _named_thing_fields(
     new cycle resets it (`ng_reset`). All three describe the game rather than
     my run. `has_amount` defaults to no, since most rows are one-off things,
     and a row stored without the key reads as no; both amounts are drawn only
-    while it says yes. `ng_reset` defaults to yes, the commoner answer, and a
-    row stored without the key reads as yes too.
+    while it says yes. `ng_reset` defaults to no too, and a row stored without
+    the key reads as no; the read view flags only the rows that reset.
+
+    `ng_reset=False` drops the field and leaves the collected values alone on
+    a new cycle: 素材 Materials are spent and gathered again, so a cycle
+    clearing them would only lose the count.
     """
     return (
         NoteField(
@@ -696,6 +718,7 @@ def _named_thing_fields(
         ),
         NoteField(key="name", label="Name", column="title"),
         *((NoteField(key="variant", label="Variant"),) if variant else ()),
+        *extra,
         NoteField(
             key="description",
             label="Description",
@@ -713,7 +736,7 @@ def _named_thing_fields(
                     options=COLLECT_STATUSES,
                     default="not collected",
                     personal=True,
-                    ng_resets=True,
+                    ng_resets=ng_reset,
                 ),
                 NoteField(
                     key="has_amount",
@@ -735,16 +758,22 @@ def _named_thing_fields(
                     key="amount_collected",
                     label="Collected amount",
                     personal=True,
-                    ng_resets=True,
+                    ng_resets=ng_reset,
                     shown_when=HAS_AMOUNT_SHOWN,
                 ),
-                NoteField(
-                    key="ng_reset",
-                    label="NG Reset",
-                    type=FIELD_SELECT,
-                    options=NG_RESET_OPTIONS,
-                    default="yes",
-                    view_labels=(("no", "Won't Reset"),),
+                *(
+                    (
+                        NoteField(
+                            key="ng_reset",
+                            label="NG Reset",
+                            type=FIELD_SELECT,
+                            options=NG_RESET_OPTIONS,
+                            default="no",
+                            view_labels=NG_RESET_VIEW_LABELS,
+                        ),
+                    )
+                    if ng_reset
+                    else ()
                 ),
             )
             if collected
@@ -1588,7 +1617,7 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         ),
     ),
     # --- 物品 Items & Gear ------------------------------------------------
-    # What to get. Three lists that differ in what a row IS rather than in
+    # What to get. Four lists that differ in what a row IS rather than in
     # what is known about it, which is why they share one spec and one card.
     NoteSection(
         key="weapons_and_gear",
@@ -1599,9 +1628,16 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         mixed=True,
         group="gear",
         fields=_named_thing_fields(
-            variant=True, collected=True, type_category=WEAPON_GEAR_TYPE_CATEGORY
+            variant=True,
+            collected=True,
+            type_category=WEAPON_GEAR_TYPE_CATEGORY,
+            # The armour set or weapon series a piece belongs to. Optional
+            # and free text: a set is the game's name for it, and most pieces
+            # belong to none.
+            extra=(NoteField(key="set", label="套裝 Set"),),
         ),
         groupable_by="type",
+        set_groupable_by="set",
     ),
     NoteSection(
         key="items",
@@ -1613,6 +1649,25 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         group="gear",
         fields=_named_thing_fields(
             variant=True, collected=True, type_category=ITEM_TYPE_CATEGORY
+        ),
+        groupable_by="type",
+    ),
+    NoteSection(
+        # What is gathered to craft and upgrade with: ores, hides, herbs.
+        # Counted like an item, but never reset by a new cycle - see
+        # `_named_thing_fields`.
+        key="materials",
+        shape=SHAPE_STRUCTURED,
+        label="素材 Materials",
+        owners=GAME_OWNERS,
+        scope=SCOPE_CATALOG,
+        mixed=True,
+        group="gear",
+        fields=_named_thing_fields(
+            variant=True,
+            collected=True,
+            type_category=MATERIAL_TYPE_CATEGORY,
+            ng_reset=False,
         ),
         groupable_by="type",
     ),
@@ -2277,12 +2332,18 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         mixed=True,
         group="tools",
         # An optional group - "wikis", "videos", "one person's guides" - the
-        # reader may toggle a grouped view on. Free text, with no category to
-        # suggest from.
+        # card is drawn grouped by. Free text, suggested from its own common
+        # option category.
         groupable_by="group",
         always_grouped=True,
         fields=(
-            NoteField(key="group", label="Group", type=FIELD_SELECT, column="kind"),
+            NoteField(
+                key="group",
+                label="Group",
+                type=FIELD_SELECT,
+                column="kind",
+                option_category=GUIDE_RESOURCE_GROUP_CATEGORY,
+            ),
             NoteField(key="name", label="Name", column="title"),
             NoteField(
                 key="description",
@@ -2310,7 +2371,10 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         standalone=True,
         groups_by_owner=_for_game_owners("tools"),
         # An optional Group per row; the card draws one heading per group.
+        # Suggested from a common option category, as 彩蛋's is, besides the
+        # owner's own groups.
         kind_is_group=True,
+        kind_category=RESOURCE_GROUP_CATEGORY,
     ),
     NoteSection(
         key="questions",
@@ -2371,6 +2435,30 @@ def _check_always_grouped(section: NoteSection) -> None:
     if section.always_grouped and not section.groupable_by:
         raise ValueError(
             f"Section '{section.key}' is always_grouped with no groupable_by."
+        )
+
+
+def _check_set_groupable_by(section: NoteSection) -> None:
+    """
+    `set_groupable_by` is the alternative to a `groupable_by` view, so it needs
+    one and a toggle to reach it, and names one of the section's own free-text
+    `text` fields stored in `fields`.
+    """
+    if section.set_groupable_by is None:
+        return
+    if not section.groupable_by or section.always_grouped or section.hierarchical:
+        raise ValueError(
+            f"Section '{section.key}' is set_groupable_by without a toggled, "
+            "flat groupable_by."
+        )
+    target = next(
+        (f for f in section.fields if f.key == section.set_groupable_by), None
+    )
+    if target is None or target.type != FIELD_TEXT or target.column or target.personal:
+        raise ValueError(
+            f"Section '{section.key}' is set_groupable_by "
+            f"'{section.set_groupable_by}', which is not one of its free-text "
+            "`text` fields stored in `fields`."
         )
 
 
@@ -2616,6 +2704,7 @@ for _section in NOTE_SECTIONS:
     _check_mixed(_section)
     _check_groupable_by(_section)
     _check_always_grouped(_section)
+    _check_set_groupable_by(_section)
     _check_option_categories(_section)
     _check_suggest_from(_section)
     _check_tag_category(_section)

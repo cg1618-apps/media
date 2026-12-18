@@ -36,7 +36,7 @@
 - Columns: action, sub-action, trigger (Manual from a button; Auto from the nightly backup, the Backup ending Fill All / Replace All, or the Calculate All after a Fill, Replace or Pull), time, status
 - Status: Success; Partial (hover counts failed); Aborted; anything else reads Failed, error as hover text
 - Details: every operation in order with trigger, time, duration, status, error and stored details (failed entries and reasons, warnings, created entities, skipped tabs, unresolved references)
-- x on a row: deletes it and its operations, no confirm
+- x on a row: confirm, then deletes it and its operations
 - Clear Old: asks to confirm, keeps the ten newest runs
 - Reloads after each run started from this page, and on the refresh icon
 - Never logged: Autofill, Current Season, Find Duplicates, the list-only checks, announcements, exchange rates
@@ -45,4 +45,4 @@
 
 - Recent adds and edits: one server list across every media type, group and entity, newest 50, eight per page; not filtered by the viewer's mode, so the admin account sees it too
 - Recently Deleted Records: records removed by Delete and Clean Orphans (groups, media entries and entities only: R4), eight per page, newest 50 fetched
-- x on a record: deletes it, no confirm; Clear Old: confirm, keeps the 5 newest
+- x on a record: confirm, then deletes it; Clear Old: confirm, keeps the 5 newest

@@ -515,8 +515,9 @@ export const OPTION_CATEGORIES = [
   // withheld by /api/constants from a session that cannot see h-comic.
   "H-Comic Highlight Label",
   // From here on, the common options (COMMON_OPTION_CATEGORIES below).
-  // What 彩蛋 Easter Eggs' optional Group suggests.
+  // What 彩蛋 Easter Eggs' and 資源 Resources' optional Group suggest.
   "Easter Egg Group",
+  "Resource Group",
   // The music note sections' suggestions.
   "Song Type",
   "Song Source",
@@ -524,10 +525,12 @@ export const OPTION_CATEGORIES = [
   "Character Group",
   "Collectible Type",
   "Item Type",
+  "Material Type",
   "Weapon & Gear Type",
   "Enemy Tier",
   "Side Quest Type",
   "Geography Group",
+  "Guide Resource Group",
   // The names a game's and an h-game's Guides and Notes suggest
   // (GUIDE_CATEGORY in source_fields.py).
   "Guide Source",
@@ -571,6 +574,7 @@ export const COMMON_OPTION_CATEGORIES = [
   "Easter Egg Group",
   "Weapon & Gear Type",
   "Item Type",
+  "Material Type",
   "Collectible Type",
   "Character Group",
   "Enemy Tier",
@@ -578,6 +582,8 @@ export const COMMON_OPTION_CATEGORIES = [
   "Geography Group",
   "Song Type",
   "Song Source",
+  "Guide Resource Group",
+  "Resource Group",
   "Guide Source",
   "Needs Work Note",
   "Country",

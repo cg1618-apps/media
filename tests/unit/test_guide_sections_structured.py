@@ -8,6 +8,8 @@ list cannot check by eye, and the thing a stray edit to the registry would
 change silently.
 """
 
+import pytest
+
 from app.utils import note_sections as ns
 
 # The 攻略 run, split across five cards. One card holding fifteen sections read
@@ -27,9 +29,9 @@ GUIDE_CARDS = {
         "builds_and_styles",
         "team_composition",
     ],
-    # What to get. Three lists differing in what a row IS, not in what is
+    # What to get. Four lists differing in what a row IS, not in what is
     # known about it - which is why they share one spec.
-    "gear": ["weapons_and_gear", "items", "collectibles"],
+    "gear": ["weapons_and_gear", "items", "materials", "collectibles"],
     # Who you meet, and the words you meet: the game's own and the players'.
     "compendium": [
         "characters_guide",
@@ -225,27 +227,30 @@ def test_a_team_is_a_list_of_members():
     assert members.item_fields[1].label == "定位"
 
 
-def test_the_four_named_thing_sections_share_one_spec():
+def test_the_five_named_thing_sections_share_one_spec():
     """
-    They differ in two flags and nothing else: whether a row can carry a
-    variant, and whether collecting it is tracked (with its total and NG
-    reset, and the personal amount collected). 技能 Skills takes neither. The type's suggestion category is the
-    third parameter, and differs per section.
+    They differ in a few flags and nothing else: whether a row can carry a
+    variant, whether collecting it is tracked (with its total and the
+    personal amount collected), and whether a new cycle resets it. 技能
+    Skills takes neither of the first two, 素材 Materials no NG reset, and
+    武器&裝備 adds its 套裝 Set. The type's suggestion category differs per
+    section.
     """
     assert _keys("skills") == ["type", "name", "description", "links"]
-    for key in ("collectibles", "items", "weapons_and_gear"):
-        assert _keys(key) == [
-            "type",
-            "name",
-            "variant",
-            "description",
-            "links",
-            "collected",
-            "has_amount",
-            "amount_total",
-            "amount_collected",
-            "ng_reset",
-        ], key
+    tracked = [
+        "description",
+        "links",
+        "collected",
+        "has_amount",
+        "amount_total",
+        "amount_collected",
+    ]
+    for key in ("collectibles", "items"):
+        assert _keys(key) == ["type", "name", "variant", *tracked, "ng_reset"], key
+    assert _keys("weapons_and_gear") == [
+        "type", "name", "variant", "set", *tracked, "ng_reset",
+    ]
+    assert _keys("materials") == ["type", "name", "variant", *tracked]
 
 
 def test_characters_carry_a_group_and_an_alias_and_no_links():
@@ -393,23 +398,13 @@ def test_no_guide_section_carries_a_locator():
 
 # --- Collect status, and per-field defaults -------------------------------
 
-COLLECTED_SECTIONS = ("weapons_and_gear", "items", "collectibles")
+COLLECTED_SECTIONS = ("weapons_and_gear", "items", "materials", "collectibles")
+# The collected sections that carry an NG reset: every one but 素材 Materials.
+NG_RESET_SECTIONS = ("weapons_and_gear", "items", "collectibles")
 
 
-def test_the_three_gear_sections_track_collecting():
+def test_the_four_gear_sections_track_collecting():
     for key in COLLECTED_SECTIONS:
-        assert _keys(key) == [
-            "type",
-            "name",
-            "variant",
-            "description",
-            "links",
-            "collected",
-            "has_amount",
-            "amount_total",
-            "amount_collected",
-            "ng_reset",
-        ], key
         field = _field(key, "collected")
         assert field.column == "status", key
         assert field.options == (
@@ -432,6 +427,7 @@ def test_the_gear_sections_carry_an_amount_total_and_an_ng_reset():
             None,
         ), key
         assert total.default is None, key
+    for key in NG_RESET_SECTIONS:
         reset = _field(key, "ng_reset")
         assert (reset.label, reset.type, reset.column) == (
             "NG Reset",
@@ -439,12 +435,11 @@ def test_the_gear_sections_carry_an_amount_total_and_an_ng_reset():
             None,
         ), key
         assert reset.options == ("yes", "no"), key
-        assert reset.default == "yes", key
-        # Read only when it is the exception: "no" says something, the
-        # default "yes" does not.
-        assert reset.view_labels == (("no", "Won't Reset"),), key
-    for key in ("skills",):
-        assert "amount_total" not in _keys(key)
+        assert reset.default == "no", key
+        # Read only on a row that resets; "no" draws nothing.
+        assert reset.view_labels == (("yes", "Resets on NG"),), key
+    assert "amount_total" not in _keys("skills")
+    for key in ("skills", "materials"):
         assert "ng_reset" not in _keys(key)
 
 
@@ -465,7 +460,7 @@ def test_the_gear_sections_ask_whether_a_row_has_an_amount():
         assert has.personal is False, key
         for amount in ("amount_total", "amount_collected"):
             assert _field(key, amount).shown_when == ("has_amount", "yes"), key
-        for other in ("type", "name", "collected", "ng_reset"):
+        for other in ("type", "name", "collected"):
             assert _field(key, other).shown_when is None, key
 
 
@@ -474,7 +469,7 @@ def test_guide_resources_is_groupable_by_a_free_text_group():
     assert _keys("guide_resources") == ["group", "name", "description", "links"]
     group = _field("guide_resources", "group")
     assert (group.type, group.column, group.options) == (ns.FIELD_SELECT, "kind", ())
-    assert group.option_category is None
+    assert group.option_category == "Guide Resource Group"
     assert section.groupable_by == "group"
 
 
@@ -565,3 +560,58 @@ def test_no_section_defaults_every_field_it_has():
     for section in ns.NOTE_SECTIONS:
         if section.fields:
             assert any(f.default is None for f in section.fields), section.key
+
+
+# --- 套裝 Set ----------------------------------------------------------------
+
+
+def test_weapons_and_gear_carry_an_optional_free_text_set():
+    field = _field("weapons_and_gear", "set")
+    assert (field.label, field.type, field.column) == ("套裝 Set", ns.FIELD_TEXT, None)
+    assert field.required is False and field.personal is False
+
+
+def test_weapons_and_gear_may_be_read_grouped_by_set_instead_of_type():
+    section = ns.section_by_key("weapons_and_gear")
+    assert (section.groupable_by, section.set_groupable_by) == ("type", "set")
+    for other in ns.NOTE_SECTIONS:
+        if other.key != "weapons_and_gear":
+            assert other.set_groupable_by is None, other.key
+
+
+def _set_section(**overrides):
+    spec = dict(
+        key="t",
+        shape=ns.SHAPE_STRUCTURED,
+        label="T",
+        owners=("game",),
+        scope=ns.SCOPE_CATALOG,
+        fields=(
+            ns.NoteField(key="type", label="Type", type=ns.FIELD_SELECT, column="kind"),
+            ns.NoteField(key="name", label="Name", column="title"),
+            ns.NoteField(key="set", label="Set"),
+        ),
+        groupable_by="type",
+        set_groupable_by="set",
+    )
+    spec.update(overrides)
+    return ns.NoteSection(**spec)
+
+
+def test_set_groupable_by_is_accepted_beside_a_toggled_groupable_by():
+    ns._check_set_groupable_by(_set_section())
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"groupable_by": None},
+        {"always_grouped": True},
+        {"set_groupable_by": "name"},  # stored in a column
+        {"set_groupable_by": "type"},  # a select
+        {"set_groupable_by": "missing"},
+    ],
+)
+def test_set_groupable_by_refuses_what_it_cannot_group_by(overrides):
+    with pytest.raises(ValueError, match="set_groupable_by"):
+        ns._check_set_groupable_by(_set_section(**overrides))

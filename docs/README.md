@@ -2,6 +2,9 @@
 
 Last verified: 2026-12-13
 
+A long topic is an index page plus a folder of the same name: `api.md` lists its
+pages and `api/` holds them. Open the index, then the one page you need.
+
 Each file carries a `Last verified` line; if the code and a doc disagree, the
 code is right and the doc needs the fix.
 
@@ -22,6 +25,7 @@ code is right and the doc needs the fix.
 |---|---|
 | [business-logic/](business-logic/README.md) | what the system does: rules (R01–R18), data control (D1–D7), pages (P1–P4), access. The pages below say how it is built and point here |
 | [data-model.md](data-model.md) | every table, every column, links between tables, computed fields |
+| [migrations.md](migrations.md) | adding an Alembic revision, checking there is one head, fixing a fork |
 | [options.md](options.md) | every vocabulary: code enums (Tier 1), system options (Tier 2), people/studios (Tier 3), fixed constants |
 | [api.md](api.md) | every endpoint by router — method, path, auth, params, body, response |
 | [data-actions.md](data-actions.md) | Fill, Replace, Calculate All, Clean — end to end; Backup and Pull are [external-sources/google-sheets.md](external-sources/google-sheets.md) |
@@ -67,8 +71,8 @@ code is right and the doc needs the fix.
 |---|---|
 | [deployment-selfhost.md](deployment-selfhost.md) | **production, as it runs**: an HP ProDesk 600 G4 mini at home serving `media.cg1618.com` through a Cloudflare Tunnel — the machine, this app's container beside the platform's shared stack, how it recovers unattended, networking, storage, cost and off-box backups |
 | [setup-selfhost.md](setup-selfhost.md) | how that box is built, from an unopened used mini PC to a machine serving over HTTPS — every screen and every answer |
-| [../deploy/README.md](../deploy/README.md) | deploying, rolling back and disaster recovery |
-| [deployment-gcp.md](deployment-gcp.md) | **History.** The GCP deployment that existed and was removed; reviving it means building it again |
+| [deploy/README.md](../deploy/README.md) | deploying and rolling back |
+| [deploy/recovery.md](../deploy/recovery.md) | disaster recovery |
 | [logging.md](logging.md) | what this app writes to its log stream: the JSON line and its fields, the request id, how to read production, and the `%s`-not-f-string rule. Implements the platform's shared contract |
 | [testing.md](testing.md) | test layout, fixtures, how to run, what CI runs, known gaps |
 | [dependencies.md](dependencies.md) | every Python and npm package and why it is there |
@@ -82,6 +86,7 @@ code is right and the doc needs the fix.
 
 ## Conventions
 
+- No page over 3,000 words. A topic that outgrows it is split into a folder beside its index page.
 - One topic per file; a vocabulary or table lives in exactly one place and is linked from elsewhere.
 - Keys and values are quoted verbatim from code (`"Might Watch"`, `anime-movie`, `SPR 2025`).
 - When you change behaviour, update the doc in the same change and bump its `Last verified` line.

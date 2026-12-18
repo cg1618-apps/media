@@ -4,6 +4,12 @@ Last verified: 2026-12-12
 
 Rules: [R8](../business-logic/R08-fixed-choices-and-options.md#adding-options-and-aliases); genre tags in Fill and Replace: [D4](../business-logic/D4-autofill-fill-and-replace.md#what-fill-and-replace-pick-per-type).
 
+## Pages
+
+| Page | Holds |
+|---|---|
+| [Reviewing source values](aliases/review.md) | the Alias Review page: Map, New option, Block and Unblock; the alias editor and the Alias Conversion listing |
+
 ## What this is for
 
 The external sources name genres, themes, game modes and platforms in their
@@ -27,21 +33,17 @@ alternatives that were rejected, is
 
 ## The tables
 
-Every column is in [data-model.md](../data-model.md#vocabulary-and-configuration).
+Every column and index is in [data-model/vocabulary.md](../data-model/vocabulary.md#system_option_alias).
 
-- **`source_value`** - one row per value a source returned for an entry:
-  `media_id`, `media_type`, `source`, `kind`, `value`, `first_seen_at`,
-  `last_seen_at`. Unique on `(media_id, source, kind, lower(btrim(value)))`.
+- **`source_value`** - one row per value a source returned for an entry,
+  unique per entry, source, kind and value (ignoring case).
 - **`system_option_alias`** - one row per alias. A row with an `option_id` is
   a **mapped** alias: the source's value resolves to that option. A row with
   no option is a **block**: the value resolves to nothing. Its `source` is a
   source key or `all`, which names no source in particular
-  ([Resolution](#resolution)). One mapped row per
-  `(option, source, value ignoring case)` (`uq_system_option_alias_normalised`)
-  and one block per `(source, value ignoring case)`
-  (`uq_system_option_alias_blocked`).
+  ([Resolution](#resolution)).
 - **`system_option_alias_type`** - the media types an alias row is limited
-  to, mirroring `system_option_scope`. A row with none covers every type.
+  to. A row with none covers every type.
 - **`media_tag.alias_id`** - the alias that put a tag on an entry; `NULL` is
   a tag set by hand (or one Pull wrote, see [Backup and Pull](#backup-and-pull)).
 
@@ -152,9 +154,8 @@ ungated type.
 
 **One value in another field for one type.** There is no per-type routing of
 fields. When MAL's `Fantasy` should be `奇幻` in Genre Main on most types and
-in Genre Sub on one, that is two options - `奇幻` in Genre Main and `奇幻` in
-Genre Sub - and two aliases, the Genre Sub one limited to its type and the
-Genre Main one limited to the others. Each resolves on its own types only.
+in Genre Sub on one, that is two options, one per category, and two aliases:
+the Genre Sub one limited to its type, the Genre Main one to the others.
 
 ## Tagging: Fill and Replace
 
@@ -181,23 +182,20 @@ Game Platform keeps its family rule: the field is written through
 `replace_tags`, which adds a console's family whenever the console is there.
 
 **Fill asks for genres only where there are none.** Fill selects a media
-entry that has something to fill (`fill_eligible`). One without genres counts
-as having something to fill: anime, anime movie and manga with a `mal_id`, a
-MAL-linked book, a movie, TV show or cartoon with an `imdb_id`, and a game with
-an `igdb_id` are selected while `needs_source_values(db, media_id, media_type,
-source)` holds, and TMDB is asked for a movie, TV show or cartoon in the same
-case even when its columns are complete. It holds when
+entry that has something to fill (`fill_eligible`), and one without genres
+counts. This covers anime, anime movie and manga with a `mal_id`, a
+MAL-linked book, a movie, TV show or cartoon with an `imdb_id`, and a game
+with an `igdb_id`. TMDB is asked for a movie, TV show or cartoon in the same
+case even when its columns are complete. The test (`needs_source_values`)
+holds when
 
-1. **every field a source writes is empty** (`holds_any_tag`): Genre Main,
-   Genre Sub and Label, or on a game Game Genre, Game Theme, Game Mode, Game
-   Platform and Label. A tag in any of them, set by hand or by an alias,
-   means the media entry has its tags and the fetch would write none - the
-   same fields the tagging rule reads; **and**
-2. **no value of the source is recorded** for it. A recorded value means the
-   source has been asked and something waits on review.
+1. **every field a source writes is empty** (`holds_any_tag`, the fields
+   above), since otherwise the fetch would write none; **and**
+2. **no value of the source is recorded** for the entry. A recorded value
+   means the source has been asked and something waits on review.
 
-Otherwise the media entry falls back to the ordinary column checks. Fill keeps
-its per-type column checks as they are; only this clause reads the tags.
+Otherwise the media entry falls back to the ordinary column checks, which
+read no tags.
 
 ### Settled values are cleared
 
@@ -227,7 +225,7 @@ hold its genres. Two consequences are accepted:
 tag (above). The reviewed MAL and TMDB aliases themselves are data, set up by
 revision `a1l2iasetup3`, which tags the media entries that had recorded them
 as Map does
-([options.md](../options.md#tier-2-system-options)).
+([options/system-options.md](../options/system-options.md#tier-2-system-options)).
 
 ## Pending
 
@@ -252,117 +250,6 @@ Groups are ordered by source, kind, then most entries first. A gated type
 never appears: none is recorded. `pending_count(db)` is the number of groups,
 which the navigation's badge shows.
 
-## The Alias Review page
-
-`/alias-review` (`frontend/src/pages/admin/AliasReview.jsx`), listed under the
-**System** tab with the pending count as a badge on the row and on the tab.
-It asks `manage.options`, as `/api/aliases` does: super and the admin hold
-it. The page lists the pending values in one table per source and kind (`MAL
-genre`, `MAL theme`, `TMDB genre`, `IGDB genre`, ...), each row with the
-value, how many entries it was seen on (opening into links to them), their
-types and when it was last seen.
-
-Every row offers three actions. Each opens a form; **Preview** asks the server
-what the action would change (the same request with `preview: true`, which
-writes nothing) and shows it; the second confirm carries it out.
-
-### Map
-
-Alias the value to one or more **existing** options of one category
-(`map_value`). The form offers the categories the value's kind may land in
-and its source may alias into, starting at Genre Main for a MAL or TMDB value
-and at Game Genre or Game Theme for a game's, and the media types the alias
-covers - the category's, none selected being every one, the default unless
-the value is blocked somewhere, when it starts at the types it is pending on.
-A game category's alias has no type to choose. The form's **Source** starts
-at All wherever the category takes it, and offers the value's own source
-beside it where the category takes that: Genre Main and Genre Sub offer All
-and the MAL or TMDB value's source, Label offers All and the value's source,
-and a game category offers IGDB alone. An `all` alias tags the media entries
-that recorded the value under any source, except one whose own source has a
-row of the value covering its type; an alias of the value's own source tags
-only the media entries that source recorded it on.
-
-- **Refused** (422) when an option's category is not one the kind may land
-  in, when the category does not take the source or a chosen type
-  ([Sources and media types by category](#sources-and-media-types-by-category)),
-  or when the alias would cover a type the value is blocked on - a value
-  cannot be blocked and mapped on one type.
-- **Aliases**: each option gets an alias of `(source, value)` limited to the
-  chosen types. An option that already has that alias keeps it and gains the
-  types; one already covering every type stays so.
-- **Scopes**: an option whose scope names some types but not the type of an
-  entry it is about to tag gains that type, so the value is offered on the
-  entry's type from then on. The preview lists every addition. An option with
-  no scope rows is offered everywhere already and gains none.
-- **Tags**: every entry that recorded the value - in a kind allowed into the
-  option's category, of a covered type that has a field for it - is tagged
-  with the option, beside what it holds - whatever else the entry holds: the
-  review is a decision, not a fetch, and a hand-set tag is never touched. The preview counts the
-  tags it adds and the entries.
-
-### New option
-
-Create a value in a chosen category and map to it (`new_option`). The form
-starts the value at the source's spelling and the source at All where the
-category takes it, as Map's does. The option is created scoped to
-the types of the recorded entries it will tag, then everything Map does
-follows. Refused when the category already holds a value of that spelling,
-ignoring case (Map is the action for that), when the category may not take
-the kind, the source or a chosen type, or carries no aliases, and on a blocked
-type as Map is.
-
-### Block
-
-Make the value nothing on the chosen media types (`block_value`), whatever
-kind it comes as - a block is per `(source, value)`, not per kind. At least
-one type is required; the form starts at the types the value is pending on.
-A blocked value is dropped by every later fetch on those types and is no
-longer pending there. It may still be mapped on other types. A block of
-`all` blocks the value for every source that has no row of its own for it on
-the type; its cleanup reaches the tags the value's All aliases gave.
-
-Blocking runs its **cleanup** in the same request, in this order:
-
-1. **Tags** - every tag a mapped alias of the value gave
-   (`media_tag.alias_id` naming one of the value's aliases) to an entry of a
-   blocked type is removed. A tag set by hand carries no alias and is never
-   removed, even when it is the same option. The preview counts the tags and
-   entries.
-2. **Aliases** - every mapped alias of the value stops covering the blocked
-   types: one covering every type is limited to every other ungated type, one
-   limited to some has the blocked ones taken off, and one left covering
-   nothing is deleted. The preview lists each change.
-3. **The block** - the value's block row is created, or gains the types.
-
-**Unblock** (`unblock_value`) takes types off a block; the row goes when none
-is left. The value is pending again on those types wherever no alias maps it.
-Nothing is tagged until it is mapped.
-
-## The alias editor and the listing
-
-- **Add / Modify → System → Alias** (`forms/AliasTab.jsx`): pick a value of
-  an alias category and edit its aliases, each a source, the source's
-  spelling and the media types it is limited to (`forms/AliasPicker.jsx`; no
-  type chosen reads *every type*). The picker offers the category's sources
-  and types alone, a new row starting at the first source - All, or IGDB on
-  a game category, which shows no type chips. A stored source the category
-  no longer takes still shows, and saving it is refused. The save is the option's own `PUT`, which
-  keeps the alias rows that stay - matched by source and value ignoring case
-  - so the tags they gave keep their provenance. An alias on a type its value
-  is blocked on is refused with a 422 naming the value and the types. Below
-  it, **Blocked values** (`forms/BlockedAliases.jsx`, loaded when opened)
-  lists every block with its types - each type a button that unblocks it -
-  and blocks a value, of one source or of All, through the same preview and
-  confirm as the review page.
-- **Option forms** (Add and Modify → Options / Tags): the same alias
-  picker, with the same sources and type chips by category, appears for every
-  value of an alias category, Genre Main, Genre Sub and Label included.
-- **Alias Conversion** (`/aliases`, `pages/admin/Aliases.jsx`), read-only:
-  every value of each aliased category per source, each conversion with the
-  types it covers (*every type* when it is not limited), and a **Blocked**
-  table of every block with the types it is blocked on.
-
 ## Provenance
 
 `media_tag.alias_id` names the alias that added the tag; `NULL` is a tag that
@@ -376,16 +263,10 @@ from then on.
 
 ## Backup and Pull
 
-- **`System Option Alias`** carries a block as a row with a blank
-  `option_id`, and every row's types as a `media_types` cell holding a JSON
-  list (`[]` for every type). Pull matches a row by its option, source and
-  value ignoring case - a block's blank option matching the local block - and
-  then makes the row's types exactly the cell's (`replace_alias_types`). A
-  sheet without the column leaves the types as they are.
-- **`Source Value`** is a tab of its own, after every entry tab, citing the
-  entry by `media_id` (the same in every database). Its integer `id` is
-  minted per database, so Pull matches a row by `(media_id, source, kind,
-  value ignoring case)`. It is a child of every entry area in an area Pull.
+- **`System Option Alias`** carries blocks and mapped aliases, each with its
+  types, and **`Source Value`** is a tab of its own after every entry tab. How
+  Pull matches their rows is in
+  [google-sheets/tabs-catalogue.md](../external-sources/google-sheets/tabs-catalogue.md).
 - **`media_tag.alias_id` does not travel.** Tags travel as values in the
   entry tabs' tag cells; Pull writes them through `replace_tags`, which keeps
   the alias ids of the tags the local database already had and writes the

@@ -23,15 +23,11 @@ hook the platform calls to ask this app about its own schema, and
 - The machine itself: [docs/deployment-selfhost.md](../docs/deployment-selfhost.md).
 - Why this shape: [docs/notes/decisions/](../docs/notes/decisions/), from
   `2026-09-13-production-deployment.md` on.
+- Rebuilding the box from the off-box copies: [recovery.md](recovery.md).
 
 **`docker-compose.prod.yml` lives at the repository root, not in this
-directory.** Compose takes its project directory from the compose file's own
-location and loads `.env` from there, so the same file under `deploy/` would
-look for `deploy/.env` and interpolate every `${...}` to an empty string —
-while `env_file:` kept working, so the app would still start, with a blank
-database password. Nothing auto-loads it: Compose only picks up
-`docker-compose.yml` by default, and this app no longer has one — the
-development database is the platform's `docker-compose.dev-db.yml`.
+directory**, and must stay there:
+[why](../docs/deployment-selfhost.md#the-compose-file-sits-beside-the-env-it-reads).
 
 ## A deploy happens by itself
 
@@ -101,11 +97,10 @@ The frontend rebuilds, because that is the first stage of `dockerfile`.
 **The dumps live in `~/backups/media/`**, one directory per app, and **two
 files travel beside every dump**. `.revision` is the git sha; `.migration` is
 what `alembic_version` held at dump time, read out of the database by
-`deploy/migrations current`. They are not interchangeable: a git sha is not an
-Alembic revision id, and the rollback's downgrade needs the second. It is read
-from the database rather than worked out later from the first, because asking
-an image for its head answers what that image *knows* rather than what the
-schema *was* — and those diverge exactly when a rollback is happening.
+`deploy/migrations current`. The rollback's downgrade needs the second. It is
+read from the database rather than worked out later from the first, because
+asking an image for its head answers what that image *knows* rather than what
+the schema *was* — and those diverge exactly when a rollback is happening.
 
 ## `deploy/migrations` — what this app answers about its own schema
 
@@ -179,12 +174,11 @@ daily and watches for **drift** instead — `deploy/backup/drift.sh` compares th
 checkout's `HEAD` against `origin/main`. That also catches a deploy that failed
 silently, and a checkout that has wandered off `main`.
 
-**The six-hour window is measured from the oldest commit the box is missing**,
-not from the newest commit on `main`. The difference decides whether the check
-works at all: ageing the newest would restart the clock on every merge, so a box
-that had stopped deploying entirely would never alert as long as somebody merged
-more often than the window — active development hiding a dead runner, which is
-the exact failure this job exists to catch.
+**The six-hour window**, which stops an overnight merge alerting before its
+deploy has had a chance, **is measured from the oldest commit the box is
+missing**, not from the newest commit on `main`. Ageing the newest would restart
+the clock on every merge, so a box that had stopped deploying entirely would
+never alert as long as somebody merged more often than the window.
 
 If the box is **not behind** `main` but still differs — it holds commits `main`
 does not — there is no oldest-missing commit and no window that could ever
@@ -219,9 +213,8 @@ name, which is the loud case; a variable the application reads through
 
 ## The services, across two projects
 
-This repository runs **one** service. PostgreSQL and the tunnel are shared by
-every application on the box and belong to `cg1618-apps/platform`, checked out
-at `~/cg1618`.
+This repository runs **one** service
+([How it runs](../docs/deployment-selfhost.md#how-it-runs)).
 
 | Project | Service | What it is |
 | --- | --- | --- |
@@ -289,12 +282,10 @@ container by `env_file:`, so anything left in this one is given to the web
 application; the tunnel's identity and the database superuser have no business
 there.
 
-**`COMPOSE_PROJECT_NAME` names the volume**, so it decides which database the
-stack sees. Compose otherwise derives it from the directory, and a checkout
-moved or cloned under another name would come up on a brand-new empty volume
-while the real data sat in the old one — which looks exactly like data loss.
-It is `media` here, matching `media.cg1618.com`, and the development
-machines pin the same value for the same reason.
+**`COMPOSE_PROJECT_NAME` names this app's compose project**, and is pinned for
+the reason in
+[The project name is pinned](../docs/deployment-selfhost.md#the-project-name-is-pinned).
+It is `media` here, matching `media.cg1618.com`.
 
 Plus the third-party API keys, which are account credentials rather than
 per-environment secrets and are reused from a dev machine: `TMDB_API_KEY`,
@@ -354,13 +345,10 @@ migration that caused the problem.
    **Without `--build` the rollback does not roll anything back.** `git
    checkout` reverts the source on disk, but the application code the container
    runs is baked into `media-app:local`, and plain `up -d` happily reuses that
-   image. You get old data running under new code — which is the exact failure
-   the warning above describes, arrived at by following the procedure meant to
-   avoid it.
+   image. You get old data running under new code.
 
-   It fails silently: the site stays up, the row counts look right, nothing
-   complains. On a rollback that mattered, `alembic upgrade head` would then
-   re-apply the migration being escaped.
+   It fails silently: the site stays up, the row counts look right, and
+   `alembic upgrade head` re-applies the migration being escaped.
 
    **Verify it took**, because "the site is up" proves nothing about which code
    is serving. Pick a source file you know differs between the two revisions —
@@ -391,139 +379,15 @@ way.
 
 ## Disaster recovery from R2
 
-**This is a different operation from rollback.** Rollback reverses a bad
-deploy using a local dump that still exists on the box's own disk. This
-rebuilds the box from copies that were never on it — the disk itself, or the
-dumps in `~/backups/` alongside it, is gone or untrusted.
-
-**Walked end to end**, against a scratch stack on the box: dump fetched from
-R2, restored with the script below, application started against the restored
-database and served real rows. What it has not been run against is an actual
-loss, where the box itself is gone and `.env` is being retyped from a password
-manager. Steps 1 and 8 are the parts that rehearsal cannot exercise.
-
-To rehearse it again without touching production, see
-[Rehearsing it](#rehearsing-it) below.
-
-1. Get the two files this needs onto the box being recovered onto:
-
-   - `~/.config/rclone/rclone.conf` with the `[r2]` remote (see
-     [docs/setup-selfhost.md](../docs/setup-selfhost.md)), plus `rclone`
-     itself — this is what reaches the dumps at all.
-   - `~/media/.env`, written by hand per [`.env`](#env) above.
-     `restore.sh` reads `POSTGRES_USER` and `POSTGRES_DB` from it, and the
-     stack cannot start without it.
-
-   **`.env.backup` is not needed for a restore.** `restore.sh` loads only
-   `.env`; the R2 credentials for *this* procedure live in `rclone.conf`.
-   Recreate `.env.backup` afterwards, when the scheduled jobs are put back —
-   they will not run without it, and `install.sh` refuses to run without it.
-2. Pick a dump:
-
-   ```bash
-   rclone lsf r2:<bucket>/db/daily
-   ```
-
-3. Bring it down:
-
-   ```bash
-   rclone copyto r2:<bucket>/db/daily/<name>.dump /tmp/<name>.dump
-   ```
-
-4. Stop the app so `create_all` at import cannot collide with the restore:
-
-   ```bash
-   docker compose -f docker-compose.prod.yml stop app
-   ```
-
-5. Restore with the same script the weekly drill runs, not a hand-typed
-   `pg_restore`:
-
-   ```bash
-   deploy/backup/restore.sh --dump /tmp/<name>.dump --into production --confirm
-   ```
-
-6. Bring the images back:
-
-   ```bash
-   rclone copy r2:<bucket>/covers static/covers
-   rclone copy r2:<bucket>/library static/library
-   ```
-
-7. Start everything:
-
-   ```bash
-   docker compose -f docker-compose.prod.yml up -d
-   ```
-
-8. **Rotate both passwords afterwards**, the same as the [`.env`](#env) restore
-   notes above require — the restored dump carries whatever credentials were
-   live when it was taken.
-
-### What the walk-through turned up
-
-- **Step 4 stops `app` only.** `db` must stay up — it is what `restore.sh`
-  executes `pg_restore` inside, and it belongs to the platform's project, so it
-  is untouched by anything done in this one. Stopping the whole stack leaves
-  nothing to restore into.
-- **The guard prints what it is about to destroy before it acts**, as row
-  counts. On a real recovery that line is how you confirm the target is the
-  database you meant. Against an empty scratch database it printed `(0 rows)`,
-  which is the shape to expect when recovering onto a fresh box.
-- **`/api/system/health` answers 200.** It does not exist — the catch-all route
-  serves the SPA for any unmatched path, which is also why no service in
-  `docker-compose.prod.yml` has an app healthcheck. Do not use an HTTP 200 on an
-  arbitrary path as evidence the application came up. Check `Content-Type`:
-  the real API answers `application/json`, the catch-all answers `text/html`.
-  `/api/health` — the path `apps.yml` registers — is the one the platform
-  probes, and it opens a database session rather than serving a file.
-- **`/openapi.json` is the honest liveness check** if you are looking by hand.
-  It is served by FastAPI itself rather than the catch-all, so a route count
-  coming back proves the application loaded rather than that a file was served.
-
-### Rehearsing it
-
-The whole procedure can be run against a scratch stack that is incapable of
-touching production, because `lib.sh` honours `REPO_DIR`. Point it at a
-directory holding its own compose file and `.env`:
-
-```bash
-mkdir -p ~/rehearsal/static/covers ~/rehearsal/static/library
-cd ~/rehearsal
-cp ~/media/docker-compose.prod.yml ~/media/.env .
-sed -i 's/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=rehearsal/' .env
-```
-
-Then edit the copied compose file to bind the app to loopback,
-`127.0.0.1:8001:8000`, so nothing reaches the LAN. The tunnel is not in this
-file to remove — it belongs to the platform's project and a rehearsal never
-starts a second one.
-
-**Verify the project name before creating or destroying anything.** The project
-decides which volume Compose uses, so a wrong one aims `down -v` at production's
-data:
-
-```bash
-docker compose -f docker-compose.prod.yml config --format json \
-  | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])'
-  # must print: rehearsal
-```
-
-Bring up its database, then run the ordinary steps 2, 3 and 5 above with
-`REPO_DIR=$HOME/rehearsal` in front of `restore.sh`. Tear down with
-`docker compose -f docker-compose.prod.yml down -v` after re-checking the
-project name.
-
-Restoring `covers/` is worth skipping in a rehearsal — it is 283 MB over a
-metered connection and uses the same `rclone copy` the weekly sync already
-proves. `library/` is worth restoring every time: it is small, and it is the
-one store nothing can re-fetch.
+Rebuilding the box from the off-box copies, when its own disk is gone or
+untrusted, is [recovery.md](recovery.md). It is a different operation from the
+rollback above.
 
 ## What this does not protect against
 
 A migration that is wrong in a way nobody notices for a week. By then every
 deploy dump either predates the damage uselessly or postdates it. That is what
-the nightly off-box backup — see [Backups](../docs/deployment-selfhost.md#backups)
+the nightly off-box backup — see [Backups](../docs/deployment-selfhost/backups-and-deploys.md#backups)
 — is for.
 
 ## Rehearsing the deploy itself
@@ -539,7 +403,5 @@ are not interchangeable:
   to answer. Only a deploy that *adds* a revision tests whether the right
   downgrade target was chosen.
 
-Write whatever a rehearsal turns up into this file **as it actually ran**. The
-rollback procedure here was wrong once in a way only executing it revealed, and
-the backup work found four defects on this box that were invisible from a
-Windows machine.
+Write whatever a rehearsal turns up into this file **as it actually ran**: a
+procedure can be wrong in a way only executing it reveals.

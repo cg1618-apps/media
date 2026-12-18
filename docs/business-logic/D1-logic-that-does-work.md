@@ -149,7 +149,7 @@
 ### Setting the current season
 
 - Shows the stored value, or "Not Set" when none is stored or it cannot be loaded
-- Pickers start at the season after today (Winter / Spring / Summer / Fall + year)
+- Pickers start at the stored season, or at the one Next would set when none is readable (Winter / Spring / Summer / Fall + year)
 - Pressing Set
     1. Season and year both needed, else yellow toast "Please select a season and type a year."
     2. Saves the value (R6)
@@ -165,4 +165,4 @@
 - Base rate: no input box
 
 1. Browser checks: each filled box > 0, else "\<CODE\> needs a rate greater than zero."; at least one, else "Enter at least one rate."
-2. Toast "Exchange rates updated."; any refusal → "Failed to save exchange rates"
+2. Toast "Exchange rates updated."; a refusal → the server's reason, or "Failed to save exchange rates" when it gives none

@@ -381,13 +381,16 @@ def test_ng_reset_clears_only_the_viewers_resettable_values(
 ):
     a = alice_and_bob
     resets = _row(db, owner_user, game, "items", title="Flask", fields={"ng_reset": "yes"})
+    # A row stored without ng_reset reads as its default, no.
     unset = _row(db, owner_user, game, "weapons_and_gear", title="Sword")
     kept = _row(db, owner_user, game, "collectibles", title="Key", fields={"ng_reset": "no"})
+    # 素材 Materials has no ng_reset: a new cycle never clears it.
+    material = _row(db, owner_user, game, "materials", title="Iron Ore")
     enemy = _row(db, owner_user, game, "enemies", title="Malenia")
     stat = _row(db, owner_user, game, "stats_and_points", title="Vigor")
     elsewhere = _row(db, owner_user, other_game, "items", title="Gourd")
     alice = a.as_("alice")
-    for note in (resets, unset, kept, elsewhere):
+    for note in (resets, unset, kept, material, elsewhere):
         assert _mark(alice, note, collected="collected", amount_collected="4").status_code == 200
     assert _mark(alice, enemy, beaten="beaten").status_code == 200
     assert _mark(alice, stat, my_value="40").status_code == 200
@@ -398,14 +401,18 @@ def test_ng_reset_clears_only_the_viewers_resettable_values(
         "/api/notes/ng-reset", json={"owner_type": "game", "owner_id": str(game.system_id)}
     )
     assert r.status_code == 200, r.text
-    assert r.json() == {"cleared": 3}
+    assert r.json() == {"cleared": 2}
 
     alice_user, bob_user = a.user("alice"), a.user("bob")
     assert _stored(db, alice_user, resets) is None
-    assert _stored(db, alice_user, unset) is None
     assert _stored(db, alice_user, enemy) is None
-    # ng_reset "no", a value the reset does not touch, another owner, another user.
-    assert _stored(db, alice_user, kept) == {"collected": "collected", "amount_collected": "4"}
+    # ng_reset "no", or unset, a section with no NG reset, a value the reset
+    # does not touch, another owner, another user.
+    for untouched in (unset, kept, material):
+        assert _stored(db, alice_user, untouched) == {
+            "collected": "collected",
+            "amount_collected": "4",
+        }
     assert _stored(db, alice_user, stat) == {"my_value": "40"}
     assert _stored(db, alice_user, elsewhere) == {"collected": "collected", "amount_collected": "4"}
     assert _stored(db, bob_user, resets) == {"collected": "skip"}

@@ -1,6 +1,6 @@
 # Not needed note sections are the game's, set in the Modify tab's cards
 
-How the marks behave is [systems/notes.md](../../systems/notes.md#not-needed-sections);
+How the marks behave is [systems/notes/groups.md](../../systems/notes/groups.md#not-needed-sections);
 this file keeps why they are built this way.
 
 ## A JSONB column on the game's own table

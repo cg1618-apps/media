@@ -1,0 +1,177 @@
+# Access: roles, modes and visibility
+
+## Roles and permissions
+
+### Roles and what each may do
+
+- Five fixed roles; none created or deleted; its role's permissions decide what an account may do; its mode decides which media entries it sees
+- Guest: everyone not signed in; always in Safe
+- Shared: one login for several people (shared-normal, shared-borderline); recreated on every start if missing, with an unusable password until the admin sets one; role put back to shared on every start; a missing mode put back to its seeded one
+- Admin: the one installation account; never reads or writes the catalogue; has no mode, so reaches no media entry even through a page that forgot a check (a mode given to it removed on the next start); never the installation owner; files no requests; holds no feature switch
+- Locked permissions (Always / Never in the table) re-applied on every start; adjustable ones given at start only to a role holding none, so a removed one is not handed back
+- Feature switches (quotes and memes, favourites, music status, mod status): per account, off on every new account
+- Requests belong to the account that filed them: everyone signed in to a shared account sees its requests; besides the author, only holders of Handle requests (super, admin account) see them
+- "Is admin" on the site = may edit the catalogue (Manage catalogue permission): true for super, false for the admin account
+- Table cells: Always / Never → locked; On / Off; adjustable → the role's starting value, changeable on /roles
+
+| Permission | Guest | Shared | User | Super | Admin |
+|---|---|---|---|---|---|
+| Nine ordinary media types | On; adjustable | On; adjustable | On; adjustable | Always | Never |
+| Search | Off; adjustable | Off; adjustable | On; adjustable | Always | Never |
+| Studio, publisher, person, character pages | Off; adjustable | Off; adjustable | Off; adjustable | Always | Never |
+| Random Picker, Statistics | Never | Always | Always | Always | Never |
+| Own list, own personal notes | Never | Never | On; adjustable | Always | Never |
+| Own requests | Never | Always | Always | Always | Never |
+| Own password | Never | Never | Always | Always | Never |
+| Manage catalogue | Never | Never | Never | Always | Never |
+| Run pipelines, handle requests | Never | Never | Never | Always | Always |
+| Announcements, options, images, resources | Never | Never | Never | Always | Always |
+| Manage authorization | Never | Never | Never | Never | Always |
+| H-Comic, H-Game, Hentai | Never | Never | Always (Unrestricted only) | Always (Unrestricted only) | Never |
+
+| Role | Open-request limit | Feature switches it may hold |
+|---|---|---|
+| User | 15 by default; adjustable per account | Quotes and memes, favourites, music status, mod status |
+| Shared | 10 by default; adjustable per account | None |
+| Super | None | Quotes and memes, favourites, music status, mod status |
+| Admin | Files no requests | None |
+
+### Editing a role's permissions (/roles)
+
+- /roles: Manage authorization permission only
+- Each role: its permissions, how many accounts hold it; locked permissions drawn as disabled boxes
+- Save a role's permissions
+    1. Unknown permission names → refused
+    2. Removing a locked-on or adding a locked-off permission → refused ("The \<Role\> role always holds …" / "can never hold …")
+    3. The role's whole permission set replaced by what was sent
+    4. Takes effect on every holder's next request
+- Name, description, order editable; no role added or removed; Manage authorization's description makes no claim that Run pipelines can rewrite accounts (Pull skips account and label tabs without Manage authorization)
+- Content labels and restricted sources are not role permissions; they belong to modes
+
+### What the browser is told, and which pages each role sees
+
+- Sent to the browser on load: username, role, permissions, visible gated types, features, current mode, modes you may switch to; content labels never sent
+- Each page and nav row is shown by: a permission, any one of several permissions, a feature switch, or a gated type; never by a role name
+- A page you may not open: signed in → home; signed out → login
+- The browser only hides; the server refuses on its own
+- Two places in the browser decide: page route guards and the nav menu; a change to what a permission means is made in both
+- Guide tab hidden from holders of Manage catalogue or Manage authorization
+- A tab left with no row the viewer may see is not drawn
+- Library tab, Seasonal, Future Releases: any one of the nine ordinary media types (the admin account holds none)
+
+| Page or nav row | Guest | Shared | Member | Editor | Admin account |
+|---|---|---|---|---|---|
+| Library tab (nine ordinary types, groups) | Yes | Yes | Yes | Yes | No |
+| Studio, Publisher, Person, Character libraries | Off; adjustable | Off; adjustable | Off; adjustable | Yes | No |
+| Search | Off; adjustable | Off; adjustable | Yes | Yes | No |
+| Seasonal, Future Releases | Catalogue version | Catalogue version | Own version | Own version | No |
+| Statistics, Random Picker | No | Catalogue version | Own version | Own version | No |
+| Plan, Completions, Settings | No | No | Yes | Yes | No |
+| Requests (My requests), Report a problem | No | Yes | Yes | Yes | No |
+| Back up button, role chip in the header | No | No | No | Yes | Yes |
+| Quotes, Memes | No | No | Switch | Switch | No |
+| Relations, Orders editors | No | No | No | Yes | No |
+| Entry tab: Add, Modify, Delete, Form Defaults, Picker Defaults | No | No | No | Yes | No |
+| Images | No | No | No | Yes | Yes |
+| Note tab: Resources, System Options, Content Labels, Business Logic, External APIs, Alias Conversion | No | No | No | Yes | Yes |
+| System tab: Control Center, Data History, 待補充, Inbox | No | No | No | Yes | Yes |
+| Admin tab: Users, Roles, Access Modes | No | No | No | No | Yes |
+| Guide | Yes | Yes | Yes | No | No |
+| Restricted tab (H-Comic, H-Game, Hentai) | No | No | Unrestricted only | Unrestricted only | No |
+
+- Table cells: Off; adjustable → off by default, can be turned on per role (roles table above); Catalogue version → without the viewer's own list data; Own version → with it; Switch → only with the quotes-and-memes feature switch on
+- Without the permission to view studio, publisher, person or character pages → those names read as plain text on every page; the character permission also covers identities and the Characters tab on franchise and series pages
+- Personal parts of a page (status, progress, my rating, plan flags, ownership filters and columns; tracker card; personal fields and rows; Weights tab) drawn only with the Own list permission; without it, the page's catalogue version
+- Catalogue version of Seasonal, Future Releases, Statistics: never asks for per-user data
+- Control Center
+    - Needs manage.pipelines, held by: the admin account (always) and every super-role account (cannot be switched off); user, shared, guest roles never
+    - Navigation bar: System tab (Control Center, Data History) drawn only with manage.pipelines
+    - /system, /data-history without manage.pipelines: signed in → home; signed out → login
+    - Server refuses every Control Center action without manage.pipelines, whatever the page shows
+    - No action is limited by the access mode: every pipeline reads and writes the whole catalogue, including media entries the mode hides
+    - Panels with their own permission: Pending Registrations ([Access](../access.md#approving-or-declining-a-registration-pending-registrations-on-system)); Announcement & Notes (manage.announcements)
+    - H-Comic, H-Game, Hentai buttons listed only for a session that may see the type
+    - Backup: needs the pipelines permission (manage.pipelines) only, not the authorization permission (admin.authz: accounts, roles, labels)
+    - Pull All without admin.authz: Users, Content Label and the four label link tabs skipped, named in Details, row stays Success
+    - Calculate & Fix pop-ups: gated rows the session may not see left out by the server, Check & Download Covers' missing covers included
+- External APIs page
+    - Needs manage.options (admin and super)
+    - A gated type the session may not see is left out, and so is a service feeding only hidden types (DLsite)
+
+## Modes and visibility
+
+### Access modes: which media entries each shows, switching between them
+
+| Shows | Safe | Normal | Borderline | Unrestricted |
+|---|---|---|---|---|
+| Unlabelled media entries | Yes | Yes | Yes | Yes |
+| Restricted source list | No | Yes | Yes | Yes |
+| NSFW, 輕微色情 (ecchi) | No | Yes | Yes | Yes |
+| 擦邊肉番 (erotica) | No | No | Yes | Yes |
+| H-Comic, H-Game, Hentai | No | No | No | Yes |
+
+- Ceiling and default per account (default never above ceiling); a session lands in the default and may switch to any mode at or below the ceiling
+- New account on /users: Normal / Normal; approved registration: the chosen pair
+- Denials: the admin may deny an account single labels or the restricted sources; they subtract in every mode it uses; only what the ceiling shows can be denied (else refused); lowering a ceiling drops denials it no longer shows
+- Switcher drawn only for an account with more than one mode open to it; asks no permission
+- Pick a mode in the switcher
+    1. Signed out → "Sign in to change access mode."
+    2. Above the ceiling, or unknown → not found
+    3. Chosen mode shows anything the current mode does not (after denials) → password asked; wrong or missing → "Widening an access mode needs your password."; narrowing is free
+    4. Back to the default → switch cleared
+    5. Switch wider than the default lasts 60 minutes (never past the login); ends when the browser closes; the page reloads itself when it runs out
+    6. Switch narrower than the default lasts as long as the login or the browser
+    7. The page reloads in full
+- Ceiling lowered below the switched-to mode → switch dropped; the session falls back to the default, clamped to the new ceiling
+- Signed in with no mode (the admin account) → no media entry at all
+- /access-modes (Manage authorization permission): name, description, order editable; what each mode shows fixed in code
+
+### Content labels and gated types: who sees what
+
+- A media entry is visible when the role holds its media type AND neither it nor any group above it carries a label the session's mode lacks
+- A group's labels hide everything under it, worked out on every read: collection → its franchises, their series, all media entries; franchise → series, media entries; series → media entries; moving a media entry to another group changes what hides it at once
+- No role exempt: a super in Safe sees only unlabelled media entries
+- Gated types: every media entry carries the type's own label, shown only in Unrestricted
+    - A session that cannot see a gated type is not told it exists: no nav row, route, picker option, search tab, statistics chip, option category, person role or franchise type that exists only for it
+    - Opening a gated page anyway: signed in → home; signed out → login
+- Hidden reads as missing everywhere: a hidden media entry, group, cover, book unit or label assignment answers as a missing one, writes naming it included
+- Records shared by many media entries (people, characters, studios, publishers, vocabulary values): hidden when they have connections and every connection is hidden; no connection → visible
+    - Connection: a credit, casting, tag or source on a media entry (hidden when the media entry is label-hidden), or a scope naming a gated type the session cannot see
+    - A missing media-type permission does not hide a connection (a guest without games still sees a person credited only on games)
+    - People, studios, publishers carry a content rating, no labels; it hides the record above the session's mode; never reveals what connections hide; it does not spread to their media entries
+    - No resolved mode → treated as Safe
+- /content-labels reference page: Manage authorization or Manage catalogue permission
+
+### Who sees what, per record type
+
+- **Media entries**
+    - Modify: media entry not visible to the session → not found
+- **People, characters, studios, publishers**
+    - Saving the cast: editors only; media entry the editor cannot see → refused as not found
+    - Membership or affiliation whose other side is hidden from the viewer → never shown, left out of lists
+    - Rating (character, identity, person, studio, publisher): members only
+    - Merging two duplicate records: editors only
+- **Relations between media entries**
+    - Relation kinds: seen by anyone who sees the media entry; added, changed, removed by editors only
+    - Editing relations on the canvas (/relations): editors only
+    - Relations implied by a chain of links (media entry pages): chained row dropped when the media entry it reaches or any media entry on its chain is hidden from the viewer; chains walked through visible media entries only
+- **Related companies, franchises and series (related records)**
+    - Never makes a hidden record visible; lists and the "has relation" count omit records the viewer cannot see
+- **Orders and plan**
+    - Building an order by hand (/orders): editors only
+    - Reading an order, hand-built or built-in: steps of media entries hidden from the viewer dropped (guide, follow progress, skip); the reply after a reorder filtered the same way
+    - Order whose owning collection, franchise or series is hidden from the viewer → reads as missing (owner page, /order page); same for that owner's relations graph
+    - Built-in order whose media type the viewer's role lacks or mode hides → hidden
+    - Following an order: members only; owner hidden in the viewer's current access mode → follow kept, not listed
+    - Plan page (/plan): members only; tabs of gated types only for a session that may see the type
+- **Game copies, prices, exchange rates**
+    - Game copies shown and the ownership filter: viewer's own copies only; guest sees none
+    - Control Center game price checks: needs the manage.pipelines permission; read the installation owner's copies, not the caller's
+    - Exchange rates: read by everyone; saved with the manage.pipelines permission
+- **Notes**
+    - Catalogue sections (備註 Remark and most others): editors write
+    - Personal sections (個人筆記, reviews, highlights, todos, Saves, NG+ Goals, Questions …): members and editors, own rows only; another account's row → not found
+    - Mixed sections (優點, 缺點, 優缺點, 武器&裝備, 道具, 收集物, 敵人, 角色, 地理, 配裝&流派, 隊伍組成, 攻略資源, Resources): editors write catalogue rows; members write their own rows (marked Mine) beside them
+    - Quotes and Memes sections: accounts with the switch; written by editors
+    - Guest: no personal section; admin account: no write control
+    - My value on a catalogue row: members and editors; music / mod statuses also need their feature switch

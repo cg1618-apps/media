@@ -17,7 +17,7 @@
 
 1. Media entry not found → 404 (not found)
 2. Read each source's id out of the media entry's links (MAL id from the MAL link, …)
-3. Fetch from the type's sources in order (table below; what each source writes: tab A)
+3. Fetch from the type's sources in order (table below; what each source writes: [external-sources](../external-sources/README.md))
 4. Post-processing (D3); Anime: then previous-episode counts (D1)
 5. Save (commit)
 6. Run the type's Sync (table below): Sync: Anime rebuilds seasonal rows; most others add new values to the system options
@@ -115,7 +115,7 @@
 ## What Fill and Replace pick (per type)
 
 - Each row: Fill picks the media or entity entry when it has what "Fill needs" says and any one field of the row is empty; Replace picks every media entry with the id or link in its column, whatever is empty
-- Replace overwrites only what its column names, with the source's value; every other field is written only when empty, by Fill and Replace alike (full list per source: tab A)
+- Replace overwrites only what its column names, with the source's value; every other field is written only when empty, by Fill and Replace alike (full list per source: [external-sources](../external-sources/README.md))
 - Genre tags: Fill and Replace alike write them only to a media entry whose tag fields are all empty; one tag in any field, set by hand or by a source, and no source writes a tag to any field
 - Empty: blank, an empty list, or a date short of a day; 0 is a value
 - Not counted as empty:
@@ -146,7 +146,7 @@
 | TV Show | IMDb id; TV or no airing type | airing status, release date, IMDb rating, IMDb series rating, episodes, runtime, cover | IMDb rating, IMDb series rating | IMDb id or link |
 |  | IMDb id; any other airing type (Special) | release date, IMDb rating, cover | IMDb rating |  |
 |  | IMDb id | genres (TMDB) | genre tags, only when every tag field is empty |  |
-| Cartoon | IMDb id; TV | as TV Show, TV | as TV Show, TV | Movie / TV + IMDb id or link |
+| Cartoon | IMDb id; TV | as TV Show, TV | as TV Show, TV | IMDb id or link |
 |  | IMDb id; Movie | airing status, release date, IMDb rating, runtime, cover | IMDb rating |  |
 |  | IMDb id; any other airing type | as TV Show, Special | as TV Show, Special |  |
 |  | IMDb id | genres (TMDB) | genre tags, only when every tag field is empty |  |
@@ -219,6 +219,6 @@
 
 - Comic Vine (~200 requests / hour) used up: Fill Comic stops, the remaining media entries named as skipped; Autofill skips with a warning
 - Steam store (~200 requests / 5 min) used up: Fill / Replace Game, H-Game stop, the remaining media entries named as skipped; Autofill skips Steam with a warning
-- OMDb (1000 requests / day, counted per server process) used up: Fill / Replace Movie, TV Show, Cartoon stop, the remaining media entries named as skipped; Autofill skips OMDb with a warning; never waited out
+- OMDb (1000 requests / day, counted in the database) used up: Fill / Replace Movie, TV Show, Cartoon stop, the remaining media entries named as skipped; Autofill skips OMDb with a warning; never waited out
 - Every other source: paced, never stops a run
 - Media entries skipped for a used-up limit: named in the closing status line and counted in the log row's Details; the row Partial

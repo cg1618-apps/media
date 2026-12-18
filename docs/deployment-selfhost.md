@@ -24,6 +24,13 @@ rejected — is in [notes/decisions/](notes/decisions/README.md), chiefly
 [2026-09-13-production-deployment.md](notes/decisions/2026-09-13-production-deployment.md).
 
 
+## Pages
+
+| Page | Holds |
+|---|---|
+| [The machine and its storage](deployment-selfhost/machine.md) | the drive, firmware, capacity, running cost |
+| [Backups and deploying](deployment-selfhost/backups-and-deploys.md) | dumps, off-box copies, what a merge to `main` does |
+
 ## The decision
 
 | Question | Answer | Why |
@@ -32,78 +39,11 @@ rejected — is in [notes/decisions/](notes/decisions/README.md), chiefly
 | Which box? | **HP ProDesk 600 G4 Desktop Mini** — i5-8500T, 16 GB, 512 GB SSD. Bought used, NT$5,680. | x86, so every Docker image works unmodified (no arm64 surprises). Six cores and 16 GB leave room for the other small projects this box is meant to absorb. |
 | Why used? | New was worse value in 2026 | DRAM and NAND are in a historic spike — DDR5 up 400-500% year-over-year, NAND roughly doubled. A *new* N150 box with 16 GB / 256 GB was NT$12,990-19,825, more than double this machine's price for less CPU. Buying used bought the RAM and SSD at pre-spike prices. |
 | How is it reached? | **Cloudflare Tunnel** (`cloudflared`) | Outbound-only connection, so no port forwarding, no static IP, and it works even behind CGNAT. Free HTTPS, and the home IP is never exposed. |
-| Under what name? | **`cg1618.com`**, bought through Cloudflare Registrar — see [The domain](#the-domain) | The DNS has to live at Cloudflare for the tunnel anyway, and Cloudflare sells at cost with no renewal markup. One domain covers every project via subdomains. |
+| Under what name? | **`cg1618.com`**, bought through Cloudflare Registrar | [The domain](#the-domain) |
 
 Raspberry Pi, NAS, VPS and a new N100/N150 mini PC were all considered and
 rejected during the survey; a VPS at ~US$5-7/month remains the honest fallback
 if home hosting turns out to be a chore.
-
-## The machine
-
-**HP ProDesk 600 G4 Desktop Mini**, bought used 2026-09-08 from Better 3C
-二手倉庫 (高雄) via [Shopee](https://shopee.tw/product/7123416/22021629456) for
-**NT$5,680**, 免運, 蝦皮安心退.
-
-| | |
-| --- | --- |
-| **CPU** | Intel Core i5-8500T — 6C/6T, 2.1 GHz base / 3.5 GHz turbo, 35 W TDP, Coffee Lake, UHD 630 |
-| **RAM** | 16 GB DDR4 SO-DIMM as **2 × 8 GB, both slots occupied** — Kingston `9905700-012.A00G`, DDR4-2667 running at its rated 2667, dual channel (DIMM1 on channel B, DIMM3 on channel A). Official maximum is 32 GB, so that upgrade **replaces both sticks** rather than adding one. |
-| **Storage** | 512 GB **SATA** SSD — Transcend `TS512GSSD370S`, 477 GB usable, on the DM SATA connector. **Not NVMe**, so it appears as `/dev/sda` under Linux and tops out around 550 MB/s. |
-| **Storage expansion** | 2× M.2 PCIe x4 (2280/2230). The boot SSD is on the DM SATA connector, so both should be empty — not confirmed, since the case has not been opened |
-| **WLAN slot** | 1× M.2 PCIe x1 2230, holding an Intel **Dual Band Wireless-AC 8265** (WiFi MAC `F8-34-41-B1-EF-E5`, Bluetooth on the same card) |
-| **Network** | Intel **I219-LM** Gigabit Ethernet (1× RJ-45), MAC `B0-5C-DA-34-A2-0C` |
-| **Video** | 2× DisplayPort 1.2 + one configurable port; a DP→HDMI adapter was included |
-| **USB** | 3× USB 3.1 Gen 1, 3× USB 3.1 Gen 2, 1× USB 3.1 Gen 2 Type-C (front) |
-| **Other** | Optional RS-232 serial (rear), headphone jack, front combo audio |
-| **Chassis** | 1 L Desktop Mini |
-| **Shipped with** | 原廠變壓器, 滑鼠, DP→HDMI 轉接頭, internal WiFi card, Windows 10 Pro |
-
-The Windows licence is irrelevant — this box runs Linux. The proprietary
-barrel-plug 變壓器 being included is the accessory that actually mattered;
-these are awkward to replace.
-
-### Condition of the drive
-
-The SSD is used and holds the only copy of `static/library/`, so its wear
-numbers are the ones worth keeping. Read with CrystalDiskInfo:
-
-| | |
-| --- | --- |
-| Health / temperature | 良好 **97 %**, 25 °C idle |
-| Power-on hours | **4,325 h** — roughly six months of continuous use, far short of the ~20,000 h that marks a well-used drive |
-| Power cycles | 1,049 |
-| Host writes / NAND writes | 21,610 GB / 55,150 GB (write amplification ≈ 2.6) |
-| Reallocated sectors, uncorrectable errors | **0 / 0** |
-| Firmware | O0919A |
-
-This is the baseline to compare later readings against; the same numbers in
-`smartctl` form are taken in [step 9](setup-selfhost.md#step-9--finish-the-hardware-checks).
-
-### Firmware and disk state as delivered
-
-- **SATA mode is already AHCI** (`Intel(R) 300 Series Chipset Family SATA AHCI
-  Controller`), not RAID / Intel RST, so the change in
-  [step 3](setup-selfhost.md#step-3--bios-settings) is a confirmation rather than an edit.
-- **Virtualisation (VT-x) is enabled** in firmware.
-- **Serial `8CC0201TF9`**, **product number `2YE28AV`** — the product number is
-  what HP's support and spare-parts lookups want. The chassis label and
-  `Win32_BIOS` report the same serial, so the board is the one the case was
-  built with. `AV` marks a configure-to-order unit, which is why the memory is
-  Kingston rather than HP-branded.
-- **BIOS `Q22 Ver. 02.35.00`, dated 2026-07-28 — the current release.** HP lists
-  02.35.00 (SoftPaq Rev.A) for this product number, so the machine is already
-  on the latest firmware and **nothing needs flashing**. Should a later release
-  ever matter, do it from the bundled Windows: HP ships these as a Windows
-  `.exe`, and from Linux it means `fwupd` or a bootable updater.
-- **PSU** — the genuine HP brick, 19.5 V, as listed.
-- **Warranty expired.** The label reads 3y/3y/3y from original purchase, so the
-  seller's return window is the only remedy there is.
-- The disk carries an EFI system partition (0.3 GB), `C:` (250 GB) and `D:`
-  (226.6 GB), and **nothing else — no HP recovery partition**. `D:` holds only
-  an empty recycle bin, so the whole disk can be given to the installer with
-  nothing to preserve.
-
-How it was inspected and built is [setup-selfhost.md](setup-selfhost.md).
 
 ## How it runs
 
@@ -123,12 +63,10 @@ branch is checked out rather than naming one, so this is what decides that
 production runs released code: work reaches `dev` by pull request and reaches the box only
 after a release pull request promotes `dev` to `main`.
 
-This repository's project has one service, `app`: image `media-app:local`,
-built on the box from `dockerfile` — FastAPI and the built SPA, one process,
-`uvicorn` on port 8000, network alias `media-app`. Compose derives its container
-name from the project, so it is `media-app-1`; nothing hardcodes a container
-name. The platform project's services are listed in its
-[shared-stack.md](https://github.com/cg1618-apps/platform/blob/dev/docs/shared-stack.md).
+The service is `app`: image `media-app:local`, built on the box from
+`dockerfile` — FastAPI and the built SPA, one process, `uvicorn` on port 8000,
+network alias `media-app`. Compose derives its container name from the project,
+so it is `media-app-1`.
 
 **The app has no `depends_on`**, because Compose cannot order services
 across projects. What replaces it is `restart: unless-stopped`: on a cold boot
@@ -175,7 +113,7 @@ empty string while `env_file:` kept working, so the failure would be partial
 and quiet. A test pins the location.
 
 Nothing auto-loads it: Compose only picks up `docker-compose.yml` by default,
-this app has none, and production is always explicit behind `-f`.
+and this app has none.
 
 ### Migrations run on every start
 
@@ -247,304 +185,10 @@ address comes from that network's DHCP, with no reservation (see
 [What is not done](#what-is-not-done)). A laptop on the home router reaches it
 through the router's NAT; the box cannot open a connection back.
 
-## Backups
-
-Five systemd timers, all on the box and all sourcing `deploy/backup/lib.sh`,
-serialise on one `flock` so two never run at once:
-
-| Job | Schedule (Asia/Taipei) | Script | Does |
-| --- | --- | --- | --- |
-| `media-backup` | daily 04:00 | `backup.sh` | Stamps the database, `pg_dump`s it, uploads to R2, mirrors `static/library/`, prunes old dumps |
-| `media-sheets` | daily 04:10 | `sheets.sh` | Runs the application's own Google Sheets Backup pipeline |
-| `media-covers` | Wed 04:20 | `covers.sh` | Syncs `static/covers/` (283 MB) to R2, leaving out the `thumbs/` cache |
-| `media-verify` | Wed 04:40 | `verify.sh` | Restores the newest R2 dump into a throwaway container and asserts it |
-| `media-drift` | daily 10:00 | `drift.sh` | Checks that `main` has actually reached this box |
-
-**`media-drift` is not a backup job**, and it is here because it is a scheduled
-job that shares the lock and the alerting rather than because it shares the
-subject. It covers the one deploy failure GitHub cannot report: a self-hosted
-runner offline when a merge lands queues the job silently, so the merge never
-deploys and nothing says so — the site simply keeps serving the previous
-release. A dead-man's switch on the deploy job cannot cover that, because
-Healthchecks fires on a ping missing within an expected *period*, deploys are
-irregular, and a job that never started cannot ping. A daily check has a period,
-so the switch works. It runs at 10:00 rather than in the 04:00 window because it
-is meant to be acted on; `drift.sh`'s own six-hour grace window is what stops an
-overnight merge alerting before its deploy has had a chance.
-
-**That window is measured from the oldest commit the box is missing**, not from
-the newest commit on `main`, and the distinction is what makes the check work.
-Ageing the newest restarts the clock on every merge, so a box that had stopped
-deploying entirely would never alert while anybody was merging more often than
-the window — active development masking a dead runner. A box that is not behind
-`main` but still differs has no oldest-missing commit and no window that could
-expire, so it alerts at once: the checkout has left `main`.
-
-`media-sheets.service` and `media-verify.service` both declare
-`After=media-backup.service` with no `Requires=` — ordering without coupling,
-so a night `media-backup` fails still runs the other two and still reports to
-their own alert, rather than one failure silently cancelling jobs that do not
-depend on it.
-
-**R2 layout**, one bucket:
-
-```
-db/daily/       nightly pg_dump, one object per run, 30-day retention
-db/monthly/     the 1st-of-month dump, kept 12 months
-library/        mirror of static/library/
-covers/         mirror of static/covers/ (weekly), without the thumbs/ cache
-_archive/       rclone --backup-dir target: anything a sync would delete
-                lands here instead, under the run's timestamp
-```
-
-Retention (30 days, 12 months) is enforced in R2 by `rclone delete --min-age`,
-not locally, so it lives in one place. It is a window, not a count — a box
-that has been off for a week holds fewer than 30 dailies, not exactly 30.
-
-**The stamp.** Every dump carries a `backup.stamp` table, written into the
-database (not beside it as a separate file) so it travels inside the `.dump`
-and cannot pair a fresh timestamp with a stale backup. It records when the
-dump was taken, the git revision and Alembic head at that moment, and the
-full list of `public` tables read from `pg_tables` — what production actually
-had, not what the models say it should have, so a partial dump shows up as a
-missing table name with no live app container required to detect it.
-
-**The weekly drill (`media-verify`)** is what makes the backup provable rather
-than assumed: it downloads the newest dump from R2, restores it with
-`restore.sh` — the same script a person runs by hand in a disaster, not a
-reimplementation of it — into a `postgres:17` container started with
-`--network none`, and asserts three things: the stamp is under 48 hours old
-and its Alembic head matches the restored `alembic_version`; the restored
-table set matches `backup.stamp.source_tables` exactly; and `users` and
-`role` each restore non-empty. Row counts for every table are reported in the
-success ping, not asserted — they are read just before the dump's snapshot,
-so a write landing in that gap would fail the drill for no real reason.
-
-**What a green `media-verify` does not mean.** It compares table *names*
-against `backup.stamp.source_tables`, not row counts, so a table that restored
-empty still passes — `users` and `role` are the only two whose contents are
-checked. And the freshness assertion is a 48-hour window, so a green drill on
-Wednesday is compatible with Wednesday's own backup having failed: it only
-proves a dump from the last two days restores. That night's failure is
-`media-backup`'s alert to raise, not the drill's. Both are deliberate — a
-stricter drill would cry wolf on ordinary writes and on a box that was off
-overnight — but a green drill is evidence about the restore path, not a
-statement that every table and last night's run are fine.
-
-**Alerting.** Each job pings its own Healthchecks.io dead-man's switch —
-`/start` on entry, success or `/fail` from an `EXIT` trap — using the
-**OnCalendar** schedule type (not Simple), so the alarm is anchored to wall-clock
-time rather than drifting later after every late run:
-
-| Check | Grace | Fires when |
-| --- | --- | --- |
-| `media-backup` | 6 h | no successful nightly by 10:00 |
-| `media-sheets` | 6 h | no successful sheet write by 10:10 |
-| `media-covers` | 1 day | no successful cover sync by Thursday 04:20 |
-| `media-verify` | 1 day | no successful drill by Thursday 04:40 |
-| `media-drift` | 6 h | no successful drift check by 16:00 |
-
-A dead-man's switch rather than an error reporter, because a job that never
-ran — box off, network down, timer disabled — cannot report anything on its
-own; only something outside the box notices the absence.
-
-**A job that fails before it has loaded its configuration cannot ping either**,
-and this is the backstop for that too. The `EXIT` trap that reports success or
-failure is installed by `start_job`; a missing `.env` or `.env.backup`, a
-variable that is unset or empty, or a lock still held after an hour all end the
-run before that point — and in the `HC_*_URL` case the ping URL is the very
-thing that is missing. Such a run therefore shows up as a **missed** check at
-the end of the grace window, not as a failure alert, with the reason in
-`journalctl -u <unit>`. `load_backup_env` makes that reason legible — it
-refuses with a message naming the missing variable rather than aborting on
-`unbound variable` — but the absence, not the alert, is what is visible from
-outside.
-
-**The asymmetry, stated so it cannot become a false belief.** The `pg_dump` in
-R2 is the backup of record, and it is the only one of the two off-box copies
-that is restore-verified, every week, by `media-verify`. The Google Sheets
-Backup that `media-sheets` runs nightly is a current, independent second copy
-of the same data — but nothing restores it and checks the result. Its only
-verification is that the pipeline itself reported success. Reasoning about
-recoverability from the sheet as if it carried the same guarantee as the R2
-dump is wrong.
-
-Why R2 rather than the sheet as the backup of record, why images stay on local
-disk instead of object storage, and the rest of this design's reasoning is
-[notes/decisions/2026-09-14-off-box-backups.md](notes/decisions/2026-09-14-off-box-backups.md).
-Restoring from R2 in an actual disaster is
-[deploy/README.md](../deploy/README.md#disaster-recovery-from-r2).
-
-## Deploying, and what CI does
-
-**`ci.yml` deploys nothing** — it runs ruff, shellcheck, pytest, eslint, vitest
-and the frontend build on every pull request and merge-queue run that changes
-more than documentation, and has no deployment job. Deploying is a second
-workflow, `deploy.yml`.
-
-`ci.yml` does **not** run again on the push to `main`. A release is one pull
-request at a time and `main` moves only when one merges, so that pull request's
-run tested the tree that deploys.
-
-**A merge to `main` deploys itself.** `deploy.yml` triggers on a push to `main`
-and runs on a **self-hosted runner on the box**, which long-polls GitHub
-outbound. That is the only shape available: no service here publishes a port,
-the only ingress is an outbound tunnel, and the box has no stable address — so
-GitHub cannot push, `ssh` or webhook in, and the box has to reach out.
-
-**`deploy.yml` is a trigger and nothing else.** It declares the branch and the
-app name and calls the platform's reusable workflow:
-
-```yaml
-jobs:
-  deploy:
-    uses: cg1618-apps/platform/.github/workflows/deploy-app.yml@main
-    with:
-      app: media
-```
-
-Everything else — the classify job, the two lanes, the approval gate and the
-exit-2-only rollback — is the platform's and is the same for every application
-on the box. The deploy itself is `~/cg1618/bin/deploy media --ci`, still shell,
-still versioned and shellchecked, so the unattended path and the path a person
-walks at 2 a.m. are the same path.
-
-**What this repository still owns is `deploy/migrations`**, the hook that
-answers the three questions no generic script can: what revision the database
-is at, what a deploy would add, and how to reverse to a revision — refusing any
-that declares `irreversible = True`. The contract is
-`~/cg1618/docs/registry.md`.
-
-**It does not run from the runner's own workspace.** That is
-`~/actions-runner/_work/...`, and the stack only works from `~/media` —
-where `.env` lives and where `static/covers` and `static/library` are
-bind-mounted. A deploy from the runner's checkout would come up with neither.
-
-**A merge carrying an Alembic revision waits for approval** in the `production`
-GitHub Environment; one that does not deploys unattended. Failure climbs a
-three-tier ladder that reverses schema but never restores data — both are
-[deploy/README.md](../deploy/README.md#when-an-automatic-deploy-fails).
-
-**Running it by hand is still supported and still correct**, and is what you do
-when the runner is down. It runs from the platform checkout and names the app:
-
-```bash
-cd ~/cg1618 && ./bin/deploy media
-```
-
-Either way it dumps the database to `~/backups/media/`, records the git
-revision **and the Alembic revision** that dump belongs to, tags the outgoing
-image `media-app:previous`, pulls, rebuilds, restarts, and waits for
-`/api/health`.
-
-**It does not reinstall the systemd units and does not write `.env`.** A change
-under `deploy/backup/units/` arrives in the checkout while the running timers
-keep the old definition, silently — re-run `sudo ./deploy/backup/install.sh`
-after one. A change needing a new environment variable needs it added by hand.
-Both are in
-[deploy/README.md](../deploy/README.md#two-things-a-deploy-does-not-do).
-
-**The box builds its own image** rather than pulling one from a registry.
-Building in CI and pulling from GHCR is the conventional answer and stays
-available — the compose file already names the image, carries no build args and
-bakes in no environment-specific values, so the switch is about two lines. It
-is not done for a reason the connection decides rather than the tooling: a registry
-deploy ships roughly a gigabyte to the box per release.
-That is the same argument that already ruled out `docker save | ssh docker load`.
-On the cable, which downloads at about 80 Mbps, that is under two minutes, so
-the decision is open to revisit.
-
-**The dump before the pull is the only protection against a bad migration.**
-Migrations run on every start, so by the time one is visible it has already
-happened, and `alembic downgrade` is not a restore: reversing a dropped column
-recreates it empty. Rollback is three steps and the third must rebuild —
-`git checkout` reverts the source, but the code the container runs is baked into
-its image. The procedure is in [deploy/README.md](../deploy/README.md).
-
-## Storage
-
-### How much is actually needed
-
-Measured on the company machine, 2026-09-08:
-
-| Component | Size | Detail |
-| --- | --- | --- |
-| Cover images (`static/covers/`) | **235 MB** | 1,883 files, gitignored, local-only |
-| Uploaded images (`static/library/`, including `static/library/thumbs/`) | not yet measured | grows with every upload, unlike the cover directories above; the totals below are a floor, not a fixed figure |
-| Postgres (`media`) | **23 MB** | whole database including indexes, ~11,000 rows |
-| Application code (`app/`, `alembic/`, `tests/`, `docs/`) | **22 MB** | what actually ships |
-| Built frontend (`frontend_dist/`) | 1.9 MB | regenerated by `npm run build` |
-| **Total to host** | **≈ 280 MB, plus whatever `static/library/` has grown to** | |
-
-The 640 MB the working tree occupies on a dev machine is mostly `venv/`
-(187 MB), `frontend/node_modules/` (184 MB) and `.git/` (12 MB), none of which
-travel to a container.
-
-**The 512 GB SSD holds this roughly 1,800 times over.** At ten times the
-current collection — 20,000 entries — covers would reach about 2.5 GB and the
-database about 250 MB. Storage capacity will not be a constraint on this
-machine, and the two M.2 slots mean it could not become one without plenty of
-warning — an NVMe drive added there would also be considerably faster than the
-SATA disk the box boots from.
-
-This is also why the box was chosen for RAM rather than capacity: memory
-decides how many apps share it, and at 2026 prices it is the one spec that is
-ruinous to add later. Both SO-DIMM slots being full makes that sharper still —
-going to 32 GB buys 2 × 16 GB and throws away the pair already fitted.
-
-### One outlier worth knowing about
-
-Comic covers are 128 MB across only 99 files — over half the entire image store
-— averaging ~1.3 MB each, while anime covers average ~42 KB:
-
-```
-comic         128 MB     99 files    ~1.3 MB each
-anime          31 MB    747 files     ~42 KB each
-movie          30 MB    342 files
-tv-show        18 MB    198 files
-cartoon        12 MB    127 files
-manga         8.3 MB    193 files
-game          7.0 MB     98 files
-book          2.1 MB     47 files
-anime-movie   1.2 MB     32 files
-```
-
-Comic Vine returns full-resolution scans and nothing downsizes them on the way
-in. Resizing just those would cut the image store by ~45%. Not worth doing for
-space, but it is why the comic library will feel slowest over the tunnel, and
-it is what grows fastest as comics are added.
-
-### Backups are what made capacity not a risk
-
-280 MB is small enough that a complete off-box copy is trivial — comfortably
-inside Cloudflare R2's free tier even as `static/library/` grows with every
-upload in a way the cover directories do not. See [Backups](#backups) for the
-schedule, and [notes/decisions/2026-09-14-off-box-backups.md](notes/decisions/2026-09-14-off-box-backups.md)
-for why R2 and not something else.
-
-The two image directories are not equally recoverable, which is why one syncs
-nightly and the other weekly. A missing cover is an inconvenience —
-`download-missing-covers` re-fetches it from MAL, TMDB, Comic Vine and
-friends — so `static/covers/` syncs weekly. A missing uploaded image is
-permanent: nothing re-fetches it, uploads never travel through the Google
-Sheets Backup/Pull pipeline (which carries the reference, not the bytes), and
-`static/library/` is the only copy anywhere — so it syncs every night,
-alongside the database dump.
-
-## Running cost
-
-An i5-8500T in a 1 L chassis should idle around 8-12 W, so roughly
-**6-9 kWh/month**, or **NT$25-40/month** in electricity. Add `cg1618.com` at
-US$11.15/year (~NT$350). Cloudflare Tunnel itself is free at this scale.
-
-Against the one-off NT$5,680, the whole arrangement pays for itself versus a
-paid cloud runtime within months, which was the point of the exercise.
-
 ## Networking
 
-The hardware is the easy half. Residential networking in Taiwan is where this
-usually goes wrong, so the tunnel is not an optional convenience — it is what
-makes the plan work regardless of which ISP is in front of it.
+The tunnel is not an optional convenience — it is what makes the plan work
+regardless of which ISP is in front of it.
 
 **Cloudflare Tunnel (chosen).** `cloudflared` runs on the mini PC and dials
 *out* to Cloudflare; a hostname on a domain whose DNS sits at Cloudflare is
@@ -565,7 +209,7 @@ routed down that connection to the local uvicorn port. Consequences:
 **`cg1618.com`, registered through Cloudflare Registrar**, at cost — registry
 fee plus the ICANN fee, no markup, renewal the same price — with WHOIS privacy
 included. Registering *at* Cloudflare means the zone has Cloudflare nameservers
-with no delegation step, and `cloudflared tunnel route dns <tunnel> <hostname>`
+with no delegation step — the tunnel needs the DNS there anyway — and `cloudflared tunnel route dns <tunnel> <hostname>`
 writes each CNAME itself, so DNS records are never hand-edited.
 
 **One domain, one subdomain per app.** Every app on the box is a single-label
@@ -617,10 +261,4 @@ meant to look like the site as it was.
 
 ## See also
 
-- [setup-selfhost.md](setup-selfhost.md) — how this box was built, step by step.
-- [deploy/README.md](../deploy/README.md) — deploying and rolling back.
-- [notes/decisions/](notes/decisions/README.md) — why it is shaped this way, and the
-  alternatives that were rejected.
-- [deployment-gcp.md](deployment-gcp.md) — the deployment this replaces.
 - [setup-local.md](setup-local.md) — local development, unaffected.
-- [external-sources/README.md](external-sources/README.md) — Sheets and the metadata APIs.

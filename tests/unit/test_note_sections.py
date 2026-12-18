@@ -212,6 +212,7 @@ def test_note_option_categories_come_from_the_registry():
         "Easter Egg Group",
         "Weapon & Gear Type",
         "Item Type",
+        "Material Type",
         "Collectible Type",
         "Character Group",
         "Enemy Tier",
@@ -219,6 +220,8 @@ def test_note_option_categories_come_from_the_registry():
         "Geography Group",
         "Song Type",
         "Song Source",
+        "Guide Resource Group",
+        "Resource Group",
     )
 
 
@@ -229,11 +232,13 @@ def test_note_suggestion_categories_are_the_field_level_ones():
     assert ns.NOTE_SUGGESTION_CATEGORIES == (
         "Weapon & Gear Type",
         "Item Type",
+        "Material Type",
         "Collectible Type",
         "Character Group",
         "Enemy Tier",
         "Side Quest Type",
         "Geography Group",
+        "Guide Resource Group",
     )
     assert set(ns.NOTE_SUGGESTION_CATEGORIES) <= set(ns.NOTE_OPTION_CATEGORIES)
 
@@ -250,7 +255,11 @@ def test_each_suggestion_category_sits_on_the_field_it_names():
     assert category("weapons_and_gear", "type") == "Weapon & Gear Type"
     assert category("enemies", "tier") == "Enemy Tier"
     assert category("side_quests", "type") == "Side Quest Type"
-    assert category("guide_resources", "group") is None
+    assert category("materials", "type") == "Material Type"
+    assert category("guide_resources", "group") == "Guide Resource Group"
+    # Resources' Group is its `kind`, so its category is section-level, as
+    # 彩蛋's is.
+    assert ns.section_by_key("resources").kind_category == "Resource Group"
 
 
 def test_an_option_category_is_only_ever_on_a_free_text_select():
@@ -849,6 +858,7 @@ CATALOG_KEYS = {
     "skills",
     "collectibles",
     "items",
+    "materials",
     "weapons_and_gear",
     "characters_guide",
     "enemies",
@@ -917,7 +927,7 @@ def test_the_catalog_sections_are_exactly_these():
 
 def test_the_two_scopes_partition_every_stored_section():
     stored = {s.key for s in ns.NOTE_SECTIONS if s.shape in ns.STORED_SHAPES}
-    assert len(stored) == 72
+    assert len(stored) == 73
     assert ns.PERSONAL_SECTIONS | ns.CATALOG_SECTIONS == stored
     assert not (ns.PERSONAL_SECTIONS & ns.CATALOG_SECTIONS)
 
@@ -948,7 +958,7 @@ def test_sections_by_scope_returns_registry_order():
 
 # --- mixed sections ----------------------------------------------------------
 # A mixed section holds catalogue rows and each account's own personal rows
-# together. The thirteen are the list in docs/systems/notes.md, "Mixed
+# together. The fourteen are the list in docs/systems/notes.md, "Mixed
 # sections", by key.
 
 MIXED = {
@@ -957,6 +967,7 @@ MIXED = {
     "double_edged",
     "weapons_and_gear",
     "items",
+    "materials",
     "collectibles",
     "enemies",
     "characters_guide",
@@ -968,7 +979,7 @@ MIXED = {
 }
 
 
-def test_the_mixed_sections_are_exactly_these_thirteen():
+def test_the_mixed_sections_are_exactly_these_fourteen():
     assert {s.key for s in ns.NOTE_SECTIONS if s.mixed} == MIXED
     assert ns.MIXED_SECTIONS == frozenset(MIXED)
 
