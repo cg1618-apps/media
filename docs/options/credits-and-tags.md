@@ -1,6 +1,6 @@
 # Credit roles and tag fields (`app/utils/credit_roles.py`)
 
-Last verified: 2026-12-16
+Last verified: 2026-12-18
 
 `CREDIT_ROLES` is the vocabulary of `media_credit.role`, and it is also the
 vocabulary of `person_role.role` - one list, not two.
@@ -235,7 +235,7 @@ is every category the note registry suggests from ([`NOTE_OPTION_CATEGORIES`](ki
 
 | Group | Categories |
 |---|---|
-| Note Suggestion | `Easter Egg Group` - what 彩蛋 Easter Eggs' Group suggests (its `kind_category`); `Weapon & Gear Type`, `Item Type`, `Collectible Type`, `Character Group`, `Enemy Tier`, `Side Quest Type`, `Geography Group` - what a game guide note field's `option_category` names (`NOTE_SUGGESTION_CATEGORIES` in `app/utils/note_sections.py`) |
+| Note Suggestion | `Easter Egg Group`, `Resource Group` - what 彩蛋 Easter Eggs' and 資源 Resources' Group suggest (their `kind_category`); `Weapon & Gear Type`, `Item Type`, `Material Type`, `Collectible Type`, `Character Group`, `Enemy Tier`, `Side Quest Type`, `Geography Group`, `Guide Resource Group` - what a game guide note field's `option_category` names (`NOTE_SUGGESTION_CATEGORIES` in `app/utils/note_sections.py`) |
 | Music | `Song Type`, `Song Source` - named by a music section's `kind_category` and `link_text_category` |
 | Guides and Notes | `Guide Source` - the names a game's and an h-game's Guides and Notes rows suggest |
 | Needs Work | `Needs Work Note` - the 待補充 note's common values |

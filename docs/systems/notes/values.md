@@ -1,6 +1,6 @@
 # Notes: suggestions, marks, mixed sections and validation
 
-Last verified: 2026-12-16
+Last verified: 2026-12-18
 
 ## Suggestion categories
 
@@ -11,11 +11,11 @@ seeded values:
 
 | Named by | On | For |
 | --- | --- | --- |
-| `kind_category` | a section | its `kind`: the OP and ED Song Type, the Group of 彩蛋 Easter Eggs |
+| `kind_category` | a section | its `kind`: the OP and ED Song Type, the Group of 彩蛋 Easter Eggs and of 資源 Resources |
 | `link_text_category` | a section | its link titles: Song Source |
-| `NoteField.option_category` | a structured field | itself: the group, type or tier of seven game guide sections |
+| `NoteField.option_category` | a structured field | itself: the group, type or tier of nine game guide sections |
 
-The seeded values of the seven have **no scope rows**, so game and h-game both
+The seeded values of the game guide categories have **no scope rows**, so game and h-game both
 get them (`GET /api/options/{category}?scope=` treats a value with no scope
 rows as offered everywhere). `NotesContext` fetches a page's categories once.
 Any value typed is stored as typed and never added to the category, so the list
@@ -70,6 +70,7 @@ The registry says which (`personal_values(section)` in
 | --- | --- | --- | --- | --- | --- |
 | 武器&裝備 `weapons_and_gear`, 道具 `items`, 收集物 `collectibles` | `collected` | `status` | `not collected` | — | yes, on rows whose `ng_reset` is yes |
 | the same three | `amount_collected` | `fields.amount_collected` | absent | — | as above |
+| 素材 `materials` | `collected`, `amount_collected` | as above | as above | — | no |
 | 敵人 `enemies` | `beaten` | `status` | `to beat` | — | yes, every row |
 | 角色 `characters_guide`, 敵人 `enemies` | `my_remark` (multi-line) | `fields.my_remark` | absent | — | no |
 | 支線任務 `side_quests` | `done` | `status` | `to do` | — | yes, every row |
@@ -122,12 +123,12 @@ neither status
 
 ## Mixed sections
 
-Thirteen catalogue sections are **`mixed`** (`NoteSection.mixed`,
+Fourteen catalogue sections are **`mixed`** (`NoteSection.mixed`,
 `MIXED_SECTIONS`): beside the catalogue rows they hold each account's own
 **personal rows**, in the same card and the same groups. They are 優點
 `advantages`, 缺點 `disadvantages` and 優缺點 `double_edged` (see [Picking
 the kind](#picking-the-kind)), 武器&裝備
-`weapons_and_gear`, 道具 `items`, 收集物 `collectibles`, 敵人 `enemies`, 角色
+`weapons_and_gear`, 道具 `items`, 素材 `materials`, 收集物 `collectibles`, 敵人 `enemies`, 角色
 `characters_guide`, 地理 `geography`, 配裝&流派 `builds_and_styles`, 隊伍組成
 `team_composition`, 攻略資源 `guide_resources`, and `resources`, which is on
 every owner type and not only games. An import-time check (`_check_mixed`)

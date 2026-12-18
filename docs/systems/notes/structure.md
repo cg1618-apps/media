@@ -1,6 +1,6 @@
 # Notes: shapes and structured sections
 
-Last verified: 2026-12-16
+Last verified: 2026-12-18
 
 ## Shapes
 
@@ -43,7 +43,7 @@ A shape names which columns a section uses. Declared as constants at the top of 
 | `view_labels` | `((value, label), ...)`: the read view draws the field only while it holds one of these values, as that label. See [What is drawn when](#what-is-drawn-when). |
 | `personal`, `granted`, `ng_resets` | The value is each viewer's own. See [Personal values](values.md#personal-values-on-catalogue-rows-note-marks). |
 
-All but `ng_resets` are served on `NoteFieldOut` (`shown_when` as `{field, value}`, `view_labels` as `{value: label}`).
+All are served on `NoteFieldOut` (`shown_when` as `{field, value}`, `view_labels` as `{value: label}`).
 
 ### Field types
 
@@ -55,7 +55,7 @@ All but `ng_resets` are served on `NoteFieldOut` (`shown_when` as `{field, value
 ### What is drawn when
 
 - A `shown_when` field follows its steering field in the form and on the read view; a blank steering field reads as its `default`. It is display only: a hidden field keeps what it stores, so turning the steering field back brings the value back. The steering field must be a closed `select` of the same section and the value one of its options (`_check_shown_when`, at import).
-- `view_labels` is for a field whose usual value says nothing and whose exception is worth a flag: NG Reset reads "Won't Reset" at the right end of a `no` row's line and nothing on a `yes` one (a blank reads as the `default`). Only on a closed `select`, naming its options (`_check_view_labels`, at import). The form still offers every option.
+- `view_labels` is for a field whose usual value says nothing and whose exception is worth a flag: NG Reset reads "Resets on NG" at the right end of a `yes` row's line and nothing on a `no` one (a blank reads as the `default`, `no`). Only on a closed `select`, naming its options (`_check_view_labels`, at import). The form still offers every option.
 
 ### Section rules
 
@@ -66,6 +66,7 @@ These sit on the section rather than on a field, and are published on `NoteSecti
 - **`group_by`**: names one of the section's `names` fields. The read view draws one group per name, and a row naming two appears under both. Display-only; naming anything but a `names` field of the same section fails the import.
 - **`groupable_by`**: names one of the section's `select` fields. The read view draws one group per value, in the order each value first appears, with the rows carrying none in a trailing group. Checked at import (`_check_groupable_by`); on a `hierarchical` section the field must also be column-backed.
 - **`always_grouped`**: a `groupable_by` section with no toggle and no flat view - always drawn grouped, whatever the browser remembered, its rows moved within their groups. Without a `groupable_by` it fails the import (`_check_always_grouped`).
+- **`set_groupable_by`**: names a free-text `text` field stored in `fields` (武器&裝備's 套裝 Set) the reader may group by instead of `groupable_by`. That view draws the rows with no value first, grouped by `groupable_by`; then one group per value, in the order each first appears; then the rows carrying neither. A way of reading only: nothing is stored and nothing moves there. It needs a flat, toggled `groupable_by` section (`_check_set_groupable_by`, at import).
 - **`owner_where`**: limits a section to some owners of its types, as `{owner column: allowed values}`. The router refuses a row on any other owner (422, `_require_owner_where` in `app/routers/note.py`, after the owner is known to be visible) and the page renders no card for it.
 
 **Which sections group by what.** Every game section with an optional, free-text bucket names it:

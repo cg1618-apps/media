@@ -13,7 +13,9 @@ from app.schemas.note import NoteBase, section_out, validate_note_payload
 from app.services.rbac.features import FEATURE_NAMES
 from app.utils import note_sections as ns
 
-COLLECTED_SECTIONS = ("weapons_and_gear", "items", "collectibles")
+COLLECTED_SECTIONS = ("weapons_and_gear", "items", "materials", "collectibles")
+# The collected sections a new cycle resets: every one but 素材 Materials.
+NG_RESET_SECTIONS = ("weapons_and_gear", "items", "collectibles")
 MUSIC_SECTIONS = ("music_status", "op", "ed", "insert_songs", "ost")
 
 
@@ -132,8 +134,8 @@ def test_what_the_ng_reset_clears():
         if v.ng_resets
     }
     assert cleared == {
-        *((k, "collected") for k in COLLECTED_SECTIONS),
-        *((k, "amount_collected") for k in COLLECTED_SECTIONS),
+        *((k, "collected") for k in NG_RESET_SECTIONS),
+        *((k, "amount_collected") for k in NG_RESET_SECTIONS),
         ("enemies", "beaten"),
         ("side_quests", "done"),
     }
@@ -348,5 +350,15 @@ def test_view_labels_on_a_closed_select_is_accepted():
 def test_the_listing_serves_view_labels():
     items = section_out(ns.section_by_key("items"), "game", frozenset())
     by_key = {f.key: f for f in items.fields}
-    assert by_key["ng_reset"].view_labels == {"no": "Won't Reset"}
+    assert by_key["ng_reset"].view_labels == {"yes": "Resets on NG"}
     assert by_key["name"].view_labels is None
+
+
+def test_the_listing_serves_which_personal_values_a_new_cycle_clears():
+    def resets(key):
+        out = section_out(ns.section_by_key(key), "game", frozenset())
+        return {f.key for f in out.fields if f.ng_resets}
+
+    assert resets("items") == {"collected", "amount_collected"}
+    assert resets("enemies") == {"beaten"}
+    assert resets("materials") == set()

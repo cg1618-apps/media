@@ -1,6 +1,6 @@
 # Note sections (`app/utils/note_sections.py`)
 
-Last verified: 2026-12-16
+Last verified: 2026-12-18
 
 The registry of what a `note` row may be. Full behaviour is in
 [systems/notes.md](../systems/notes.md); this lists only the vocabularies.
@@ -46,11 +46,12 @@ out. What the three gated types keep is in
 [systems/notes/highlights-and-guides.md](../systems/notes/highlights-and-guides.md#the-gated-types-notes).
 The section keys by owner: [entry-types/note-sections.md](../entry-types/note-sections.md).
 
-The last column of the three gear sections (`weapons_and_gear`, `items`,
-`collectibles`) is the same but for the category that suggests the type: type,
-name, variant, description, links, collect status (default `not collected`;
-personal), total, collected amount (personal), NG reset (`yes` / `no`, default
-`yes`); groupable by type.
+The last column of the four gear sections (`weapons_and_gear`, `items`,
+`materials`, `collectibles`) is the same but for the category that suggests the
+type: type, name, variant, description, links, collect status (default `not
+collected`; personal), total, collected amount (personal), NG reset (`yes` /
+`no`, default `no`); groupable by type. `materials` has no NG reset, and
+`weapons_and_gear` adds 套裝 Set.
 
 | Key | Shape | Label | Owners | Group | Kinds / statuses |
 |---|---|---|---|---|---|
@@ -86,8 +87,9 @@ personal), total, collected amount (personal), NG reset (`yes` / `no`, default
 | `skills` | structured | 技能 Skills | game, h-game | builds | type, name, description, links; groupable by type |
 | `builds_and_styles` | structured | 配裝&流派 Builds & Styles | game, h-game | builds | name, five nested lists, description, links |
 | `team_composition` | structured | 隊伍組成 Team Composition | game, h-game | builds | name, members list (name, 定位, build, notes), description, links |
-| `weapons_and_gear` | structured | 武器&裝備 Weapons & Gear | game, h-game | gear | type (suggested from `Weapon & Gear Type`); the gear fields above |
+| `weapons_and_gear` | structured | 武器&裝備 Weapons & Gear | game, h-game | gear | type (suggested from `Weapon & Gear Type`); 套裝 Set (free text, optional), after variant; the gear fields above; groupable by 套裝 Set instead of type |
 | `items` | structured | 道具 Items | game, h-game | gear | type (suggested from `Item Type`); the gear fields above |
+| `materials` | structured | 素材 Materials | game, h-game | gear | type (suggested from `Material Type`); the gear fields above but NG reset |
 | `collectibles` | structured | 收集物 Collectibles | game, h-game | gear | type (suggested from `Collectible Type`); the gear fields above |
 | `characters_guide` | structured | 角色 Characters | game, h-game | compendium | group (suggested from `Character Group`), name, alias, description, My Remark (multi-line; personal); groupable by group |
 | `enemies` | structured | 敵人 Enemies | game, h-game | compendium | tier (suggested from `Enemy Tier`), region, name, alias, description, beaten status (default `to beat`; personal), My Remark (multi-line; personal); groupable by tier |
@@ -123,8 +125,8 @@ personal), total, collected amount (personal), NG reset (`yes` / `no`, default
 | `extended_episodes` | episode_text | 加長 | anime, tv-show, cartoon | | |
 | `adaptation` | text_links | 改編 Adaptation | anime, anime-movie, tv-show, cartoon, book, series, franchise | | description required on anime, anime-movie, book |
 | `mods_and_tools` | structured | 模組&工具 Mods & Tools | game, h-game | tools | type `Mod`/`Tool`, name, developer, description, status (personal, behind the `mod_status` feature); groupable by type |
-| `guide_resources` | structured | 攻略資源 Guide Resources | game, h-game | tools | group (free text, no suggestions), name, description, links; groupable by group |
-| `resources` | name_links | 資源 Resources | All | standalone; **tools** for game and h-game | optional free-text Group in `kind` (`kind_is_group`); last in the 資源&工具 card on a game |
+| `guide_resources` | structured | 攻略資源 Guide Resources | game, h-game | tools | group (suggested from `Guide Resource Group`), name, description, links; always grouped by group |
+| `resources` | name_links | 資源 Resources | All | standalone; **tools** for game and h-game | optional free-text Group in `kind` (`kind_is_group`), suggested from `Resource Group` and the owner's own groups; last in the 資源&工具 card on a game |
 | `questions` | episode_text | 問題 Questions | All but h-comic, hentai | standalone | description required everywhere |
 | `quotes` | external | 名言 Quotes | Entries but H | quotes_memes | |
 | `memes` | external | 梗/迷因 Memes | All but H | quotes_memes | |

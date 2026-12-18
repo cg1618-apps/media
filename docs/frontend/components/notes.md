@@ -1,6 +1,6 @@
 # Components: notes
 
-Last verified: 2026-12-16
+Last verified: 2026-12-18
 
 What each piece of the notes page is for, and what is surprising about using
 it. The sections, their rules and the page's behaviour are in
@@ -253,10 +253,10 @@ the owner's design:
   blank reads as 0); both are disabled on an amount that is not a number. For
   anyone else it is a tag, a blank half reading `–`.
 
-**NG reset** sits in the header of a section holding `collected`,
-`amount_collected` or `beaten` (武器&裝備, 道具, 收集物, 敵人), for a viewer who may
-mark, also provisional. The keys are named in the component, since the
-registry's `ng_resets` is not served. It asks in place ("Clear my collected and
+**NG reset** sits in the header of a section holding a personal value the
+registry marks `ng_resets` (武器&裝備, 道具, 收集物, 敵人, 支線任務; not 素材), for a
+viewer who may mark, also provisional. It reads `ng_resets` off the served
+field spec. It asks in place ("Clear my collected and
 beaten for this game?", no browser dialog) and resets the whole owner, not one
 card. Personal values and NG reset work on a mixed section's personal rows too.
 
@@ -274,6 +274,13 @@ groups rather than a flat list. The pure rules are in `groupedRows.js`.
   by type*, *Group by tier*), and there both groups and rows move, a row within
   its own group. An `always_grouped` section draws no toggle. Nothing stores
   the group order but the rows' own order.
+- A `set_groupable_by` section (武器&裝備) gets a second toggle beside it,
+  *Group by 套裝 set*, off until turned on and remembered apart
+  (`notes.groupedSet.<key>`). On, it takes over from the type view: the rows
+  with no set, grouped by type; then one group per set, its header carrying
+  the field's label; then the rows with neither, under "No type or 套裝 set"
+  (`setGroups`). Nothing moves or is renamed there. The type toggle turns it
+  off and goes back to the type view.
 - A section both `hierarchical` and `groupable_by` groups its top-level rows,
   each with its whole subtree, and leaves the group field out for a child row,
   since only a top-level row carries one.

@@ -177,9 +177,9 @@ export const TIER2_GROUPS = [
   // groups the Common Options sub-tab's picker reads them in.
   //
   // What the note sections' free-text fields suggest - a game guide
-  // character's group, a collectible's, an item's or a weapon's type, an
-  // enemy's tier, a side quest's type, a place's group - and an easter egg's
-  // group.
+  // character's group, a collectible's, an item's, a material's or a
+  // weapon's type, an enemy's tier, a side quest's type, a place's group, a
+  // guide resource's group - and an easter egg's and a resource's group.
   {
     title: "Note Suggestion",
     categories: [
@@ -187,10 +187,13 @@ export const TIER2_GROUPS = [
       "Character Group",
       "Collectible Type",
       "Item Type",
+      "Material Type",
       "Weapon & Gear Type",
       "Enemy Tier",
       "Side Quest Type",
       "Geography Group",
+      "Guide Resource Group",
+      "Resource Group",
     ],
   },
   // The suggestions the music note sections draw on: an OP or ED's cut, and

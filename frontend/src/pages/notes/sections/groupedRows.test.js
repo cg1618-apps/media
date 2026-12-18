@@ -9,6 +9,7 @@ import {
   movedRow,
   movedTreeIds,
   namesOf,
+  setGroups,
   treeIds,
 } from "./groupedRows";
 
@@ -227,5 +228,42 @@ describe("a mixed section's moves", () => {
     const groups = [{ name: "A", notes: [{ system_id: "c1" }, { system_id: "p1" }, { system_id: "p2" }] }];
     const personal = (n) => n.system_id.startsWith("p");
     expect(shape(movedRow(groups, 0, 0, 1, personal))).toEqual([["A", ["c1", "p2", "p1"]]]);
+  });
+});
+
+describe("setGroups", () => {
+  const gear = (id, kind, set) => ({ system_id: id, kind, fields: set === undefined ? {} : { set } });
+  const TYPE = { key: "type", column: "kind" };
+
+  it("puts the set-less rows first by type, then the sets, then the rows with neither", () => {
+    const groups = setGroups(
+      [
+        gear("a", "Sword", "Dragon"),
+        gear("b", "Helm", null),
+        gear("c", null, undefined),
+        gear("d", "Sword"),
+        gear("e", "Helm", "Dragon"),
+        gear("f", null, "Knight"),
+        gear("g", "Sword", "  "),
+      ],
+      TYPE,
+      "set",
+    );
+    expect(groups.map((g) => [g.id, g.name, g.by, g.notes.map((n) => n.system_id)])).toEqual([
+      ["type:Helm", "Helm", "type", ["b"]],
+      ["type:Sword", "Sword", "type", ["d", "g"]],
+      ["set:Dragon", "Dragon", "set", ["a", "e"]],
+      ["set:Knight", "Knight", "set", ["f"]],
+      ["none", null, null, ["c"]],
+    ]);
+  });
+
+  it("keeps a type and a set of the same name apart", () => {
+    const groups = setGroups([gear("a", "Dragon"), gear("b", "Helm", "Dragon")], TYPE, "set");
+    expect(groups.map((g) => g.id)).toEqual(["type:Dragon", "set:Dragon"]);
+  });
+
+  it("has no trailing group when every row has a set or a type", () => {
+    expect(setGroups([gear("a", "Helm")], TYPE, "set").map((g) => g.id)).toEqual(["type:Helm"]);
   });
 });

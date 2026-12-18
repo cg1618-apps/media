@@ -1,6 +1,6 @@
 # The catalogue and your data
 
-Last verified: 2026-12-10
+Last verified: 2026-12-18
 
 ## What this is for
 
@@ -157,7 +157,8 @@ to be added. Collected, the amount collected and beaten work on your own
 rows as on the shared ones.
 
 **NG reset.** Starting a game over clears your own collected status and
-amount collected on every 物品 row whose NG Reset says yes, your beaten on
+amount collected on every 物品 row whose NG Reset says yes (素材 Materials
+never resets; a row's NG Reset starts on no), your beaten on
 every enemy, and your done on every side quest — on the shared rows and on
 your own. Nobody else's progress,
 and none of the rows, change.
