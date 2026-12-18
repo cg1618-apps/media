@@ -166,6 +166,9 @@ class NoteFieldOut(BaseModel):
     shown_when: Optional[Dict[str, str]] = None
     # The read view does not draw this field; it only steers others.
     view_hidden: bool = False
+    # A personal value the NG reset (POST /api/notes/ng-reset) clears. A
+    # section holding one offers the reset.
+    ng_resets: bool = False
     # {value: label}: the read view draws the field only while it holds one
     # of these values, as that label, at the end of the row's line.
     view_labels: Optional[Dict[str, str]] = None
@@ -220,6 +223,10 @@ class NoteSectionOut(BaseModel):
     groupable_by: Optional[str] = None
     # The groupable_by view is the only one: no toggle, always grouped.
     always_grouped: bool = False
+    # A free-text field the reader may group by instead of groupable_by (a
+    # weapon's 套裝 Set): the rows without one first, grouped as usual, then
+    # one group per value, then the rows carrying neither.
+    set_groupable_by: Optional[str] = None
     # Owner-entry columns the section is limited to, {column: [values]}. The
     # page renders no card on an owner outside them; the API refuses a row.
     owner_where: dict[str, List[str]] = {}
@@ -357,6 +364,7 @@ def field_out(field: NoteField) -> NoteFieldOut:
             else None
         ),
         view_hidden=field.view_hidden,
+        ng_resets=field.ng_resets,
         view_labels=dict(field.view_labels) if field.view_labels else None,
     )
 
@@ -429,6 +437,7 @@ def section_out(
         group_by=section.group_by,
         groupable_by=section.groupable_by,
         always_grouped=section.always_grouped,
+        set_groupable_by=section.set_groupable_by,
         owner_where={k: list(v) for k, v in section.owner_where.items()},
         link_text_category=section.link_text_category,
         kind_category=section.kind_category,

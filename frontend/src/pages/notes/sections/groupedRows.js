@@ -77,6 +77,46 @@ export function groupNotes(notes, groupBy, order = [], column = null) {
 }
 
 /**
+ * The 套裝 Set reading of a section that also groups by type
+ * (`set_groupable_by`): the rows with no set first, one group per type in
+ * order of first appearance; then one group per set, the same way; then the
+ * rows carrying neither, as one trailing nameless group.
+ *
+ * `typeField` is the `groupable_by` field (`{ key, column }`), `setKey` the
+ * key of the set's free-text value in `fields`. Each group is
+ * `{ id, name, by, notes }`: `id` tells a type and a set of the same name
+ * apart, and `by` is the key of the field its name is the value of (null for
+ * the trailing group), so a row leaves out only what its header says.
+ */
+export function setGroups(notes, typeField, setKey) {
+  const setOf = (note) => {
+    const value = (note.fields || {})[setKey];
+    return typeof value === "string" ? value.trim() : "";
+  };
+  const bySet = new Map();
+  const unset = [];
+  for (const note of notes) {
+    const set = setOf(note);
+    if (!set) {
+      unset.push(note);
+      continue;
+    }
+    if (!bySet.has(set)) bySet.set(set, []);
+    bySet.get(set).push(note);
+  }
+  const typed = groupNotes(unset, null, [], typeField.column);
+  return [
+    ...typed
+      .filter((g) => g.name !== null)
+      .map((g) => ({ id: `type:${g.name}`, name: g.name, by: typeField.key, notes: g.notes })),
+    ...[...bySet].map(([name, rows]) => ({ id: `set:${name}`, name, by: setKey, notes: rows })),
+    ...typed
+      .filter((g) => g.name === null)
+      .map((g) => ({ id: "none", name: null, by: null, notes: g.notes })),
+  ];
+}
+
+/**
  * The group order after moving the group at `from` to `to`, as the list of
  * names to save. The nameless trailing group is never part of it, and names
  * no row carries any more are left out, which is how a stale name drops.

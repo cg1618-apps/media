@@ -252,6 +252,7 @@ def test_serves_the_common_option_categories(client):
         [
             "Weapon & Gear Type",
             "Item Type",
+            "Material Type",
             "Collectible Type",
             "Character Group",
             "Enemy Tier",
@@ -260,6 +261,8 @@ def test_serves_the_common_option_categories(client):
             "Song Type",
             "Song Source",
             "Easter Egg Group",
+            "Guide Resource Group",
+            "Resource Group",
             "Guide Source",
             "Needs Work Note",
             "Country",

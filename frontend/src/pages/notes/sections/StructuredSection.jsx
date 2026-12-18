@@ -47,8 +47,8 @@
 //     left off the read view altogether; it only steers others. A field
 //     naming `view_labels` ({value: label}) is read only while it holds one
 //     of those values (blank reading as its default), as that label, at the
-//     right end of the row's line (`flags`) - NG Reset reads "Won't Reset"
-//     on a "no" row and nothing otherwise.
+//     right end of the row's line (`flags`) - NG Reset reads "Resets on NG"
+//     on a "yes" row and nothing otherwise.
 // None of them names a section: any section declaring them gets them.
 //
 // One pair is named here: a section carrying both `amount_collected` and
@@ -103,6 +103,7 @@ import {
   movedRow,
   movedTreeIds,
   namesOf,
+  setGroups,
   treeIds,
 } from "./groupedRows";
 
@@ -845,12 +846,11 @@ function PersonalRemark({ field, note }) {
   );
 }
 
-// The personal values a new cycle of a game clears (POST /api/notes/ng-reset).
-// The registry's `ng_resets` is not served, so the keys are named here: a
-// section carrying one of them gets the NG reset button.
-const NG_RESET_KEYS = new Set(["collected", "amount_collected", "beaten"]);
+// Whether a new cycle of a game clears one of this section's personal values
+// (POST /api/notes/ng-reset): the registry's `ng_resets`, served per field. A
+// section that does gets the NG reset button.
 const resetsOnNewCycle = (section) =>
-  section.fields.some((f) => f.personal && NG_RESET_KEYS.has(f.key));
+  section.fields.some((f) => f.personal && f.ng_resets);
 
 // "NG reset", confirmed in place rather than in a browser dialog. The reset
 // covers the whole owner - every item section and the enemies - not just this
@@ -1120,11 +1120,12 @@ function buildTree(notes, hierarchical) {
 // the handle is what makes it draggable, and only a movable group draws one.
 // Given `onRename`, a named group's name is renamable in place (GroupName).
 // The caller sets the `key`.
-function GroupBlock({ name, noName, count, movable, onRename, children }) {
+function GroupBlock({ name, noName, count, movable, onRename, eyebrow, children }) {
   const body = (
     <>
       <div data-testid="group-header" className="flex items-center gap-2 mb-1.5">
         {movable && <DragHandle label={`group ${name}`} />}
+        {eyebrow && <span className={eyebrowCls}>{eyebrow}</span>}
         {name !== null ? (
           <GroupName
             name={name}
@@ -1192,6 +1193,12 @@ function GroupBlock({ name, noName, count, movable, onRename, children }) {
 // `onRenameGroup(from, to)` renames a named group; a group offers it when any
 // of its rows is the viewer's to edit, since the server renames exactly
 // those rows.
+//
+// Given `presetGroups` (setGroups' `{ id, name, by, notes }`), those are the
+// groups, in that order: the 套裝 Set reading. Nothing moves and nothing is
+// renamed there - rows and groups are moved in the type and flat views - and
+// each row leaves out only the field its own group's header names. A set
+// group's header carries the set field's label.
 function GroupedRows({
   section,
   notes,
@@ -1209,6 +1216,8 @@ function GroupedRows({
   canMark,
   onMark,
   nameSuggestions,
+  presetGroups = null,
+  presetNoName,
 }) {
   const [editKey, setEditKey] = useState(null);
   const [editVal, setEditVal] = useState({});
@@ -1228,7 +1237,11 @@ function GroupedRows({
 
   const groupField = section.fields.find((f) => f.key === groupBy);
   const column = groupField?.type === "select" ? groupField.column : null;
-  const groups = groupNotes(notes, groupBy, order, column);
+  const preset = Boolean(presetGroups);
+  const groups = presetGroups || groupNotes(notes, groupBy, order, column);
+  // What tells one group from another in keys: a preset group's `id` (a type
+  // and a set may share a name), else the name, "" for the nameless group.
+  const gidOf = (g) => g.id ?? g.name ?? "";
   // The named groups come first and the nameless one, if any, last - so a
   // named group's index here is its index in `groups` too.
   const named = groups.filter((g) => g.name !== null);
@@ -1239,14 +1252,15 @@ function GroupedRows({
   // the last group shown can be moved down past the fold, which unfolds it.
   const shown = new Set(
     capEntries(groups, groupsExpanded, (g) =>
-      Boolean(editKey?.startsWith(`${g.name}|`)),
+      Boolean(editKey?.startsWith(`${gidOf(g)}|`)),
     ),
   );
-  const saveOrder = onRowsReorder || onGroupOrderChange;
+  const saveOrder = preset ? null : onRowsReorder || onGroupOrderChange;
   const canMove =
     canWrite && Boolean(saveOrder) && named.length > 1 && notes.every(canMoveRow);
   const locked = busy || savingOrder;
-  const noName = `No ${(groupField?.label || "name").toLowerCase()}`;
+  const noName =
+    presetNoName || `No ${(groupField?.label || "name").toLowerCase()}`;
 
   const unfold = (foldKey) =>
     setUnfolded((prev) => new Set(prev).add(foldKey));
@@ -1281,12 +1295,12 @@ function GroupedRows({
 
   const renderGroup = (group, gi) => {
     const movable = canMove && group.name !== null;
-    const foldKey = group.name ?? "";
+    const foldKey = gidOf(group);
     const expanded = unfolded.has(foldKey);
     const rows = capEntries(
       group.notes,
       expanded,
-      (n) => editKey === `${group.name}|${n.system_id}`,
+      (n) => editKey === `${foldKey}|${n.system_id}`,
     );
     const toggleFold = () =>
       setUnfolded((prev) => {
@@ -1295,10 +1309,10 @@ function GroupedRows({
         return next;
       });
     const movableIds = group.notes.filter(canMoveRow).map((n) => n.system_id);
-    const rowsMove = Boolean(onRowsReorder) && movableIds.length > 1;
+    const rowsMove = !preset && Boolean(onRowsReorder) && movableIds.length > 1;
 
     const renderRow = (n) => {
-      const key = `${group.name}|${n.system_id}`;
+      const key = `${foldKey}|${n.system_id}`;
       const sortable = rowsMove && canMoveRow(n);
       const Row = sortable ? SortableItem : "div";
       const rowProps = sortable ? { id: n.system_id } : {};
@@ -1344,7 +1358,7 @@ function GroupedRows({
             canMark={canMark}
             onMark={onMark}
             groupName={group.name}
-            groupedBy={groupBy}
+            groupedBy={preset ? group.by : groupBy}
           />
           <ItemActions
             canEdit={canEditRow(n) || (canMark && hasPersonalFields(section))}
@@ -1359,15 +1373,23 @@ function GroupedRows({
       );
     };
 
+    const setField =
+      preset && group.by && group.by !== groupBy
+        ? section.fields.find((f) => f.key === group.by)
+        : null;
     return (
       <GroupBlock
-        key={group.name ?? "__unnamed__"}
+        key={preset ? group.id : group.name ?? "__unnamed__"}
         name={group.name}
         noName={noName}
         count={group.notes.length}
         movable={movable}
+        eyebrow={setField?.label}
         onRename={
-          onRenameGroup && group.name !== null && group.notes.some(canEditRow)
+          !preset &&
+          onRenameGroup &&
+          group.name !== null &&
+          group.notes.some(canEditRow)
             ? (to) => onRenameGroup(group.name, to)
             : undefined
         }
@@ -1395,6 +1417,20 @@ function GroupedRows({
     );
   };
 
+  if (preset) {
+    return (
+      <div className="space-y-3">
+        {groups.map((g, gi) => (shown.has(g) ? renderGroup(g, gi) : null))}
+        <ShowAllToggle
+          noun="groups"
+          total={groups.length}
+          expanded={groupsExpanded}
+          onToggle={() => setGroupsExpanded(!groupsExpanded)}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
       <SortableList ids={named.map((g) => g.name)} onMove={move} disabled={locked}>
@@ -1414,16 +1450,18 @@ function GroupedRows({
 // --- Section --------------------------------------------------------------
 
 // Whether a `group_by` or `groupable_by` section is read grouped: on until
-// the reader turns it off, and remembered per section in this browser.
-// Storage can be missing or refuse (a private window, blocked site data),
+// the reader turns it off, and remembered per section in this browser. The
+// 套裝 Set reading (`set_groupable_by`) is its own switch, off until turned
+// on. Storage can be missing or refuse (a private window, blocked site data),
 // which leaves the default.
-function useGroupToggle(sectionKey) {
-  const storageKey = `notes.grouped.${sectionKey}`;
+function useGroupToggle(sectionKey, view = "grouped", byDefault = true) {
+  const storageKey = `notes.${view}.${sectionKey}`;
   const [on, setOn] = useState(() => {
     try {
-      return localStorage.getItem(storageKey) !== "0";
+      const stored = localStorage.getItem(storageKey);
+      return stored === null ? byDefault : stored !== "0";
     } catch {
-      return true;
+      return byDefault;
     }
   });
   const set = (next) => {
@@ -1500,6 +1538,13 @@ function StructuredSectionBody({
   // An `always_grouped` section has no flat view to toggle to.
   const [toggledGrouped, setGroupedByField] = useGroupToggle(section.key);
   const groupedByField = Boolean(section.always_grouped) || toggledGrouped;
+  // The 套裝 Set reading, which takes over from the type grouping while on.
+  const setField =
+    section.set_groupable_by && groupableBy && !section.hierarchical
+      ? section.fields.find((f) => f.key === section.set_groupable_by) || null
+      : null;
+  const [toggledSet, setGroupedBySet] = useGroupToggle(section.key, "groupedSet", false);
+  const groupedBySet = Boolean(setField) && toggledSet;
   // The tree's groups unfolded past the cap, by name ("" for the nameless one).
   const [unfolded, setUnfolded] = useState(() => new Set());
   // Whether the tree's groups themselves are unfolded past the first
@@ -1761,14 +1806,34 @@ function StructuredSectionBody({
   const groupToggle = (field) =>
     !section.always_grouped &&
     notes.length > 0 && (
-      <button
-        type="button"
-        aria-pressed={groupedByField}
-        onClick={() => setGroupedByField(!groupedByField)}
-        className={`${groupedByField ? brandTagCls : tagCls} cursor-pointer`}
-      >
-        {`Group by ${(field?.label || "group").toLowerCase()}`}
-      </button>
+      <>
+        <button
+          type="button"
+          aria-pressed={groupedByField && !groupedBySet}
+          onClick={() => {
+            // From the set reading, the type button goes to the type view.
+            if (groupedBySet) {
+              setGroupedBySet(false);
+              setGroupedByField(true);
+            } else {
+              setGroupedByField(!groupedByField);
+            }
+          }}
+          className={`${groupedByField && !groupedBySet ? brandTagCls : tagCls} cursor-pointer`}
+        >
+          {`Group by ${(field?.label || "group").toLowerCase()}`}
+        </button>
+        {setField && (
+          <button
+            type="button"
+            aria-pressed={groupedBySet}
+            onClick={() => setGroupedBySet(!groupedBySet)}
+            className={`${groupedBySet ? brandTagCls : tagCls} cursor-pointer`}
+          >
+            {`Group by ${setField.label.toLowerCase()}`}
+          </button>
+        )}
+      </>
     );
 
   // The header's controls: the NG reset button where this section holds a
@@ -1879,7 +1944,7 @@ function StructuredSectionBody({
   }
 
   if (groupableField) {
-    const on = groupedByField;
+    const on = groupedByField || groupedBySet;
     return (
       <SectionCard
         label={section.label}
@@ -1897,6 +1962,14 @@ function StructuredSectionBody({
             canEditRow={canEditRow}
             canMoveRow={canMoveRow}
             groupBy={section.groupable_by}
+            presetGroups={
+              groupedBySet ? setGroups(notes, groupableField, setField.key) : null
+            }
+            presetNoName={
+              groupedBySet
+                ? `No ${groupableField.label.toLowerCase()} or ${setField.label.toLowerCase()}`
+                : undefined
+            }
             onRowsReorder={onReorder ? sendOrder : undefined}
             onRenameGroup={renameGroup}
             busy={reordering}

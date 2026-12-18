@@ -47,6 +47,7 @@ const ITEMS = {
       default: "not collected",
       personal: true,
       granted: null,
+      ng_resets: true,
     },
     {
       key: "has_amount",
@@ -73,6 +74,7 @@ const ITEMS = {
       options: [],
       personal: true,
       granted: null,
+      ng_resets: true,
       shown_when: { field: "has_amount", value: "yes" },
     },
     {
@@ -81,8 +83,8 @@ const ITEMS = {
       type: "select",
       column: null,
       options: ["yes", "no"],
-      default: "yes",
-      view_labels: { no: "Won't Reset" },
+      default: "no",
+      view_labels: { yes: "Resets on NG" },
     },
   ],
 };
@@ -580,6 +582,11 @@ describe("creating an item", () => {
     expect(screen.getByLabelText("Collected amount")).toBeInTheDocument();
   });
 
+  it("opens a new row's NG Reset on no", async () => {
+    await openDraft(CURATOR);
+    expect(screen.getByLabelText("NG Reset")).toHaveValue("no");
+  });
+
   it("picks the collect status and amount, written as a mark after the create", async () => {
     await openDraft(CURATOR);
     await userEvent.type(screen.getByLabelText("Name"), "Rune");
@@ -593,7 +600,7 @@ describe("creating an item", () => {
     const [payload] = vi.mocked(api.createNote).mock.calls[0];
     expect(payload.title).toBe("Rune");
     expect(payload).not.toHaveProperty("status");
-    expect(payload.fields).toEqual({ has_amount: "yes", amount_total: "12", ng_reset: "yes" });
+    expect(payload.fields).toEqual({ has_amount: "yes", amount_total: "12", ng_reset: "no" });
     expect(api.markNote).toHaveBeenCalledWith("new1", {
       collected: "enough collected",
       amount_collected: "4",
@@ -634,25 +641,26 @@ describe("an item's NG Reset", () => {
   const withItem = (fields) =>
     vi.mocked(api.fetchNotes).mockResolvedValue([{ ...ROWS[0], fields }, ...ROWS.slice(1)]);
 
-  it("reads \"Won't Reset\" on a row that says no, last on its line", async () => {
-    withItem({ has_amount: "yes", amount_total: "30", ng_reset: "no" });
+  it("reads \"Resets on NG\" on a row that says yes, last on its line", async () => {
+    withItem({ has_amount: "yes", amount_total: "30", ng_reset: "yes" });
     await renderAs(USER);
-    const flag = card("道具 Items").getByText("Won't Reset");
+    const flag = card("道具 Items").getByText("Resets on NG");
     expect(flag.className).toContain("ml-auto");
     expect(flag.parentElement.lastElementChild).toBe(flag);
-    expect(card("道具 Items").queryByText("no")).toBeNull();
+    expect(card("道具 Items").queryByText("yes")).toBeNull();
   });
 
-  it("reads nothing on a row that resets, said or by default (the mirror)", async () => {
-    for (const fields of [{ ng_reset: "yes" }, {}]) {
+  it("reads nothing on a row that does not reset, said or by default (the mirror)", async () => {
+    for (const fields of [{ ng_reset: "no" }, {}]) {
       withItem(fields);
       const { unmount } = render(<NotesTemplate ownerType="game" ownerId="g1" />);
       held = new Set(USER);
       await waitFor(() => expect(screen.getByText("Golden Seed")).toBeInTheDocument());
       const items = card("道具 Items");
-      expect(items.queryByText("Won't Reset")).toBeNull();
-      expect(items.queryByText("yes")).toBeNull();
+      expect(items.queryByText("Resets on NG")).toBeNull();
+      expect(items.queryByText("no")).toBeNull();
       unmount();
     }
   });
+
 });

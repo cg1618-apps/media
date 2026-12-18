@@ -298,3 +298,95 @@ describe("groupable_by on a hierarchical section", () => {
     expect(onUpdate).toHaveBeenCalledWith("a1", expect.objectContaining({ kind: "Lands Between" }));
   });
 });
+
+describe("set_groupable_by", () => {
+  const GEAR = {
+    ...SKILLS,
+    key: "weapons_and_gear",
+    label: "武器&裝備 Weapons & Gear",
+    set_groupable_by: "set",
+    fields: [
+      SKILLS.fields[0],
+      SKILLS.fields[1],
+      { key: "set", label: "套裝 Set", type: "text", column: null, options: [] },
+    ],
+  };
+  const gear = (id, title, kind, set) => ({
+    ...note(id, title, kind),
+    section: "weapons_and_gear",
+    fields: set ? { set } : {},
+  });
+  const GEAR_NOTES = [
+    gear("g1", "Dragon Helm", "Helm", "Dragon"),
+    gear("g2", "Iron Sword", "Sword"),
+    gear("g3", "Odd Ring", null),
+    gear("g4", "Dragon Blade", "Sword", "Dragon"),
+    gear("g5", "Leather Cap", "Helm"),
+  ];
+  const renderGear = () => {
+    const onReorder = vi.fn();
+    render(
+      <StructuredSection
+        section={GEAR}
+        notes={GEAR_NOTES}
+        canWrite
+        onCreate={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+        onReorder={onReorder}
+        onRenameGroup={vi.fn()}
+      />,
+    );
+    return onReorder;
+  };
+  const setButton = () => screen.getByRole("button", { name: "Group by 套裝 set" });
+  const typeButton = () => screen.getByRole("button", { name: "Group by type" });
+
+  it("is off by default: the type view, sets read as tags", () => {
+    renderGear();
+    expect(setButton()).toHaveAttribute("aria-pressed", "false");
+    expect(typeButton()).toHaveAttribute("aria-pressed", "true");
+    expect(headers()).toEqual(["Helm", "Sword", "No type"]);
+  });
+
+  it("draws the set-less rows by type, then the sets, then the rows with neither", async () => {
+    renderGear();
+    await userEvent.click(setButton());
+    expect(setButton()).toHaveAttribute("aria-pressed", "true");
+    expect(typeButton()).toHaveAttribute("aria-pressed", "false");
+    // Three groups show, the rest fold like any grouped view's.
+    expect(headers()).toEqual(["Sword", "Helm", "Dragon"]);
+    await userEvent.click(screen.getByRole("button", { name: "Show all groups (4)" }));
+    expect(headers()).toEqual(["Sword", "Helm", "Dragon", "No type or 套裝 set"]);
+
+    const dragon = screen.getByRole("region", { name: "Dragon" });
+    // A set's header names the field; its rows keep their type and drop the set.
+    expect(within(dragon).getByText("套裝 Set")).toBeInTheDocument();
+    expect(within(dragon).getByText("Helm", { selector: "span" })).toBeInTheDocument();
+    expect(within(dragon).queryByText("Dragon", { selector: "span" })).toBeNull();
+    const sword = screen.getByRole("region", { name: "Sword" });
+    expect(within(sword).getByText("Iron Sword")).toBeInTheDocument();
+    expect(within(sword).queryByText("Dragon Blade")).toBeNull();
+  });
+
+  it("moves and renames nothing while reading by set", async () => {
+    renderGear();
+    await userEvent.click(setButton());
+    expect(screen.queryByRole("button", { name: /^Reorder/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /rename/i })).toBeNull();
+  });
+
+  it("goes back to the type view from the type button, and remembers the choice", async () => {
+    renderGear();
+    await userEvent.click(setButton());
+    expect(localStorage.getItem("notes.groupedSet.weapons_and_gear")).toBe("1");
+    await userEvent.click(typeButton());
+    expect(headers()).toEqual(["Helm", "Sword", "No type"]);
+    expect(localStorage.getItem("notes.groupedSet.weapons_and_gear")).toBe("0");
+  });
+
+  it("offers no set button on a section without one (the mirror)", () => {
+    renderSkills();
+    expect(screen.queryByRole("button", { name: /套裝/ })).toBeNull();
+  });
+});

@@ -1,6 +1,6 @@
 # Notes: highlights and guides
 
-Last verified: 2026-12-16
+Last verified: 2026-12-18
 
 ## The gated types' notes
 
@@ -131,13 +131,13 @@ column a field claims; a field with no arrow lives in `fields`.
 | `builds_and_styles` | name → `title`, **stats** *(list: name, min_value, rec_value)*, **armor** *(list: body_part, name, special)*, **weapons** *(list: range_type, type, name, special)*, **items** *(list: type, name, amount)*, **skills** *(list: type, name)*, description → `content`, links → `links` |
 | `team_composition` | name → `title`, **members** *(list: name, role 定位, build, description)*, description → `content`, links → `links` |
 | `skills` | type → `kind`, name → `title`, description → `content`, links → `links` |
-| `collectibles` / `items` / `weapons_and_gear` | see [The 物品 sections](#the-物品-sections); `groupable_by = "type"` |
+| `collectibles` / `items` / `materials` / `weapons_and_gear` | see [The 物品 sections](#the-物品-sections); `groupable_by = "type"`, and on `weapons_and_gear` `set_groupable_by = "set"` |
 | `characters_guide` | group → `kind` (free-text select, suggested from `Character Group`), name → `title`, alias, description → `content`, **my_remark** *(label "My Remark", textarea; personal)*; `groupable_by = "group"` |
 | `enemies` | tier → `kind` (free-text select, suggested from `Enemy Tier`), region, name → `title`, alias, description → `content`, beaten → `status` *(default `to beat`; personal, NG-reset)*, **my_remark** *(label "My Remark", textarea; personal)*; `groupable_by = "tier"` |
 | `geography` | group → `kind` (free-text select, suggested from `Geography Group`; top-level rows only), name → `title`, description → `content`; `hierarchical`, `groupable_by = "group"`, `require_any = (("name",),)` |
 | `endings` | name → `title`, completion → `status` *(personal)*, description → `content`, links → `links` |
 | `mods_and_tools` | type → `kind`, name → `title`, developer, description → `content`, status → `status` *(personal, granted by `mod_status`)*; `groupable_by = "type"` |
-| `guide_resources` | group → `kind` (free-text select, no suggestions), name → `title`, description → `content`, links → `links`; `groupable_by = "group"` |
+| `guide_resources` | group → `kind` (free-text select, suggested from `Guide Resource Group`), name → `title`, description → `content`, links → `links`; `groupable_by = "group"`, `always_grouped` |
 | `ng_flow` | name → `title`, description → `content`, **points** *(list: text)*, links → `links` |
 | `ng_carried_over` / `ng_before_starting` | type → `kind` (free-text select), name → `title`, description → `content`, **points** *(list: text)*, links → `links`; `groupable_by = "type"` |
 | the four `story_list_*` strands | order → `locator`, name → `title`, description → `content`, links → `links`; `hierarchical`, `require_any = (("order", "name"),)` |
@@ -158,24 +158,30 @@ done → `status` ("Status", default `to do`; personal, NG-reset).
 
 ### The 物品 sections
 
-技能 Skills, 收集物 Collectibles, 道具 Items and 武器&裝備 Weapons & Gear share one
-spec built by `_named_thing_fields(variant=…, collected=…, type_category=…)`:
-they differ in those three arguments and nothing else.
+技能 Skills, 收集物 Collectibles, 道具 Items, 素材 Materials and 武器&裝備 Weapons &
+Gear share one spec built by
+`_named_thing_fields(variant=…, collected=…, type_category=…, ng_reset=…, extra=…)`:
+they differ in those arguments and nothing else.
 
 | Field | Stored in | Notes |
 | --- | --- | --- |
 | type | `kind` | free-text select, suggested from the section's own category |
 | name, description, links | `title`, `content`, `links` | |
 | `variant` | `fields` | |
+| `set` | `fields` | "套裝 Set", free text, optional; `weapons_and_gear` only (`extra`) |
 | `collected` | `status` | default `not collected`; personal, NG-reset |
 | `has_amount` | `fields` | "Amount", `yes` / `no`, default `no`; `view_hidden` |
 | `amount_total` | `fields` | "Total", text; shown when Amount is yes |
 | `amount_collected` | `fields` | "Collected amount", text; personal, NG-reset; shown when Amount is yes |
-| `ng_reset` | `fields` | "NG Reset", `yes` / `no`, default `yes`; read only as "Won't Reset" on a `no` row |
+| `ng_reset` | `fields` | "NG Reset", `yes` / `no`, default `no`; read only as "Resets on NG" on a `yes` row |
 
-- Skills takes none of the three arguments: a skill is learned rather than
+- Skills takes none of the arguments: a skill is learned rather than
   collected, so a collect status on it would be a field nobody could answer.
 - `collected=True` adds the last five fields together.
+- `ng_reset=False` (素材 Materials) drops the NG Reset field, and the NG reset
+  leaves the row's collect status and amount collected alone: materials are
+  spent and gathered again, so a new cycle clearing them would only lose the
+  count.
 - The two amounts are text, like the stat values ("12", "12 + DLC"), since
   there is no number field type.
 - Amount, the total and NG Reset describe the game, so they are catalogue; the
@@ -193,7 +199,7 @@ game with only two possible answers:
 
 | Vocabulary | Values |
 | --- | --- |
-| `COLLECT_STATUSES` (the three 物品 sections' `collected`) | not collected, collected, enough collected, fully collected, skip, inapplicable |
+| `COLLECT_STATUSES` (the four 物品 sections' `collected`) | not collected, collected, enough collected, fully collected, skip, inapplicable |
 | `HAS_AMOUNT_OPTIONS` (their `has_amount`) | yes, no |
 | `NG_RESET_OPTIONS` (their `ng_reset`) | yes, no |
 | `ENEMY_STATUSES` (`enemies.beaten`) | to beat, beaten, cheesed, skip |
@@ -212,8 +218,8 @@ What the values mean:
 - **Amount** says whether the row is counted at all. It defaults to no, since
   most rows are one-off things, and a row stored without the key reads as no.
 - **NG Reset** says whether the NG reset clears a viewer's collect status and
-  amount collected on the row. It defaults to yes, the commoner answer, and a
-  row stored without the key reads as yes.
+  amount collected on the row. It defaults to no, and a row stored without the
+  key reads as no.
 - **"Cheesed"** is deliberately not folded into "beaten": it answers "do I
   still owe this one a fair fight?"
 - **"Missed"** is not "skip": a missable quest that closed before I reached it

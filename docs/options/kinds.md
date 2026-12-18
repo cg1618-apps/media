@@ -1,6 +1,6 @@
 # Options: relation, plan, order and permission vocabularies
 
-Last verified: 2026-12-16
+Last verified: 2026-12-18
 
 ## Relation kinds (`app/utils/relation_kinds.py`)
 
@@ -114,7 +114,8 @@ for `Guide Source`, the types that carry guide rows:
 |---|---|
 | `Song Type`, `Song Source` | `anime` |
 | `Easter Egg Group` | the types that keep 彩蛋: every entry type but h-comic, hentai and h-game, plus `series` and `franchise` |
-| the seven game guide categories, `Guide Source` | `game`, `h-game` |
+| `Resource Group` | every owner type of 資源 Resources: every entry type, `series`, `franchise`, `collection` and the five entities |
+| the nine game guide categories, `Guide Source` | `game`, `h-game` |
 | `Needs Work Note`, `Country` | none (offered everywhere): the first is read on every type, the second belongs to a studio or a publisher, not a media type |
 
 `POST /api/options` applies it whatever the body's `scopes` say, so the API
@@ -133,7 +134,7 @@ the owner types its sections apply to, so the two read the same).
 | tag fields | every `TAG_FIELDS` category ([the list](credits-and-tags.md#credit-roles-and-tag-fields-apputilscredit_rolespy)) |
 | `CHARACTER_OPTION_CATEGORIES` | `Character Appearance`, `Character Trait` |
 | `FILTER_ONLY_CATEGORIES` | `Reference Source` - a Tier 2 category with no `TagField` behind it: it backs `media_source` `kind='reference'` `main` rows directly, resolved by `option_id` the same way `main`-bucket access rows are, never through `media_tag` |
-| `NOTE_OPTION_CATEGORIES` (`app/utils/note_sections.py`) | `Easter Egg Group`, `Weapon & Gear Type`, `Item Type`, `Collectible Type`, `Character Group`, `Enemy Tier`, `Side Quest Type`, `Geography Group`, `Song Type`, `Song Source` |
+| `NOTE_OPTION_CATEGORIES` (`app/utils/note_sections.py`) | `Easter Egg Group`, `Weapon & Gear Type`, `Item Type`, `Material Type`, `Collectible Type`, `Character Group`, `Enemy Tier`, `Side Quest Type`, `Geography Group`, `Song Type`, `Song Source`, `Guide Resource Group`, `Resource Group` |
 | `NOTE_TAG_CATEGORIES` | `H-Comic Highlight Label` |
 | `GUIDE_CATEGORY`, `NEEDS_WORK_NOTE_CATEGORY`, `COUNTRY_CATEGORY` | `Guide Source`, `Needs Work Note`, `Country` |
 

@@ -1,6 +1,6 @@
 # API: notes
 
-Last verified: 2026-12-16
+Last verified: 2026-12-18
 
 ## Note — `/api/notes`
 
@@ -47,7 +47,7 @@ write.
 
 - Required param: `owner_type`.
 - 400 on an unknown one, and on a gated type the viewer cannot see (`h-comic`, `h-game` or `hentai` outside `unrestricted`).
-- Each section carries its `scope` (`catalog` or `personal`), which says who may write it, and `mixed` (`true` on the thirteen catalogue sections that also hold each viewer's own personal rows).
+- Each section carries its `scope` (`catalog` or `personal`), which says who may write it, and `mixed` (`true` on the fourteen catalogue sections that also hold each viewer's own personal rows).
 
 **`GET /api/notes`**
 
@@ -103,7 +103,7 @@ write.
 **`POST /ng-reset`**
 
 - Body `{"owner_type", "owner_id"}`.
-- Clears, from the caller's own marks only, `collected` and `amount_collected` on every 物品 row whose `ng_reset` is `yes` (a row without one reads `yes`), `beaten` on every 敵人 row and `done` on every 支線任務 row.
+- Clears, from the caller's own marks only, `collected` and `amount_collected` on every 物品 row whose `ng_reset` is `yes` (a row without one reads `no`; 素材 Materials has none and is never cleared), `beaten` on every 敵人 row and `done` on every 支線任務 row.
 - Returns `{"cleared": n}`, the number of the caller's marks changed.
 - 400 unknown `owner_type`, 401 as above, 404 when the owner is not visible - an entry, a group or an entity alike - or is an entity of another type than `owner_type` names.
 
@@ -136,12 +136,13 @@ A structured section adds:
 - `fields`, `require_any`, `hierarchical`
 - `group_by` — the `names` field the read view groups by, or `null`
 - `groupable_by` — the `select` field the reader may toggle a one-group-per-value view on, or `null`. On a `hierarchical` section only a top-level row may carry it, and a child carrying one is a 422 "Only a top-level row carries a group."
+- `set_groupable_by` — a free-text field the reader may group by instead (武器&裝備's `set`), or `null`
 
 On a field:
 
 - `type` may be `names`, a list of strings stored under `fields[key]`, or `choice_node`, the uuid of an item of the owner game's choice graph - of any type, in any group - also under `fields[key]`. A value naming another game's item, or none, is a 422 on POST and PATCH.
 - `option_category`, on a free-text `select`, is the option category suggesting its values; `suggest_from`, on a `text` or `names` field, the key of a section whose rows' names (`title`) the page suggests. Suggestions only: the value stays free text.
-- `personal` — the value is the viewer's own; `granted` — the feature it is behind, or `null`
+- `personal` — the value is the viewer's own; `granted` — the feature it is behind, or `null`; `ng_resets` — the NG reset clears it
 
 The music-group fields:
 
