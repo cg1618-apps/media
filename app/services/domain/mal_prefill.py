@@ -86,12 +86,11 @@ def _serialized_fields(j: dict, totals: tuple, release: str = "release_date") ->
 
 
 def _hentai_fields(j: dict) -> dict:
-    """autofill_hentai_from_mal's three columns; the anime mapper's JP date
-    is the hentai's one release date."""
+    """autofill_hentai_from_mal's two columns; the anime mapper's JP date is
+    the hentai's one release date. No ep_total: it is set by hand."""
     return {
         "airing_status": j.get("airing_status"),
         "release_date": j.get("release_date_jp"),
-        "ep_total": j.get("ep_total"),
     }
 
 

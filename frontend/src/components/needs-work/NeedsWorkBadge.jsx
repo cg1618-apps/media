@@ -9,13 +9,17 @@
 // 待補充 chip with its note, an unmarked one a dashed "+ 待補充" chip, and
 // either opens a popover holding NeedsWorkControl - the same mark-and-note
 // control the Modify editor draws - plus a link to the Needs Work page.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useNeedsWorkMark } from "../../api/mutations/useNeedsWork";
 import { useAuth } from "../../contexts/AuthContext";
 import { Chip } from "../ui/primitives";
 import NeedsWorkControl from "./NeedsWorkControl";
+
+// The least space, in px, kept between the popover and the window's left edge:
+// half of the 2rem its max-width leaves.
+const EDGE_GAP = 16;
 
 export default function NeedsWorkBadge({ ownerType, ownerId }) {
   const auth = useAuth();
@@ -24,6 +28,25 @@ export default function NeedsWorkBadge({ ownerType, ownerId }) {
   const { data } = useNeedsWorkMark(ownerType, ownerId, { enabled: canSee });
   const [open, setOpen] = useState(false);
   const root = useRef(null);
+  const popover = useRef(null);
+  // How far right of the badge's own right edge the popover sits, in px.
+  const [shift, setShift] = useState(0);
+
+  // The popover hangs left from the badge's right edge. On a phone the badge
+  // is not at the window's right edge, so a full-width popover would run off
+  // the left one; it is moved right by what is missing.
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    function place() {
+      if (!root.current || !popover.current) return;
+      const left =
+        root.current.getBoundingClientRect().right - popover.current.offsetWidth;
+      setShift(Math.max(0, EDGE_GAP - left));
+    }
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open]);
 
   // Closed by a click outside it or by Escape, like the form comboboxes.
   useEffect(() => {
@@ -77,9 +100,11 @@ export default function NeedsWorkBadge({ ownerType, ownerId }) {
       </button>
       {open && (
         <div
+          ref={popover}
           role="dialog"
           aria-label="待補充 Needs Work"
-          className="absolute right-0 top-full mt-2 z-30 w-[22rem] max-w-[calc(100vw-2rem)] bg-surface border border-border-strong shadow-lg p-2 space-y-2 normal-case tracking-normal"
+          style={{ right: `${0 - shift}px` }}
+          className="absolute top-full mt-2 z-30 w-[22rem] max-w-[calc(100vw-2rem)] bg-surface border border-border-strong shadow-lg p-2 space-y-2 normal-case tracking-normal"
         >
           <NeedsWorkControl ownerType={ownerType} ownerId={ownerId} />
           <Link

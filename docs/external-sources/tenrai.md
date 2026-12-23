@@ -1,6 +1,6 @@
 # Tenrai (MyAnimeList)
 
-Last verified: 2026-12-12
+Last verified: 2026-12-23
 
 Tenrai v1 is a public read-only mirror of MyAnimeList. No key is needed.
 
@@ -114,7 +114,7 @@ purpose survives it. A change to `ONA` carries the JP date to TW
 (`sync_ona_release_date`). The Add form's MAL prefill writes it too, over the
 untouched `Cinema` default.
 
-## Mapping for `hentai` — `map_tenrai_to_anime_data`, four fields and two links
+## Mapping for `hentai` — `map_tenrai_to_anime_data`, three fields and two links
 
 Hentai reads anime's record through anime's mapper, and `autofill_hentai_from_mal` writes these and nothing else:
 
@@ -122,11 +122,10 @@ Hentai reads anime's record through anime's mapper, and `autofill_hentai_from_ma
 |---|---|---|
 | `status` | `airing_status` | anime's mapping; fill-only |
 | `aired` | `release_date` | anime's mapping's `release_date_jp` (precision from MAL's own aired string); fill-only, completing an agreeing date short of a day |
-| `episodes` | `ep_total` | anime's mapping; fill-only |
 | `images` | `cover_image_file` | anime's URL choice; downloaded to `static/covers/hentai/` only when the entry has no cover |
 | `external` | `media_source` reference rows `Official site` and `Twitter` | anime's `_write_tenrai_reference_rows`; a row is added only when the entry has none for that value |
 
-Names, studio, scores, ranks and AniList are not written. Because nothing is overwritten, a hentai Replace completes what is blank and changes nothing else.
+Names, studio, scores, ranks, the episode count and AniList are not written; `ep_total` is set by hand. Because nothing is overwritten, a hentai Replace completes what is blank and changes nothing else.
 
 Tenrai is the hentai's only source. Its `anidb_link` is typed by hand and its `anidb_id` extracted from it, but nothing fetches from AniDB.
 

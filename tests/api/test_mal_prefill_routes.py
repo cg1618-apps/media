@@ -231,8 +231,8 @@ def test_book(owner_client, tenrai):
 
 
 def test_hentai_takes_only_what_its_autofill_writes(owner_client, tenrai):
-    """No type, season, TW date, runtime, rating, rank or studio: the hentai
-    autofill writes none of them, and the date is the type's one date."""
+    """No type, season, TW date, episode total, runtime, rating, rank or
+    studio: the hentai autofill writes none of them, and the date is the type's one date."""
     response = owner_client.get(f"{PATHS['hentai']}/52991")
     assert response.status_code == 200
     assert response.json() == {
@@ -241,7 +241,6 @@ def test_hentai_takes_only_what_its_autofill_writes(owner_client, tenrai):
         "hentai_name_alt": "Frieren at the Funeral, Frieren The Slayer",
         "airing_status": "Finished Airing",
         "release_date": "2023-09-29",
-        "ep_total": 28,
     }
     assert tenrai == [("anime", 52991)]
 

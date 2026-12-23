@@ -1,6 +1,6 @@
 # Data model: gated types
 
-Last verified: 2026-12-16
+Last verified: 2026-12-23
 
 ## `h_comic`
 
@@ -123,8 +123,8 @@ write path; see [authorization/shared-and-gated.md](../authorization/shared-and-
 | `series_number` | Integer | yes | | The entry's position in its series |
 | `airing_status` | String | yes | | AiringStatus, anime's vocabulary. Filled by Tenrai when blank |
 | `release_date` | String | yes | | Truncated ISO-8601, CHECK `ck_hentai_release_date_iso`. Filled by Tenrai when blank |
-| `ep_total` | Float | yes | | The episode count. Filled by Tenrai (MAL's `episodes`) when blank; clamped by `apply_validate_episode_math` on Replace |
-| `mal_id` / `mal_link` | Integer / String | yes | | The MyAnimeList entry; `mal_id` is extracted from `mal_link` as for anime. Tenrai reads it for airing status, release date, episode count and cover only |
+| `ep_total` | Float | yes | | The episode count. Set by hand, never filled from MAL; clamped by `apply_validate_episode_math` on Replace |
+| `mal_id` / `mal_link` | Integer / String | yes | | The MyAnimeList entry; `mal_id` is extracted from `mal_link` as for anime. Tenrai reads it for airing status, release date and cover only |
 | `anidb_id` / `anidb_link` | Integer / String | yes | | The AniDB anime; `anidb_id` is extracted from `anidb_link` (`https://anidb.net/anime/<aid>` or the old `animedb.pl?show=anime&aid=<aid>`), as `mal_id` is from `mal_link`. Typed by hand; nothing fetches from AniDB |
 
 The vocabulary columns are fixed choices, checked on change on every API
