@@ -1,6 +1,6 @@
 # API: search
 
-Last verified: 2026-12-16
+Last verified: 2026-12-23
 
 ## Add-tab picker searches
 
@@ -58,7 +58,7 @@ ungated types - the credits:
 | `anime-movie` | `anime_movie_name_en`, `anime_movie_name_jp`, `anime_movie_name_alt`, `release_status`, `release_date_jp`, `length_min` (MAL's duration in whole minutes), `release_type` (MAL's `Movie` → `Cinema`, `ONA` → `ONA`, any other type → `Other`), `release_date_tw` (an ONA only, equal to `release_date_jp`), `mal_rating`, `mal_rank`, `studio` |
 | `manga` | `manga_name_en`, `manga_name_jp`, `manga_name_alt`, `serialization_status`, `release_date`, `end_date`, `vol_total` and `ch_total` (only when the status is `完結`), `mal_rating`, `mal_rank`, `author_plot` (MAL's Story), `author_draw` (Art) |
 | `book` | `book_name_en`, `book_name_jp`, `book_name_alt`, `serialization_status`, `release_date_jp`, `end_date`, `vol_total_original` and `ch_total` (only when `完結`), `mal_rating`, `mal_rank`, `author` (Story), `illustrator` (Art) |
-| `hentai` | `hentai_name_en`, `hentai_name_jp`, `hentai_name_alt`, `airing_status`, `release_date` (MAL's aired date), `ep_total` |
+| `hentai` | `hentai_name_en`, `hentai_name_jp`, `hentai_name_alt`, `airing_status`, `release_date` (MAL's aired date). Not `ep_total`, which is set by hand |
 | `h-comic` | `h_comic_name_en`, `h_comic_name_jp`, `h_comic_name_alt`, `serialization_status`, `release_date`, `end_date`. Not `ch_total`: the autofill fills it on a KR entry alone, and the Add form has no region until the admin picks one, so the save's autofill decides. |
 
 `mal_rank` is a string, as the column is; the credit fields are comma-joined

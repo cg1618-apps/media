@@ -1,8 +1,8 @@
 """
-Hentai is filled from Tenrai for airing_status, release_date, ep_total, the
-cover, and the Official site and Twitter reference rows - each under anime's
-rule (the three columns and the two rows fill-only, the cover only when the
-entry has none).
+Hentai is filled from Tenrai for airing_status, release_date, the cover, and
+the Official site and Twitter reference rows - each under anime's rule (the
+two columns and the two rows fill-only, the cover only when the entry has
+none). MAL's episode count is never taken: ep_total is set by hand.
 
 The Tenrai fetch and the cover download are both patched out; no test here
 reaches the network. The payload is the shape Tenrai serves for an Rx title
@@ -69,12 +69,14 @@ def _entry(db_session, **fields) -> models.Hentai:
     return entry
 
 
-def test_fills_the_four_fields(db_session, tenrai):
+def test_fills_the_three_fields_and_leaves_the_episode_total(db_session, tenrai):
     entry = _entry(db_session)
     autofill_hentai_from_mal(entry, db=db_session)
     assert entry.airing_status == "Finished Airing"
     assert entry.release_date == "1998-09-25"
-    assert entry.ep_total == 2
+    # RX_RESULT carries a count, so None proves it was refused, not missing.
+    assert RX_RESULT["episodes"] == 2
+    assert entry.ep_total is None
     assert entry.cover_image_file == f"hentai/{entry.system_id}.jpg"
     assert tenrai["download"] == [("https://cdn.test/188.jpg", "hentai")]
 
@@ -179,15 +181,17 @@ def test_the_pipeline_spec_paces_like_anime_and_keys_on_mal():
     assert spec.in_fill_all and spec.in_replace_all
 
 
-def test_fill_eligibility_follows_the_four_fields(db_session):
+def test_fill_eligibility_follows_the_three_fields(db_session):
     eligible = PIPELINES["hentai"].fill_eligible
     missing = _entry(db_session)
     assert eligible(db_session, missing)
-    complete = _entry(db_session, airing_status="Airing", release_date="2024-01-01", ep_total=2)
+    complete = _entry(db_session, airing_status="Airing", release_date="2024-01-01")
     complete.cover_image_file = "x.jpg"
+    # A blank episode total alone does not ask for a fill: no fill writes it.
+    assert complete.ep_total is None
     assert not eligible(db_session, complete)
-    # The mirror: the same entry with no episode count still wants a fill.
-    complete.ep_total = None
+    # The mirror: the same entry with no airing status still wants one.
+    complete.airing_status = None
     assert eligible(db_session, complete)
     unlinked = models.Hentai(hentai_name_cn="Zvornik No Link")
     assert not eligible(db_session, unlinked)

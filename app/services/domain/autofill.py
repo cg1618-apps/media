@@ -369,11 +369,11 @@ def autofill_hentai_from_mal(hentai, db: Session = None) -> None:
     Fetches Tenrai data for a single hentai entry. Does not commit - caller is
     responsible.
 
-    airing_status, release_date, ep_total, the cover, and the Official site
-    and Twitter reference rows - each under anime's rule: the three columns
-    and the two rows are fill-only, the cover is downloaded only when the
-    entry has none. Tenrai serves Rx titles through the same anime endpoint
-    and mapper, whose `ep_total` is MAL's episode count.
+    airing_status, release_date, the cover, and the Official site and Twitter
+    reference rows - each under anime's rule: the two columns and the two
+    rows are fill-only, the cover is downloaded only when the entry has none.
+    Tenrai serves Rx titles through the same anime endpoint and mapper, whose
+    `ep_total` is left alone: a hentai's episode total is set by hand.
     """
     mal_id = hentai.mal_id
     if not mal_id:
@@ -390,8 +390,6 @@ def autofill_hentai_from_mal(hentai, db: Session = None) -> None:
             hentai.airing_status = j_data.get("airing_status")
         # The anime mapper's JP date: a hentai has the one release date.
         fill_date(hentai, "release_date", j_data.get("release_date_jp"))
-        if hentai.ep_total is None:
-            hentai.ep_total = j_data.get("ep_total")
         _write_tenrai_reference_rows(db, "hentai", hentai, j_data)
 
         if (

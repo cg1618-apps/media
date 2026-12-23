@@ -167,7 +167,7 @@
 |  | DLsite product id | release date, cover, studio | — |  |
 | H-Comic | MAL id | serialization status, release date, end date, cover | — | MAL id or link |
 |  | MAL id; KR, 完結 | chapter total | — |  |
-| Hentai | MAL id | airing status, release date, episodes, cover | — | MAL id or link |
+| Hentai | MAL id | airing status, release date, cover | — | MAL id or link |
 | Studio | MAL id | MAL link, founded date, JP name, website, logo | — (no Replace) | — |
 |  | IGDB id, or an IGDB link to look it up | IGDB link, logo, countries, founded date, website | — (no Replace) |  |
 | Publisher | IGDB id, or an IGDB link to look it up | IGDB link, logo, country, founded date, website | — (no Replace) | — |

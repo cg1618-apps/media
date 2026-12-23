@@ -1,6 +1,6 @@
 # Fill: per source and entity
 
-Last verified: 2026-12-12
+Last verified: 2026-12-23
 
 Which columns each source writes is on its page under [external sources](../external-sources/README.md); this page is what is specific to a type's Fill.
 
@@ -17,9 +17,9 @@ Which columns each source writes is on its page under [external sources](../exte
 
 **H-Comic** (`PIPELINES["h-comic"]`) is manga's spec minus AniList and the ratings, which `h_comic` has no column for. [What it writes](../external-sources/tenrai.md#mapping-for-h_comic--map_tenrai_to_manga_data-the-columns-it-has) is all fill-only, so its bulk Replace completes what is blank.
 
-**Hentai** (`PIPELINES["hentai"]`) is anime's spec minus AniList: [four fields and two links](../external-sources/tenrai.md#mapping-for-hentai--map_tenrai_to_anime_data-four-fields-and-two-links), all fill-only.
+**Hentai** (`PIPELINES["hentai"]`) is anime's spec minus AniList: [three fields and two links](../external-sources/tenrai.md#mapping-for-hentai--map_tenrai_to_anime_data-three-fields-and-two-links), all fill-only.
 
-- Fill eligibility looks at the four fields alone, so an entry whose four fields are set gains its links on a Replace, not a Fill.
+- Fill eligibility looks at the three fields alone, so an entry whose three fields are set gains its links on a Replace, not a Fill.
 - Replace ends in `apply_validate_episode_math`, cartoon's `ep_total` clamp.
 - An entry with only an AniDB link is neither fill-eligible nor selected by Replace, because nothing fetches from AniDB.
 

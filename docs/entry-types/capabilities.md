@@ -1,6 +1,6 @@
 # Capability matrix
 
-Last verified: 2026-12-16
+Last verified: 2026-12-23
 
 ## Status, names, progress, source
 
@@ -68,7 +68,7 @@ every type ([R07](../business-logic/R07-counts-and-totals.md#fractional-counts))
 |---|---|---|
 | `anime`, `anime-movie`, `manga`, `book` | `mal_id` / `mal_link` | Tenrai; `book` also has `openlibrary_id` / `openlibrary_link` (Open Library) |
 | `h-comic` | `mal_id` / `mal_link` | Tenrai |
-| `hentai` | `mal_id` / `mal_link` | Tenrai: airing status, release date, episode count and cover only. `anidb_id` / `anidb_link` is hand-typed and fetches nothing |
+| `hentai` | `mal_id` / `mal_link` | Tenrai: airing status, release date and cover only. `anidb_id` / `anidb_link` is hand-typed and fetches nothing |
 | `movie`, `tv-show`, `cartoon` | `imdb_id` / `imdb_link` | TMDB and OMDb |
 | `comic` | `comicvine_id` / `comicvine_link` | Comic Vine |
 | `game`, `h-game` | `igdb_id` / `igdb_link`, `steam_appid` / `steam_link` | IGDB and Steam. The appid is normally adopted from IGDB's `external_games`, and is what Steam and the derived SteamDB link both key off |
