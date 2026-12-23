@@ -128,11 +128,11 @@ CHARACTER_FIELDS_TO_FILL = [
     "photo_file",
 ]
 
-# What Tenrai fills on a hentai, and nothing else.
+# What Tenrai fills on a hentai, and nothing else. ep_total is absent on
+# purpose: it is set by hand, so a blank one is no reason to fetch.
 HENTAI_FIELDS_TO_FILL = [
     "airing_status",
     "release_date",
-    "ep_total",
     "cover_image_file",
 ]
 

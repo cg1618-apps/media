@@ -1,6 +1,6 @@
 # Options and Vocabularies
 
-Last verified: 2026-12-16
+Last verified: 2026-12-23
 
 Every dropdown, status, kind and category in the app, and where each list
 lives. Lists sit in one of three tiers, chosen by a single
@@ -159,7 +159,7 @@ are not columns.
 | `COMIC_LINK_FIELDS_TO_FILL` | `("credit", "author")`, `("credit", "illustrator")`, `("credit", "publisher")` |
 | `GAME_FIELDS_TO_FILL` | `igdb_link`, `release_date`, `cover_image_file` |
 | `H_COMIC_FIELDS_TO_FILL` | `serialization_status`, `release_date`, `end_date`, `cover_image_file` |
-| `HENTAI_FIELDS_TO_FILL` | `airing_status`, `release_date`, `ep_total`, `cover_image_file` |
+| `HENTAI_FIELDS_TO_FILL` | `airing_status`, `release_date`, `cover_image_file` |
 | `H_GAME_DLSITE_FIELDS_TO_FILL` | `release_date`, `cover_image_file` |
 | `H_GAME_DLSITE_LINK_FIELDS_TO_FILL` | `("credit", "studio")` |
 | `STUDIO_FIELDS_TO_FILL` | `mal_link`, `founded_date`, `name_jp`, `website_url`, `logo_file` |

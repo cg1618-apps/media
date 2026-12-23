@@ -1,6 +1,6 @@
 # Data Control — `/api/data-control`
 
-Last verified: 2026-12-16
+Last verified: 2026-12-23
 
 Every route needs `manage.pipelines` ([below](#every-route-on-apidata-control-and-apisystem-needs-one-thing)).
 
@@ -65,7 +65,7 @@ the type.
 | `POST` | `/fill/game`        | Fill every game with an IGDB or Steam reference and something missing: the IGDB id from a public link's slug, IGDB (columns, credits, tags), Steam (prices, Metacritic score, progress), then the cover from IGDB, Steam's library capsule or Steam's header image, each only while it is empty. All fill-only. |
 | `POST` | `/fill/h-comic`     | Fill `serialization_status`, `release_date`, `end_date`, the cover and - on a finished (`完結`) KR entry - `ch_total` from Tenrai's manga record, for every h-comic with a MAL id that is missing one of them. All fill-only, 1 s between entries; then the H-Comic Sync (`run_sync_h_comic`: region clears over the whole table). Part of Fill All. |
 | `POST` | `/fill/h-game`      | Game's Fill on the h-game table, with DLsite first: DLsite (release date, studio, cover), the IGDB id from a public link's slug, IGDB (columns and the `studio` credit; no tag - the genre and theme are hand-entered), Steam (prices, achievements; the earned count only where empty), then the H-Game Sync (`run_sync_h_game`). Part of Fill All. |
-| `POST` | `/fill/hentai`      | Fill `airing_status`, `release_date`, `ep_total` and the cover (plus the Official site / Twitter reference rows) from Tenrai for every hentai with a MAL id that is missing one of the four, fill-only, 1 s between entries; then the Hentai Sync (`run_sync_hentai`). Part of Fill All. |
+| `POST` | `/fill/hentai`      | Fill `airing_status`, `release_date` and the cover (plus the Official site / Twitter reference rows) from Tenrai for every hentai with a MAL id that is missing one of the three, fill-only, 1 s between entries; then the Hentai Sync (`run_sync_hentai`). Part of Fill All. |
 | `POST` | `/fill/studio`      | Fill missing logo, MAL link, founding date, Japanese name and website for every studio that has a MAL id, from Tenrai's producers endpoint, then what is still missing - logo, IGDB link, founding date, website, countries - for every studio with an IGDB id or page link, from IGDB's company record. Fill-only; there is no `/replace/studio`. |
 | `POST` | `/fill/publisher`   | Fill missing logo, IGDB link, founding date, website and country for every publisher with an IGDB id or page link, from IGDB's company record. Fill-only; there is no `/replace/publisher`. Part of Fill All, right after studio. |
 | `POST` | `/fill/person-mal`  | Fill missing photo, MAL link, English, Japanese and alternate names for every person that has a MAL id, whatever their role, from Tenrai's people endpoint. Fill-only; there is no `/replace/person-mal`. Part of Fill All, before `person-tmdb`. |
