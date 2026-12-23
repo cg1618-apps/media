@@ -1,6 +1,6 @@
 # Components: shared controls and small folders
 
-Last verified: 2026-12-16
+Last verified: 2026-12-23
 
 ## `components/ui`
 
@@ -105,7 +105,8 @@ All are drawn only with `has("manage.requests")`.
 - **`NeedsWorkBadge`** (`ownerType`, `ownerId`) - before `ReportProblemButton` on
   the fifteen owner pages: a danger chip with the note while the owner is
   marked, a dashed **+ 待補充** while it is not. Either opens a popover holding
-  `NeedsWorkControl` and a link to `/needs-work`. For anyone else it sends no
+  `NeedsWorkControl` and a link to `/needs-work`, kept inside the window's left
+  edge on a phone. For anyone else it sends no
   request.
 - **`NeedsWorkControl`** (`ownerType`, `ownerId`) - the checkbox and note field
   for a saved owner. **It saves on its own**: PUT on tick and on Save note,

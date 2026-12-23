@@ -49,6 +49,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function renderBadge() {
@@ -89,6 +90,22 @@ describe("NeedsWorkBadge", () => {
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  // jsdom lays nothing out, so the two boxes the badge measures are stubbed.
+  it.each([
+    ["moves the popover right when it would leave a phone's left edge", 270, 370, "-116px"],
+    ["leaves the popover under the badge where there is room", 900, 352, "0px"],
+  ])("%s", async (_name, badgeRight, popoverWidth, right) => {
+    auth.handles = true;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      right: badgeRight,
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(popoverWidth);
+    const user = userEvent.setup();
+    renderBadge();
+    await user.click(await screen.findByText("待補充"));
+    expect(screen.getByRole("dialog").style.right).toBe(right);
   });
 
   it("offers an unmarked owner a dashed chip that opens the control", async () => {
