@@ -1,6 +1,6 @@
 # The catalogue and your data
 
-Last verified: 2026-12-18
+Last verified: 2026-12-24
 
 ## What this is for
 
@@ -93,6 +93,8 @@ that type, or a group (collection, franchise, series).
 | 隊伍組成 Team Composition | Game, H-Game | shared, **and yours** |
 | 武器&裝備 Weapons & Gear | Game, H-Game | shared, **and yours** |
 | 道具 Items | Game, H-Game | shared, **and yours** |
+| 消耗品 Consumables | Game, H-Game | shared, **and yours** |
+| 素材 Materials | Game, H-Game | shared, **and yours** |
 | 收集物 Collectibles | Game, H-Game | shared, **and yours** |
 | 角色 Characters | Game, H-Game | shared, **and yours** |
 | 敵人 Enemies | Game, H-Game | shared, **and yours** |
@@ -146,7 +148,7 @@ of each song on OP, ED, 插入曲 Insert Song and OST, of each song list on
 the music status or mod status feature is turned on for; an account without
 it does not see those statuses at all. OP/ED 變動 has no such part.
 
-**Shared, and yours.** Ten sections — those marked **shared, and yours**
+**Shared, and yours.** Twelve sections — those marked **shared, and yours**
 above — hold your own rows beside the shared ones: a weapon, an enemy, a
 place, a build or a resource the shared list does not have yet. Yours come
 after the shared rows, in every group and under every place, and only you

@@ -27,6 +27,7 @@ GROUPABLE = {
     "skills": "type",
     "weapons_and_gear": "type",
     "items": "type",
+    "consumables": "group",
     "materials": "type",
     "collectibles": "type",
     "characters_guide": "group",
@@ -172,7 +173,7 @@ def test_classes_sits_between_stats_and_skills():
 
 def test_the_sections_grouped_by_group_are_always_grouped():
     always = {s.key for s in ns.NOTE_SECTIONS if s.always_grouped}
-    assert always == {"characters_guide", "geography", "guide_resources"}
+    assert always == {"characters_guide", "consumables", "geography", "guide_resources"}
     for key in always:
         assert ns.section_by_key(key).groupable_by == "group", key
     # The type and tier toggles stay toggles.

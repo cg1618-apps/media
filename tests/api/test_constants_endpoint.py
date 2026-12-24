@@ -252,6 +252,7 @@ def test_serves_the_common_option_categories(client):
         [
             "Weapon & Gear Type",
             "Item Type",
+            "Consumable Group",
             "Material Type",
             "Collectible Type",
             "Character Group",

@@ -1,6 +1,6 @@
 # Notes: suggestions, marks, mixed sections and validation
 
-Last verified: 2026-12-18
+Last verified: 2026-12-24
 
 ## Suggestion categories
 
@@ -123,12 +123,12 @@ neither status
 
 ## Mixed sections
 
-Fourteen catalogue sections are **`mixed`** (`NoteSection.mixed`,
+Fifteen catalogue sections are **`mixed`** (`NoteSection.mixed`,
 `MIXED_SECTIONS`): beside the catalogue rows they hold each account's own
 **personal rows**, in the same card and the same groups. They are 優點
 `advantages`, 缺點 `disadvantages` and 優缺點 `double_edged` (see [Picking
 the kind](#picking-the-kind)), 武器&裝備
-`weapons_and_gear`, 道具 `items`, 素材 `materials`, 收集物 `collectibles`, 敵人 `enemies`, 角色
+`weapons_and_gear`, 道具 `items`, 消耗品 `consumables`, 素材 `materials`, 收集物 `collectibles`, 敵人 `enemies`, 角色
 `characters_guide`, 地理 `geography`, 配裝&流派 `builds_and_styles`, 隊伍組成
 `team_composition`, 攻略資源 `guide_resources`, and `resources`, which is on
 every owner type and not only games. An import-time check (`_check_mixed`)

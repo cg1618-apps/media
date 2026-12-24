@@ -1,6 +1,6 @@
 # Tier 2: system options
 
-Last verified: 2026-12-18
+Last verified: 2026-12-24
 
 An open vocabulary: values only humans read. The tables are in
 [data-model/vocabulary.md](../data-model/vocabulary.md#vocabulary-and-configuration);
@@ -147,6 +147,7 @@ scope a new value is given:
 | `Character Group` | game, h-game | a 角色 Characters row's group (`characters_guide`, `note.kind`) | `商人`, `重要NPC`, `主角`, `同伴`, `可攻略`, `反派` |
 | `Collectible Type` | game, h-game | a 收集物 Collectibles row's type (`collectibles`, `note.kind`) | `重要物品` |
 | `Item Type` | game, h-game | a 道具 Items row's type (`items`, `note.kind`) | `重要道具`, `任務道具` |
+| `Consumable Group` | game, h-game | a 消耗品 Consumables row's group (`consumables`, `note.kind`) | none |
 | `Material Type` | game, h-game | a 素材 Materials row's type (`materials`, `note.kind`) | none |
 | `Weapon & Gear Type` | game, h-game | a 武器&裝備 Weapons & Gear row's type (`weapons_and_gear`, `note.kind`) | none |
 | `Enemy Tier` | game, h-game | a 敵人 Enemies row's tier (`enemies`, `note.kind`) | none |

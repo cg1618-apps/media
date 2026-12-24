@@ -236,6 +236,7 @@ describe("declared option categories", () => {
       "Geography Group",
       "Weapon & Gear Type",
       "Enemy Tier",
+      "Consumable Group",
       "Material Type",
       "Guide Resource Group",
       "Resource Group",

@@ -84,6 +84,7 @@ describe("isCommonOptionCategory", () => {
       "Item Type",
       "Weapon & Gear Type",
       "Enemy Tier",
+      "Consumable Group",
       "Material Type",
       "Guide Resource Group",
       "Resource Group",

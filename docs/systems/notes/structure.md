@@ -1,6 +1,6 @@
 # Notes: shapes and structured sections
 
-Last verified: 2026-12-18
+Last verified: 2026-12-24
 
 ## Shapes
 
@@ -74,7 +74,7 @@ These sit on the section rather than on a field, and are published on `NoteSecti
 | Grouped by | Sections |
 | --- | --- |
 | `type` | 玩法系統 Gameplay Systems, 操作 Controls, 職業 Classes, 技能 Skills, the three 物品 sections, the two typed NG 多周目 sections, 支線任務 Side Quests, 模組&工具 Mods & Tools |
-| `group`, always grouped | 角色 Characters, 地理 Geography, 攻略資源 Guide Resources |
+| `group`, always grouped | 角色 Characters, 消耗品 Consumables, 地理 Geography, 攻略資源 Guide Resources |
 | `tier` | 敵人 Enemies |
 
 存檔 Saves does not: its checkpoint defaults to `regular`, so every row has one and it is a property of the save rather than a bucket.

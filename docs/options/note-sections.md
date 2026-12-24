@@ -1,6 +1,6 @@
 # Note sections (`app/utils/note_sections.py`)
 
-Last verified: 2026-12-18
+Last verified: 2026-12-24
 
 The registry of what a `note` row may be. Full behaviour is in
 [systems/notes.md](../systems/notes.md); this lists only the vocabularies.
@@ -89,6 +89,7 @@ collected`; personal), total, collected amount (personal), NG reset (`yes` /
 | `team_composition` | structured | 隊伍組成 Team Composition | game, h-game | builds | name, members list (name, 定位, build, notes), description, links |
 | `weapons_and_gear` | structured | 武器&裝備 Weapons & Gear | game, h-game | gear | type (suggested from `Weapon & Gear Type`); 套裝 Set (free text, optional), after variant; the gear fields above; groupable by 套裝 Set instead of type |
 | `items` | structured | 道具 Items | game, h-game | gear | type (suggested from `Item Type`); the gear fields above |
+| `consumables` | structured | 消耗品 Consumables | game, h-game | gear | group (suggested from `Consumable Group`), name, description, links, NG reset (`yes` / `no`, default `no`); always grouped by group |
 | `materials` | structured | 素材 Materials | game, h-game | gear | type (suggested from `Material Type`); the gear fields above but NG reset |
 | `collectibles` | structured | 收集物 Collectibles | game, h-game | gear | type (suggested from `Collectible Type`); the gear fields above |
 | `characters_guide` | structured | 角色 Characters | game, h-game | compendium | group (suggested from `Character Group`), name, alias, description, My Remark (multi-line; personal); groupable by group |

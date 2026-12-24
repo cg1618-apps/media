@@ -1,6 +1,6 @@
 # Notes: highlights and guides
 
-Last verified: 2026-12-18
+Last verified: 2026-12-24
 
 ## The gated types' notes
 
@@ -132,6 +132,7 @@ column a field claims; a field with no arrow lives in `fields`.
 | `team_composition` | name → `title`, **members** *(list: name, role 定位, build, description)*, description → `content`, links → `links` |
 | `skills` | type → `kind`, name → `title`, description → `content`, links → `links` |
 | `collectibles` / `items` / `materials` / `weapons_and_gear` | see [The 物品 sections](#the-物品-sections); `groupable_by = "type"`, and on `weapons_and_gear` `set_groupable_by = "set"` |
+| `consumables` | group → `kind` (free-text select, suggested from `Consumable Group`), name → `title`, description → `content`, links → `links`, ng_reset *(as in [The 物品 sections](#the-物品-sections))*; `groupable_by = "group"`, `always_grouped` |
 | `characters_guide` | group → `kind` (free-text select, suggested from `Character Group`), name → `title`, alias, description → `content`, **my_remark** *(label "My Remark", textarea; personal)*; `groupable_by = "group"` |
 | `enemies` | tier → `kind` (free-text select, suggested from `Enemy Tier`), region, name → `title`, alias, description → `content`, beaten → `status` *(default `to beat`; personal, NG-reset)*, **my_remark** *(label "My Remark", textarea; personal)*; `groupable_by = "tier"` |
 | `geography` | group → `kind` (free-text select, suggested from `Geography Group`; top-level rows only), name → `title`, description → `content`; `hierarchical`, `groupable_by = "group"`, `require_any = (("name",),)` |
@@ -182,6 +183,9 @@ they differ in those arguments and nothing else.
   leaves the row's collect status and amount collected alone: materials are
   spent and gathered again, so a new cycle clearing them would only lose the
   count.
+- 消耗品 Consumables is in the same card but not of this spec: it shares only the
+  NG Reset field. Nothing on its rows is personal, so NG Reset there is a flag
+  to read and the NG reset clears nothing.
 - The two amounts are text, like the stat values ("12", "12 + DLC"), since
   there is no number field type.
 - Amount, the total and NG Reset describe the game, so they are catalogue; the
