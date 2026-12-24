@@ -1,8 +1,8 @@
 """note: 武器&裝備 Weapons & Gear splits into 裝備 Gear, 武器 Weapons and 飾品 Accessories
 
-Every `weapons_and_gear` row becomes a `weapons` row; `equipment` and
-`accessories` start empty, since nothing stored says which rows are which. A
-viewer's marks hang off the row's id and follow it. `Weapon & Gear Type`
+A `weapons_and_gear` row whose type is one of GEAR_KINDS becomes an
+`equipment` row and every other one a `weapons` row; `accessories` starts
+empty. A viewer's marks hang off the row's id and follow it. `Weapon & Gear Type`
 option values become `Weapon Type` ones. A game that marked the old section
 Not needed has all three marked.
 
@@ -30,12 +30,23 @@ logger = logging.getLogger("alembic.runtime.migration")
 
 MARK_TABLES = ("games", "h_game")
 
+# The types stored in the old section that are worn, as the owner sorted them.
+GEAR_KINDS = ("服裝", "面具", "鞋子", "手套")
 
-def split_rows(bind) -> int:
-    """File every old row under `weapons`; returns how many moved."""
-    return bind.execute(
+
+def split_rows(bind) -> tuple[int, int]:
+    """File every old row; returns how many became gear, and weapons."""
+    gear = bind.execute(
+        sa.text(
+            "UPDATE note SET section = 'equipment' "
+            "WHERE section = 'weapons_and_gear' AND btrim(kind) = ANY(:kinds)"
+        ),
+        {"kinds": list(GEAR_KINDS)},
+    ).rowcount
+    weapons = bind.execute(
         sa.text("UPDATE note SET section = 'weapons' WHERE section = 'weapons_and_gear'")
     ).rowcount
+    return gear, weapons
 
 
 def split_options(bind) -> None:
@@ -109,10 +120,10 @@ def join_marks(bind) -> None:
 
 def upgrade() -> None:
     bind = op.get_bind()
-    moved = split_rows(bind)
+    gear, weapons = split_rows(bind)
     split_options(bind)
     split_marks(bind)
-    logger.info("moved %d weapons_and_gear row(s) to weapons", moved)
+    logger.info("weapons_and_gear: %d row(s) to equipment, %d to weapons", gear, weapons)
 
 
 def downgrade() -> None:

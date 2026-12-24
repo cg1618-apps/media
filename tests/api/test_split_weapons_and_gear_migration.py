@@ -43,8 +43,8 @@ def _game(db, marks=None):
     return entry
 
 
-def _note(db, game, section, title):
-    row = models.Note(media_id=game.system_id, section=section, title=title)
+def _note(db, game, section, title, kind=None):
+    row = models.Note(media_id=game.system_id, section=section, title=title, kind=kind)
     db.add(row)
     db.flush()
     return row
@@ -67,16 +67,19 @@ def _categories(db):
     )
 
 
-def test_every_row_becomes_a_weapon_and_others_stay(revision, db_session):
+def test_worn_types_become_gear_the_rest_weapons_and_others_stay(revision, db_session):
     game = _game(db_session)
     _note(db_session, game, OLD, "Sword")
-    _note(db_session, game, OLD, "Boots")
-    _note(db_session, game, "items", "Potion")
+    _note(db_session, game, OLD, "Shield", "盾牌")
+    for kind in ("服裝", "面具", "鞋子", "手套"):
+        _note(db_session, game, OLD, kind, kind)
+    _note(db_session, game, "items", "Mask", "面具")
 
-    assert revision.split_rows(db_session.connection()) == 2
+    assert revision.split_rows(db_session.connection()) == (4, 2)
 
     assert _sections(db_session, game) == {
-        "Sword": "weapons", "Boots": "weapons", "Potion": "items",
+        "Sword": "weapons", "Shield": "weapons", "Mask": "items",
+        "服裝": "equipment", "面具": "equipment", "鞋子": "equipment", "手套": "equipment",
     }
 
 
@@ -127,6 +130,8 @@ def test_downgrade_joins_the_three(revision, db_session):
 
 
 def test_an_older_sheet_pulls_as_the_migration_filed_it():
+    boots = {"section": OLD, "title": "Boots", "kind": "鞋子"}
+    assert formatter.parse_note_from_sheet(boots)["section"] == "equipment"
     assert formatter.parse_note_from_sheet({"section": OLD, "title": "Sword"})["section"] == "weapons"
     option = formatter.parse_system_option_from_sheet(
         {"category": "Weapon & Gear Type", "value": "Blade"}

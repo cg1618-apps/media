@@ -2696,9 +2696,11 @@ _RETIRED_NOTE_SECTIONS = {
     "reviews_and_comments": "public_reviews",
     # 備註列表 Remark List was renamed 個人筆記 Personal Notes.
     "remark_list": "personal_notes",
-    # 武器&裝備 Weapons & Gear was split; its rows went to 武器 Weapons.
+    # 武器&裝備 Weapons & Gear was split; its rows went to 武器 Weapons but for
+    # the worn types below.
     "weapons_and_gear": "weapons",
 }
+_RETIRED_GEAR_KINDS = ("服裝", "面具", "鞋子", "手套")
 
 
 def _pulled_note_personal(raw: dict) -> bool:
@@ -2721,8 +2723,10 @@ def note_public_cell(row: Any, db: Any) -> Optional[bool]:
     return None
 
 
-def _pulled_note_section(value) -> str | None:
+def _pulled_note_section(value, kind=None) -> str | None:
     section = parse_from_sheet(value, str)
+    if section == "weapons_and_gear" and str(kind or "").strip() in _RETIRED_GEAR_KINDS:
+        return "equipment"
     return _RETIRED_NOTE_SECTIONS.get(section, section)
 
 
@@ -2757,7 +2761,7 @@ def parse_note_from_sheet(raw: dict) -> dict:
         # Users tab; `None` here means "fall back to the admin", which
         # app/services/pipelines/pull.py applies.
         "author_id": _uuid_or_none(raw.get("author_id")),
-        "section": _pulled_note_section(raw.get("section")),
+        "section": _pulled_note_section(raw.get("section"), raw.get("kind")),
         # A personal row of a mixed section. NOT NULL, so a blank cell reads
         # as catalogue; a sheet backed up before the column existed has no
         # header, so Pull leaves the key out and the column's default - also
