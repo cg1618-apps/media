@@ -31,7 +31,7 @@ logger = logging.getLogger("alembic.runtime.migration")
 MARK_TABLES = ("games", "h_game")
 
 # The types stored in the old section that are worn, as the owner sorted them.
-GEAR_KINDS = ("服裝", "面具", "鞋子", "手套")
+GEAR_KINDS = ("服裝", "面具", "鞋子", "手套", "頭飾", "護臂")
 
 
 def split_rows(bind) -> tuple[int, int]:

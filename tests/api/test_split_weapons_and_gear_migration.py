@@ -71,15 +71,16 @@ def test_worn_types_become_gear_the_rest_weapons_and_others_stay(revision, db_se
     game = _game(db_session)
     _note(db_session, game, OLD, "Sword")
     _note(db_session, game, OLD, "Shield", "盾牌")
-    for kind in ("服裝", "面具", "鞋子", "手套"):
+    for kind in ("服裝", "面具", "鞋子", "手套", "頭飾", "護臂"):
         _note(db_session, game, OLD, kind, kind)
     _note(db_session, game, "items", "Mask", "面具")
 
-    assert revision.split_rows(db_session.connection()) == (4, 2)
+    assert revision.split_rows(db_session.connection()) == (6, 2)
 
     assert _sections(db_session, game) == {
         "Sword": "weapons", "Shield": "weapons", "Mask": "items",
         "服裝": "equipment", "面具": "equipment", "鞋子": "equipment", "手套": "equipment",
+        "頭飾": "equipment", "護臂": "equipment",
     }
 
 

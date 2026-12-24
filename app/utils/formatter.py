@@ -2700,7 +2700,7 @@ _RETIRED_NOTE_SECTIONS = {
     # the worn types below.
     "weapons_and_gear": "weapons",
 }
-_RETIRED_GEAR_KINDS = ("服裝", "面具", "鞋子", "手套")
+_RETIRED_GEAR_KINDS = ("服裝", "面具", "鞋子", "手套", "頭飾", "護臂")
 
 
 def _pulled_note_personal(raw: dict) -> bool:
