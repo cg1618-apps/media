@@ -472,7 +472,7 @@ class NoteSection:
     # Only beside a `groupable_by`; checked at import.
     always_grouped: bool = False
     # The key of a free-text `text` field (stored in `fields`) the reader may
-    # group by INSTEAD of `groupable_by` - 武器&裝備's 套裝 Set. Turned on, the
+    # group by INSTEAD of `groupable_by` - 裝備 Gear's 套裝 Set. Turned on, the
     # rows carrying no value are drawn first, grouped by `groupable_by` as
     # usual; the rows carrying one follow, one group per value; the rows
     # carrying neither come last. A way of reading the list only: nothing is
@@ -656,7 +656,9 @@ HAS_AMOUNT_SHOWN = ("has_amount", "yes")
 CHARACTER_GROUP_CATEGORY = "Character Group"
 COLLECTIBLE_TYPE_CATEGORY = "Collectible Type"
 ITEM_TYPE_CATEGORY = "Item Type"
-WEAPON_GEAR_TYPE_CATEGORY = "Weapon & Gear Type"
+GEAR_TYPE_CATEGORY = "Gear Type"
+WEAPON_TYPE_CATEGORY = "Weapon Type"
+ACCESSORY_TYPE_CATEGORY = "Accessory Type"
 ENEMY_TIER_CATEGORY = "Enemy Tier"
 CONSUMABLE_GROUP_CATEGORY = "Consumable Group"
 MATERIAL_TYPE_CATEGORY = "Material Type"
@@ -679,6 +681,11 @@ NG_RESET_FLAG_FIELD = NoteField(
     view_labels=NG_RESET_VIEW_LABELS,
 )
 
+# The armour set, weapon series or matching pieces a row belongs to. Optional
+# and free text: a set is the game's name for it, and most pieces belong to
+# none.
+SET_FIELD = NoteField(key="set", label="套裝 Set")
+
 
 def _named_thing_fields(
     variant: bool = False,
@@ -688,16 +695,16 @@ def _named_thing_fields(
     extra: tuple["NoteField", ...] = (),
 ) -> tuple["NoteField", ...]:
     """
-    The shape five guide sections share: a typed, named thing with a body and
+    The shape seven guide sections share: a typed, named thing with a body and
     its sources.
 
-    Skills, collectibles, items, materials and weapons differ only in whether
-    a row can carry a variant ("+3", "Ashes of War", "NG+ only") and whether
-    collecting it is something you track, so they share a spec rather than
-    repeating one five times. The four 物品 sections take both; 技能 Skills
-    takes neither - a skill is learned rather than collected, and a collect
+    Skills, gear, weapons, accessories, items, materials and collectibles
+    differ only in whether a row can carry a variant ("+3", "Ashes of War",
+    "NG+ only") and whether collecting it is something you track, so they
+    share a spec rather than repeating one seven times. The six 物品 sections
+    built here take both; 技能 Skills takes neither - a skill is learned rather than collected, and a collect
     status on it would be a field nobody could answer. `extra` follows the
-    variant: 武器&裝備's 套裝 Set.
+    variant: the 套裝 Set of 裝備 Gear, 武器 Weapons and 飾品 Accessories.
 
     The `type` field is a free-text select on `kind`: every one of these
     vocabularies is the game's rather than ours, so a closed list would be
@@ -1619,9 +1626,10 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
     # known about it, which is why they share one card and, all but 消耗品
     # Consumables, one spec.
     NoteSection(
-        key="weapons_and_gear",
+        # What is worn. Not keyed `gear`: the card owns that key.
+        key="equipment",
         shape=SHAPE_STRUCTURED,
-        label="武器&裝備 Weapons & Gear",
+        label="裝備 Gear",
         owners=GAME_OWNERS,
         scope=SCOPE_CATALOG,
         mixed=True,
@@ -1629,11 +1637,42 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         fields=_named_thing_fields(
             variant=True,
             collected=True,
-            type_category=WEAPON_GEAR_TYPE_CATEGORY,
-            # The armour set or weapon series a piece belongs to. Optional
-            # and free text: a set is the game's name for it, and most pieces
-            # belong to none.
-            extra=(NoteField(key="set", label="套裝 Set"),),
+            type_category=GEAR_TYPE_CATEGORY,
+            extra=(SET_FIELD,),
+        ),
+        groupable_by="type",
+        set_groupable_by="set",
+    ),
+    NoteSection(
+        key="weapons",
+        shape=SHAPE_STRUCTURED,
+        label="武器 Weapons",
+        owners=GAME_OWNERS,
+        scope=SCOPE_CATALOG,
+        mixed=True,
+        group="gear",
+        fields=_named_thing_fields(
+            variant=True,
+            collected=True,
+            type_category=WEAPON_TYPE_CATEGORY,
+            extra=(SET_FIELD,),
+        ),
+        groupable_by="type",
+        set_groupable_by="set",
+    ),
+    NoteSection(
+        key="accessories",
+        shape=SHAPE_STRUCTURED,
+        label="飾品 Accessories",
+        owners=GAME_OWNERS,
+        scope=SCOPE_CATALOG,
+        mixed=True,
+        group="gear",
+        fields=_named_thing_fields(
+            variant=True,
+            collected=True,
+            type_category=ACCESSORY_TYPE_CATEGORY,
+            extra=(SET_FIELD,),
         ),
         groupable_by="type",
         set_groupable_by="set",

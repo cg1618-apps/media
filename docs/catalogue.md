@@ -91,7 +91,9 @@ that type, or a group (collection, franchise, series).
 | 技能 Skills | Game, H-Game | shared |
 | 配裝&流派 Builds & Styles | Game, H-Game | shared, **and yours** |
 | 隊伍組成 Team Composition | Game, H-Game | shared, **and yours** |
-| 武器&裝備 Weapons & Gear | Game, H-Game | shared, **and yours** |
+| 裝備 Gear | Game, H-Game | shared, **and yours** |
+| 武器 Weapons | Game, H-Game | shared, **and yours** |
+| 飾品 Accessories | Game, H-Game | shared, **and yours** |
 | 道具 Items | Game, H-Game | shared, **and yours** |
 | 消耗品 Consumables | Game, H-Game | shared, **and yours** |
 | 素材 Materials | Game, H-Game | shared, **and yours** |
@@ -139,8 +141,8 @@ that type, or a group (collection, franchise, series).
 **Shared rows with a part that is yours.** Some shared sections hold a
 shared row — the item, enemy, quest, ending, stat, song or mod — with your own
 progress on it, which nobody else sees and which every account keeps
-separately: collected and the amount collected on 武器&裝備 Weapons & Gear,
-道具 Items and 收集物 Collectibles, beaten on 敵人 Enemies, done on 支線任務 Side
+separately: collected and the amount collected on 裝備 Gear, 武器 Weapons,
+飾品 Accessories, 道具 Items, 素材 Materials and 收集物 Collectibles, beaten on 敵人 Enemies, done on 支線任務 Side
 Quests, completion on 結局 Endings, and your value on 屬性&配點 Stats & Points. Until you set one it
 reads as its starting value — not collected, to beat, to do — or blank. The status
 of each song on OP, ED, 插入曲 Insert Song and OST, of each song list on
@@ -148,7 +150,7 @@ of each song on OP, ED, 插入曲 Insert Song and OST, of each song list on
 the music status or mod status feature is turned on for; an account without
 it does not see those statuses at all. OP/ED 變動 has no such part.
 
-**Shared, and yours.** Twelve sections — those marked **shared, and yours**
+**Shared, and yours.** Fourteen sections — those marked **shared, and yours**
 above — hold your own rows beside the shared ones: a weapon, an enemy, a
 place, a build or a resource the shared list does not have yet. Yours come
 after the shared rows, in every group and under every place, and only you

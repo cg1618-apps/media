@@ -131,7 +131,7 @@ column a field claims; a field with no arrow lives in `fields`.
 | `builds_and_styles` | name → `title`, **stats** *(list: name, min_value, rec_value)*, **armor** *(list: body_part, name, special)*, **weapons** *(list: range_type, type, name, special)*, **items** *(list: type, name, amount)*, **skills** *(list: type, name)*, description → `content`, links → `links` |
 | `team_composition` | name → `title`, **members** *(list: name, role 定位, build, description)*, description → `content`, links → `links` |
 | `skills` | type → `kind`, name → `title`, description → `content`, links → `links` |
-| `collectibles` / `items` / `materials` / `weapons_and_gear` | see [The 物品 sections](#the-物品-sections); `groupable_by = "type"`, and on `weapons_and_gear` `set_groupable_by = "set"` |
+| `equipment` / `weapons` / `accessories` / `items` / `materials` / `collectibles` | see [The 物品 sections](#the-物品-sections); `groupable_by = "type"`, and on the first three `set_groupable_by = "set"` |
 | `consumables` | group → `kind` (free-text select, suggested from `Consumable Group`), name → `title`, description → `content`, links → `links`, ng_reset *(as in [The 物品 sections](#the-物品-sections))*; `groupable_by = "group"`, `always_grouped` |
 | `characters_guide` | group → `kind` (free-text select, suggested from `Character Group`), name → `title`, alias, description → `content`, **my_remark** *(label "My Remark", textarea; personal)*; `groupable_by = "group"` |
 | `enemies` | tier → `kind` (free-text select, suggested from `Enemy Tier`), region, name → `title`, alias, description → `content`, beaten → `status` *(default `to beat`; personal, NG-reset)*, **my_remark** *(label "My Remark", textarea; personal)*; `groupable_by = "tier"` |
@@ -159,8 +159,8 @@ done → `status` ("Status", default `to do`; personal, NG-reset).
 
 ### The 物品 sections
 
-技能 Skills, 收集物 Collectibles, 道具 Items, 素材 Materials and 武器&裝備 Weapons &
-Gear share one spec built by
+技能 Skills, 裝備 Gear, 武器 Weapons, 飾品 Accessories, 道具 Items, 素材 Materials
+and 收集物 Collectibles share one spec built by
 `_named_thing_fields(variant=…, collected=…, type_category=…, ng_reset=…, extra=…)`:
 they differ in those arguments and nothing else.
 
@@ -169,7 +169,7 @@ they differ in those arguments and nothing else.
 | type | `kind` | free-text select, suggested from the section's own category |
 | name, description, links | `title`, `content`, `links` | |
 | `variant` | `fields` | |
-| `set` | `fields` | "套裝 Set", free text, optional; `weapons_and_gear` only (`extra`) |
+| `set` | `fields` | "套裝 Set", free text, optional; `equipment`, `weapons` and `accessories` only (`extra`) |
 | `collected` | `status` | default `not collected`; personal, NG-reset |
 | `has_amount` | `fields` | "Amount", `yes` / `no`, default `no`; `view_hidden` |
 | `amount_total` | `fields` | "Total", text; shown when Amount is yes |
@@ -203,7 +203,7 @@ game with only two possible answers:
 
 | Vocabulary | Values |
 | --- | --- |
-| `COLLECT_STATUSES` (the four 物品 sections' `collected`) | not collected, collected, enough collected, fully collected, skip, inapplicable |
+| `COLLECT_STATUSES` (the six collected 物品 sections' `collected`) | not collected, collected, enough collected, fully collected, skip, inapplicable |
 | `HAS_AMOUNT_OPTIONS` (their `has_amount`) | yes, no |
 | `NG_RESET_OPTIONS` (their `ng_reset`) | yes, no |
 | `ENEMY_STATUSES` (`enemies.beaten`) | to beat, beaten, cheesed, skip |

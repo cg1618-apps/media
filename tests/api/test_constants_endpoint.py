@@ -250,7 +250,9 @@ def test_serves_the_common_option_categories(client):
     body = client.get("/api/constants").json()
     assert sorted(body["common_option_categories"]) == sorted(
         [
-            "Weapon & Gear Type",
+            "Gear Type",
+            "Weapon Type",
+            "Accessory Type",
             "Item Type",
             "Consumable Group",
             "Material Type",

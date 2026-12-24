@@ -527,7 +527,9 @@ export const OPTION_CATEGORIES = [
   "Item Type",
   "Consumable Group",
   "Material Type",
-  "Weapon & Gear Type",
+  "Gear Type",
+  "Weapon Type",
+  "Accessory Type",
   "Enemy Tier",
   "Side Quest Type",
   "Geography Group",
@@ -573,7 +575,9 @@ export const TAG_CATEGORIES = [
 // only, like TAG_CATEGORIES; the order is the server's.
 export const COMMON_OPTION_CATEGORIES = [
   "Easter Egg Group",
-  "Weapon & Gear Type",
+  "Gear Type",
+  "Weapon Type",
+  "Accessory Type",
   "Item Type",
   "Consumable Group",
   "Material Type",

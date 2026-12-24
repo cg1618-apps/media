@@ -143,7 +143,7 @@ whole save unwritten. The SPA writes labels only that way.
 ## Note scope
 
 Every entry in `NOTE_SECTIONS` (`app/utils/note_sections.py`) declares a
-`scope`, with no default: **`catalog`** (58 sections) holds one shared set of
+`scope`, with no default: **`catalog`** (60 sections) holds one shared set of
 rows, **`personal`** (16) holds one set per user, and the two `SHAPE_EXTERNAL`
 sections - `quotes` and `memes` - declare `None`, because they store no `note`
 row and are universal by design. The distinction lives in the registry rather

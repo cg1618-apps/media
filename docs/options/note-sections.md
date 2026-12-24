@@ -46,12 +46,12 @@ out. What the three gated types keep is in
 [systems/notes/highlights-and-guides.md](../systems/notes/highlights-and-guides.md#the-gated-types-notes).
 The section keys by owner: [entry-types/note-sections.md](../entry-types/note-sections.md).
 
-The last column of the four gear sections (`weapons_and_gear`, `items`,
-`materials`, `collectibles`) is the same but for the category that suggests the
+The last column of the six gear sections (`equipment`, `weapons`,
+`accessories`, `items`, `materials`, `collectibles`) is the same but for the category that suggests the
 type: type, name, variant, description, links, collect status (default `not
 collected`; personal), total, collected amount (personal), NG reset (`yes` /
 `no`, default `no`); groupable by type. `materials` has no NG reset, and
-`weapons_and_gear` adds 套裝 Set.
+`equipment`, `weapons` and `accessories` add 套裝 Set.
 
 | Key | Shape | Label | Owners | Group | Kinds / statuses |
 |---|---|---|---|---|---|
@@ -87,7 +87,9 @@ collected`; personal), total, collected amount (personal), NG reset (`yes` /
 | `skills` | structured | 技能 Skills | game, h-game | builds | type, name, description, links; groupable by type |
 | `builds_and_styles` | structured | 配裝&流派 Builds & Styles | game, h-game | builds | name, five nested lists, description, links |
 | `team_composition` | structured | 隊伍組成 Team Composition | game, h-game | builds | name, members list (name, 定位, build, notes), description, links |
-| `weapons_and_gear` | structured | 武器&裝備 Weapons & Gear | game, h-game | gear | type (suggested from `Weapon & Gear Type`); 套裝 Set (free text, optional), after variant; the gear fields above; groupable by 套裝 Set instead of type |
+| `equipment` | structured | 裝備 Gear | game, h-game | gear | type (suggested from `Gear Type`); 套裝 Set (free text, optional), after variant; the gear fields above; groupable by 套裝 Set instead of type |
+| `weapons` | structured | 武器 Weapons | game, h-game | gear | type (suggested from `Weapon Type`); 套裝 Set (free text, optional), after variant; the gear fields above; groupable by 套裝 Set instead of type |
+| `accessories` | structured | 飾品 Accessories | game, h-game | gear | type (suggested from `Accessory Type`); 套裝 Set (free text, optional), after variant; the gear fields above; groupable by 套裝 Set instead of type |
 | `items` | structured | 道具 Items | game, h-game | gear | type (suggested from `Item Type`); the gear fields above |
 | `consumables` | structured | 消耗品 Consumables | game, h-game | gear | group (suggested from `Consumable Group`), name, description, links, NG reset (`yes` / `no`, default `no`); always grouped by group |
 | `materials` | structured | 素材 Materials | game, h-game | gear | type (suggested from `Material Type`); the gear fields above but NG reset |

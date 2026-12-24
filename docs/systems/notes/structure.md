@@ -66,14 +66,14 @@ These sit on the section rather than on a field, and are published on `NoteSecti
 - **`group_by`**: names one of the section's `names` fields. The read view draws one group per name, and a row naming two appears under both. Display-only; naming anything but a `names` field of the same section fails the import.
 - **`groupable_by`**: names one of the section's `select` fields. The read view draws one group per value, in the order each value first appears, with the rows carrying none in a trailing group. Checked at import (`_check_groupable_by`); on a `hierarchical` section the field must also be column-backed.
 - **`always_grouped`**: a `groupable_by` section with no toggle and no flat view - always drawn grouped, whatever the browser remembered, its rows moved within their groups. Without a `groupable_by` it fails the import (`_check_always_grouped`).
-- **`set_groupable_by`**: names a free-text `text` field stored in `fields` (武器&裝備's 套裝 Set) the reader may group by instead of `groupable_by`. That view draws the rows with no value first, grouped by `groupable_by`; then one group per value, in the order each first appears; then the rows carrying neither. A way of reading only: nothing is stored and nothing moves there. It needs a flat, toggled `groupable_by` section (`_check_set_groupable_by`, at import).
+- **`set_groupable_by`**: names a free-text `text` field stored in `fields` (the 套裝 Set of 裝備, 武器 and 飾品) the reader may group by instead of `groupable_by`. That view draws the rows with no value first, grouped by `groupable_by`; then one group per value, in the order each first appears; then the rows carrying neither. A way of reading only: nothing is stored and nothing moves there. It needs a flat, toggled `groupable_by` section (`_check_set_groupable_by`, at import).
 - **`owner_where`**: limits a section to some owners of its types, as `{owner column: allowed values}`. The router refuses a row on any other owner (422, `_require_owner_where` in `app/routers/note.py`, after the owner is known to be visible) and the page renders no card for it.
 
 **Which sections group by what.** Every game section with an optional, free-text bucket names it:
 
 | Grouped by | Sections |
 | --- | --- |
-| `type` | 玩法系統 Gameplay Systems, 操作 Controls, 職業 Classes, 技能 Skills, the three 物品 sections, the two typed NG 多周目 sections, 支線任務 Side Quests, 模組&工具 Mods & Tools |
+| `type` | 玩法系統 Gameplay Systems, 操作 Controls, 職業 Classes, 技能 Skills, the 物品 sections but 消耗品, the two typed NG 多周目 sections, 支線任務 Side Quests, 模組&工具 Mods & Tools |
 | `group`, always grouped | 角色 Characters, 消耗品 Consumables, 地理 Geography, 攻略資源 Guide Resources |
 | `tier` | 敵人 Enemies |
 

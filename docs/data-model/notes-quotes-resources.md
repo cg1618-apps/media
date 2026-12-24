@@ -1,6 +1,6 @@
 # Data model: notes, quotes, memes and resources
 
-Last verified: 2026-12-16
+Last verified: 2026-12-24
 
 ## Notes, quotes and memes
 
@@ -76,7 +76,7 @@ in how many rows an owner holds: `remark` is a list like the rest.
 ### `note_mark`
 
 One account's personal values on one catalogue note row: collected and the
-amount collected on the three 物品 sections, beaten on 敵人, completion on 結局,
+amount collected on the six 物品 sections that track it, beaten on 敵人, completion on 結局,
 my value on 屬性&配點, and the status of the song lists, `music_status`,
 模組&工具 and 支線任務 (`QUEST_STATUSES`, `done` among them). The row is catalogue; these values on it are each reader's own, and
 the registry names them (`personal_values` in `app/utils/note_sections.py`,

@@ -171,6 +171,13 @@ def _field_marks_from_sheet(val: Any) -> Optional[dict]:
     return marks or None
 
 
+# A section that became several, for a mark in a sheet backed up before the
+# split: each of them is Not needed, as the migration marked the local games.
+_SPLIT_NOTE_SECTIONS = {
+    "weapons_and_gear": ("equipment", "weapons", "accessories"),
+}
+
+
 def _note_section_marks_from_sheet(val: Any) -> Optional[dict]:
     """
     A game's or h-game's Not needed note-section marks: the JSON object Backup
@@ -181,7 +188,12 @@ def _note_section_marks_from_sheet(val: Any) -> Optional[dict]:
     parsed = _safe_json(val)
     if not isinstance(parsed, dict):
         return None
-    marks = {str(k): v for k, v in parsed.items() if v == "not_needed"}
+    marks = {
+        key: v
+        for k, v in parsed.items()
+        if v == "not_needed"
+        for key in _SPLIT_NOTE_SECTIONS.get(str(k), (str(k),))
+    }
     return marks or None
 
 
@@ -1846,6 +1858,10 @@ def parse_game_choice_mark_from_sheet(raw: dict) -> dict:
     }
 
 
+# Option categories that were renamed, for a sheet backed up before it.
+_RETIRED_OPTION_CATEGORIES = {"Weapon & Gear Type": "Weapon Type"}
+
+
 def parse_system_option_from_sheet(raw: dict) -> dict:
     """
     Parses a raw dictionary from the System Options sheet into typed data ready for the Database.
@@ -1857,9 +1873,10 @@ def parse_system_option_from_sheet(raw: dict) -> dict:
     rows keyed only by "category" (no system_id/value/sort_order/remark).
     Always run a Backup of this tab before a Pull.
     """
+    category = parse_from_sheet(raw.get("category"), str)
     return {
         "system_id": parse_from_sheet(raw.get("system_id"), str),
-        "category": parse_from_sheet(raw.get("category"), str),
+        "category": _RETIRED_OPTION_CATEGORIES.get(category, category),
         "value": parse_from_sheet(raw.get("value"), str),
         "sort_order": parse_from_sheet(raw.get("sort_order"), int),
         "remark": parse_from_sheet(raw.get("remark"), str),
@@ -2679,6 +2696,8 @@ _RETIRED_NOTE_SECTIONS = {
     "reviews_and_comments": "public_reviews",
     # 備註列表 Remark List was renamed 個人筆記 Personal Notes.
     "remark_list": "personal_notes",
+    # 武器&裝備 Weapons & Gear was split; its rows went to 武器 Weapons.
+    "weapons_and_gear": "weapons",
 }
 
 

@@ -171,7 +171,7 @@
 - **Notes**
     - Catalogue sections (備註 Remark and most others): editors write
     - Personal sections (個人筆記, reviews, highlights, todos, Saves, NG+ Goals, Questions …): members and editors, own rows only; another account's row → not found
-    - Mixed sections (優點, 缺點, 優缺點, 武器&裝備, 道具, 收集物, 敵人, 角色, 地理, 配裝&流派, 隊伍組成, 攻略資源, Resources): editors write catalogue rows; members write their own rows (marked Mine) beside them
+    - Mixed sections (優點, 缺點, 優缺點, 裝備, 武器, 飾品, 道具, 消耗品, 素材, 收集物, 敵人, 角色, 地理, 配裝&流派, 隊伍組成, 攻略資源, Resources): editors write catalogue rows; members write their own rows (marked Mine) beside them
     - Quotes and Memes sections: accounts with the switch; written by editors
     - Guest: no personal section; admin account: no write control
     - My value on a catalogue row: members and editors; music / mod statuses also need their feature switch

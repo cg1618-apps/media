@@ -47,7 +47,7 @@ write.
 
 - Required param: `owner_type`.
 - 400 on an unknown one, and on a gated type the viewer cannot see (`h-comic`, `h-game` or `hentai` outside `unrestricted`).
-- Each section carries its `scope` (`catalog` or `personal`), which says who may write it, and `mixed` (`true` on the fifteen catalogue sections that also hold each viewer's own personal rows).
+- Each section carries its `scope` (`catalog` or `personal`), which says who may write it, and `mixed` (`true` on the seventeen catalogue sections that also hold each viewer's own personal rows).
 
 **`GET /api/notes`**
 
@@ -136,7 +136,7 @@ A structured section adds:
 - `fields`, `require_any`, `hierarchical`
 - `group_by` — the `names` field the read view groups by, or `null`
 - `groupable_by` — the `select` field the reader may toggle a one-group-per-value view on, or `null`. On a `hierarchical` section only a top-level row may carry it, and a child carrying one is a 422 "Only a top-level row carries a group."
-- `set_groupable_by` — a free-text field the reader may group by instead (武器&裝備's `set`), or `null`
+- `set_groupable_by` — a free-text field the reader may group by instead (裝備, 武器 and 飾品's `set`), or `null`
 
 On a field:
 

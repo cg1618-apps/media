@@ -382,7 +382,7 @@ def test_ng_reset_clears_only_the_viewers_resettable_values(
     a = alice_and_bob
     resets = _row(db, owner_user, game, "items", title="Flask", fields={"ng_reset": "yes"})
     # A row stored without ng_reset reads as its default, no.
-    unset = _row(db, owner_user, game, "weapons_and_gear", title="Sword")
+    unset = _row(db, owner_user, game, "weapons", title="Sword")
     kept = _row(db, owner_user, game, "collectibles", title="Key", fields={"ng_reset": "no"})
     # 素材 Materials has no ng_reset: a new cycle never clears it.
     material = _row(db, owner_user, game, "materials", title="Iron Ore")
