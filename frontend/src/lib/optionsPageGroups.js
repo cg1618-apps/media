@@ -187,6 +187,7 @@ export const TIER2_GROUPS = [
       "Character Group",
       "Collectible Type",
       "Item Type",
+      "Consumable Group",
       "Material Type",
       "Weapon & Gear Type",
       "Enemy Tier",

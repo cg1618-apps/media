@@ -658,6 +658,7 @@ COLLECTIBLE_TYPE_CATEGORY = "Collectible Type"
 ITEM_TYPE_CATEGORY = "Item Type"
 WEAPON_GEAR_TYPE_CATEGORY = "Weapon & Gear Type"
 ENEMY_TIER_CATEGORY = "Enemy Tier"
+CONSUMABLE_GROUP_CATEGORY = "Consumable Group"
 MATERIAL_TYPE_CATEGORY = "Material Type"
 GUIDE_RESOURCE_GROUP_CATEGORY = "Guide Resource Group"
 GEOGRAPHY_GROUP_CATEGORY = "Geography Group"
@@ -667,6 +668,16 @@ SIDE_QUEST_TYPE_CATEGORY = "Side Quest Type"
 # (`NoteField.tag_category`). A tag category, not a common option: a label
 # typed that it does not hold is created by the save.
 H_COMIC_HIGHLIGHT_LABEL_CATEGORY = "H-Comic Highlight Label"
+
+# The "Resets on NG" flag of a 物品 row: see NG_RESET_OPTIONS.
+NG_RESET_FLAG_FIELD = NoteField(
+    key="ng_reset",
+    label="NG Reset",
+    type=FIELD_SELECT,
+    options=NG_RESET_OPTIONS,
+    default="no",
+    view_labels=NG_RESET_VIEW_LABELS,
+)
 
 
 def _named_thing_fields(
@@ -761,20 +772,7 @@ def _named_thing_fields(
                     ng_resets=ng_reset,
                     shown_when=HAS_AMOUNT_SHOWN,
                 ),
-                *(
-                    (
-                        NoteField(
-                            key="ng_reset",
-                            label="NG Reset",
-                            type=FIELD_SELECT,
-                            options=NG_RESET_OPTIONS,
-                            default="no",
-                            view_labels=NG_RESET_VIEW_LABELS,
-                        ),
-                    )
-                    if ng_reset
-                    else ()
-                ),
+                *((NG_RESET_FLAG_FIELD,) if ng_reset else ()),
             )
             if collected
             else ()
@@ -1617,8 +1615,9 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         ),
     ),
     # --- 物品 Items & Gear ------------------------------------------------
-    # What to get. Four lists that differ in what a row IS rather than in
-    # what is known about it, which is why they share one spec and one card.
+    # What to get. Lists that differ in what a row IS rather than in what is
+    # known about it, which is why they share one card and, all but 消耗品
+    # Consumables, one spec.
     NoteSection(
         key="weapons_and_gear",
         shape=SHAPE_STRUCTURED,
@@ -1651,6 +1650,38 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
             variant=True, collected=True, type_category=ITEM_TYPE_CATEGORY
         ),
         groupable_by="type",
+    ),
+    NoteSection(
+        # What is used up: potions, throwables, buffs. A reference list rather
+        # than a checklist, so nothing on a row is the viewer's own: ng_reset
+        # only flags the row, and the NG reset has nothing here to clear.
+        key="consumables",
+        shape=SHAPE_STRUCTURED,
+        label="消耗品 Consumables",
+        owners=GAME_OWNERS,
+        scope=SCOPE_CATALOG,
+        mixed=True,
+        group="gear",
+        groupable_by="group",
+        always_grouped=True,
+        fields=(
+            NoteField(
+                key="group",
+                label="Group",
+                type=FIELD_SELECT,
+                column="kind",
+                option_category=CONSUMABLE_GROUP_CATEGORY,
+            ),
+            NoteField(key="name", label="Name", column="title"),
+            NoteField(
+                key="description",
+                label="Description",
+                type=FIELD_TEXTAREA,
+                column="content",
+            ),
+            NoteField(key="links", label="Links", type=FIELD_LINKS, column="links"),
+            NG_RESET_FLAG_FIELD,
+        ),
     ),
     NoteSection(
         # What is gathered to craft and upgrade with: ores, hides, herbs.

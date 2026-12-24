@@ -29,9 +29,9 @@ GUIDE_CARDS = {
         "builds_and_styles",
         "team_composition",
     ],
-    # What to get. Four lists differing in what a row IS, not in what is
-    # known about it - which is why they share one spec.
-    "gear": ["weapons_and_gear", "items", "materials", "collectibles"],
+    # What to get. Lists differing in what a row IS; all but 消耗品
+    # Consumables share one spec.
+    "gear": ["weapons_and_gear", "items", "consumables", "materials", "collectibles"],
     # Who you meet, and the words you meet: the game's own and the players'.
     "compendium": [
         "characters_guide",
@@ -251,6 +251,14 @@ def test_the_five_named_thing_sections_share_one_spec():
         "type", "name", "variant", "set", *tracked, "ng_reset",
     ]
     assert _keys("materials") == ["type", "name", "variant", *tracked]
+
+
+def test_consumables_carry_a_group_and_an_ng_reset_and_nothing_personal():
+    assert _keys("consumables") == ["group", "name", "description", "links", "ng_reset"]
+    reset = _field("consumables", "ng_reset")
+    assert (reset.options, reset.default) == (("yes", "no"), "no")
+    assert reset.view_labels == (("yes", "Resets on NG"),)
+    assert ns.personal_values(ns.section_by_key("consumables")) == ()
 
 
 def test_characters_carry_a_group_and_an_alias_and_no_links():

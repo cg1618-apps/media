@@ -1,6 +1,6 @@
 # API: notes
 
-Last verified: 2026-12-18
+Last verified: 2026-12-24
 
 ## Note — `/api/notes`
 
@@ -47,7 +47,7 @@ write.
 
 - Required param: `owner_type`.
 - 400 on an unknown one, and on a gated type the viewer cannot see (`h-comic`, `h-game` or `hentai` outside `unrestricted`).
-- Each section carries its `scope` (`catalog` or `personal`), which says who may write it, and `mixed` (`true` on the fourteen catalogue sections that also hold each viewer's own personal rows).
+- Each section carries its `scope` (`catalog` or `personal`), which says who may write it, and `mixed` (`true` on the fifteen catalogue sections that also hold each viewer's own personal rows).
 
 **`GET /api/notes`**
 
