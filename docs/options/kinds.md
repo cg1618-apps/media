@@ -134,7 +134,7 @@ the owner types its sections apply to, so the two read the same).
 | tag fields | every `TAG_FIELDS` category ([the list](credits-and-tags.md#credit-roles-and-tag-fields-apputilscredit_rolespy)) |
 | `CHARACTER_OPTION_CATEGORIES` | `Character Appearance`, `Character Trait` |
 | `FILTER_ONLY_CATEGORIES` | `Reference Source` - a Tier 2 category with no `TagField` behind it: it backs `media_source` `kind='reference'` `main` rows directly, resolved by `option_id` the same way `main`-bucket access rows are, never through `media_tag` |
-| `NOTE_OPTION_CATEGORIES` (`app/utils/note_sections.py`) | `Easter Egg Group`, `Weapon & Gear Type`, `Item Type`, `Consumable Group`, `Material Type`, `Collectible Type`, `Character Group`, `Enemy Tier`, `Side Quest Type`, `Geography Group`, `Song Type`, `Song Source`, `Guide Resource Group`, `Resource Group` |
+| `NOTE_OPTION_CATEGORIES` (`app/utils/note_sections.py`) | `Easter Egg Group`, `Gameplay System Type`, `Gear Type`, `Weapon Type`, `Accessory Type`, `Item Type`, `Consumable Group`, `Material Type`, `Collectible Type`, `Character Group`, `Enemy Tier`, `Side Quest Type`, `Geography Group`, `Song Type`, `Song Source`, `Guide Resource Group`, `Resource Group` |
 | `NOTE_TAG_CATEGORIES` | `H-Comic Highlight Label` |
 | `GUIDE_CATEGORY`, `NEEDS_WORK_NOTE_CATEGORY`, `COUNTRY_CATEGORY` | `Guide Source`, `Needs Work Note`, `Country` |
 

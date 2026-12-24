@@ -13,7 +13,8 @@ Display-only. A grouped section is still an ordinary registry entry; `group` onl
 | `analysis_group` | 解析/解惑/討論 Analysis/Discussion | keyed `analysis_group` because a section already owns `analysis` |
 | `guides` | 攻略 Guides | the way in, not the content: controls, guide notes, and for game trivia. It names a group and no section, so it needs no suffix |
 | `builds` | 養成&流派 Builds & Growth | how to build: stats, classes, skills, builds, team composition |
-| `gear` | 物品 Items & Gear | what to get. **Not** keyed `items`: a section owns that key |
+| `items_group` | 物品 Items | what to get: items, consumables, materials, collectibles. **Not** keyed `items`: a section owns that key |
+| `gear` | 裝備&武器 Gear & Weapons | what is worn and wielded: gear, weapons, accessories. Its first section is keyed `equipment`, not `gear`, for the same reason |
 | `compendium` | 圖鑑&名詞 Compendium & Terms | who you meet, and the glossaries read while playing |
 | `story_list` | 劇情列表&任務 Story & Quests | the four **hierarchical** story strands, then 支線任務 Side Quests (hierarchical too), then 結局 Endings. Keyed `story_list` though it holds quests and endings too: keys are what code and tests name, the label is what a reader sees |
 | `worldbuilding` | 世界觀 Worldbuilding | game only: the world it happens in |
@@ -23,7 +24,7 @@ Display-only. A grouped section is still an ordinary registry entry; `group` onl
 | `tools` | 資源&工具 Resources & Tools | what sits outside the game: mods and tools, guide resources, then the site-wide Resources section, which is its own card for every other owner |
 | `quotes_memes` | 名言&梗 Quotes and Memes | every owner but h-comic, hentai and h-game |
 
-**攻略 is five cards, not one** (`guides`, `builds`, `gear`, `compendium`, `tools`). Its eighteen sections (for a game) in one card would read as a wall of collapsed headers rather than as a guide, so a section is filed by the question it answers rather than by elimination. A test keeps every card at two sections or more; a card of one is a section wearing a second header.
+**攻略 is six cards, not one** (`guides`, `builds`, `items_group`, `gear`, `compendium`, `tools`). Its sections in one card would read as a wall of collapsed headers rather than as a guide, so a section is filed by the question it answers rather than by elimination. A test keeps every card at two sections or more; a card of one is a section wearing a second header.
 
 **結局 Endings is in 劇情列表&任務, not 攻略**, because an ending is what the story *does* rather than a guide topic. 圖鑑&名詞 is then cleanly about the cast, the bestiary, the map and the glossaries.
 
@@ -35,7 +36,7 @@ Display-only. A grouped section is still an ordinary registry entry; `group` onl
 - 劇情名詞 Story Terms (places, factions, invented words the plot introduces) is in 世界觀, beside the Lore it names, read while following the story.
 - 玩法系統 Gameplay Systems (modes, enhancement and upgrade systems, the pull system, stages, style of play) is in 介紹, straight after 新手 Beginner: Beginner is the advice, this is the inventory of what the advice is about.
 
-All four share one spec, `_term_fields`: Chinese name (`title`), alternative name (`fields.name_alt`, named after the entry tables' `*_name_alt`), description (`content`). 玩法系統 adds a free-text type (`kind`). None takes links: each is looked up, not sourced, and a write-up worth keeping belongs in 攻略資源 Guide Resources.
+All four share one spec, `_term_fields`: Chinese name (`title`), alternative name (`fields.name_alt`, named after the entry tables' `*_name_alt`), description (`content`). 玩法系統 adds a free-text type (`kind`), suggested from `Gameplay System Type`. None takes links: each is looked up, not sourced, and a write-up worth keeping belongs in 攻略資源 Guide Resources.
 
 ### A section's group can differ per owner
 
@@ -51,7 +52,7 @@ All four share one spec, `_term_fields`: Chinese name (`title`), alternative nam
 
 Card order is registry position. `splitBlocks` walks `NOTE_SECTIONS` and emits one card per group in first-appearance order, so where a group's *first* section sits is the only thing deciding where its card lands:
 
-Notes → 介紹 (game and h-game) → 評論 → 解析 → 攻略 → 養成&流派 → 物品 → 圖鑑&名詞 → 劇情列表&任務 → 世界觀 → NG 多周目 → 待辦 → 音樂 → 資源&工具 (game and h-game) → 名言&梗, and then the standalone sections, 資源 Resources and 問題 Questions.
+Notes → 介紹 (game and h-game) → 評論 → 解析 → 攻略 → 養成&流派 → 物品 → 裝備&武器 → 圖鑑&名詞 → 劇情列表&任務 → 世界觀 → NG 多周目 → 待辦 → 音樂 → 資源&工具 (game and h-game) → 名言&梗, and then the standalone sections, 資源 Resources and 問題 Questions.
 
 ## 劇情列表&任務 Story & Quests, and nesting
 

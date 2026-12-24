@@ -226,7 +226,7 @@ describe("declared option categories", () => {
   });
 
   it("declares the common option categories, empty ones included", () => {
-    // Geography Group, Weapon & Gear Type and Enemy Tier are seeded with no
+    // Geography Group, the gear types and Enemy Tier are seeded with no
     // values, so only this list offers them on Add before a first value
     // exists.
     expect(CONSTANTS_FALLBACK.common_option_categories).toBe(COMMON_OPTION_CATEGORIES);
@@ -234,9 +234,12 @@ describe("declared option categories", () => {
     for (const c of COMMON_OPTION_CATEGORIES) expect(OPTION_CATEGORIES).toContain(c);
     for (const c of [
       "Geography Group",
-      "Weapon & Gear Type",
+      "Gear Type",
+      "Weapon Type",
+      "Accessory Type",
       "Enemy Tier",
       "Consumable Group",
+      "Gameplay System Type",
       "Material Type",
       "Guide Resource Group",
       "Resource Group",

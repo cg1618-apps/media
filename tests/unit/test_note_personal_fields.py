@@ -13,9 +13,9 @@ from app.schemas.note import NoteBase, section_out, validate_note_payload
 from app.services.rbac.features import FEATURE_NAMES
 from app.utils import note_sections as ns
 
-COLLECTED_SECTIONS = ("weapons_and_gear", "items", "materials", "collectibles")
+COLLECTED_SECTIONS = ("equipment", "weapons", "accessories", "items", "materials", "collectibles")
 # The collected sections a new cycle resets: every one but 素材 Materials.
-NG_RESET_SECTIONS = ("weapons_and_gear", "items", "collectibles")
+NG_RESET_SECTIONS = ("equipment", "weapons", "accessories", "items", "collectibles")
 MUSIC_SECTIONS = ("music_status", "op", "ed", "insert_songs", "ost")
 
 

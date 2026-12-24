@@ -235,7 +235,7 @@ is every category the note registry suggests from ([`NOTE_OPTION_CATEGORIES`](ki
 
 | Group | Categories |
 |---|---|
-| Note Suggestion | `Easter Egg Group`, `Resource Group` - what 彩蛋 Easter Eggs' and 資源 Resources' Group suggest (their `kind_category`); `Weapon & Gear Type`, `Item Type`, `Consumable Group`, `Material Type`, `Collectible Type`, `Character Group`, `Enemy Tier`, `Side Quest Type`, `Geography Group`, `Guide Resource Group` - what a game guide note field's `option_category` names (`NOTE_SUGGESTION_CATEGORIES` in `app/utils/note_sections.py`) |
+| Note Suggestion | `Easter Egg Group`, `Resource Group` - what 彩蛋 Easter Eggs' and 資源 Resources' Group suggest (their `kind_category`); `Gameplay System Type`, `Gear Type`, `Weapon Type`, `Accessory Type`, `Item Type`, `Consumable Group`, `Material Type`, `Collectible Type`, `Character Group`, `Enemy Tier`, `Side Quest Type`, `Geography Group`, `Guide Resource Group` - what a game guide note field's `option_category` names (`NOTE_SUGGESTION_CATEGORIES` in `app/utils/note_sections.py`) |
 | Music | `Song Type`, `Song Source` - named by a music section's `kind_category` and `link_text_category` |
 | Guides and Notes | `Guide Source` - the names a game's and an h-game's Guides and Notes rows suggest |
 | Needs Work | `Needs Work Note` - the 待補充 note's common values |

@@ -25,7 +25,8 @@ line of text or a labelled link, which neither `name_links` (URLs only) nor
 | `analysis_group` | 解析/解惑/討論 Analysis/Discussion (a game and an h-game read `analysis` in `reviews` instead) |
 | `guides` | 攻略 Guides |
 | `builds` | 養成&流派 Builds & Growth |
-| `gear` | 物品 Items & Gear |
+| `items_group` | 物品 Items |
+| `gear` | 裝備&武器 Gear & Weapons |
 | `compendium` | 圖鑑&名詞 Compendium & Terms (characters, enemies, terms; for an h-game also geography) |
 | `story_list` | 劇情列表&任務 Story & Quests (the four story strands, 支線任務 Side Quests, 結局 Endings; game and h-game alike) |
 | `worldbuilding` | 世界觀 Worldbuilding (game only; holds 地理 Geography above 時間線) |
@@ -46,12 +47,12 @@ out. What the three gated types keep is in
 [systems/notes/highlights-and-guides.md](../systems/notes/highlights-and-guides.md#the-gated-types-notes).
 The section keys by owner: [entry-types/note-sections.md](../entry-types/note-sections.md).
 
-The last column of the four gear sections (`weapons_and_gear`, `items`,
-`materials`, `collectibles`) is the same but for the category that suggests the
+The last column of the six item and gear sections (`items`,
+`materials`, `collectibles`, `equipment`, `weapons`, `accessories`) is the same but for the category that suggests the
 type: type, name, variant, description, links, collect status (default `not
 collected`; personal), total, collected amount (personal), NG reset (`yes` /
 `no`, default `no`); groupable by type. `materials` has no NG reset, and
-`weapons_and_gear` adds 套裝 Set.
+`equipment`, `weapons` and `accessories` add 套裝 Set.
 
 | Key | Shape | Label | Owners | Group | Kinds / statuses |
 |---|---|---|---|---|---|
@@ -78,7 +79,7 @@ collected`; personal), total, collected amount (personal), NG reset (`yes` /
 | `speculation` | text_links | 猜測 Speculation | same as foreshadowing | analysis_group | |
 | `easter_eggs` | text_links | 彩蛋/致敬/細節 Easter Eggs/References/Details | every entry type but h-comic, hentai, h-game; series, franchise | analysis_group; **reviews** for game | Right after 解析 in the 評論&細節 card for a game; optional free-text Group in `kind` (`kind_is_group`), suggested from `Easter Egg Group` |
 | `beginner` | text_links | 新手 Beginner | game | intro_group | |
-| `gameplay_systems` | structured | 玩法系統 Gameplay Systems | game, h-game | intro_group | type (free text), name (CN), alt name, description; groupable by type |
+| `gameplay_systems` | structured | 玩法系統 Gameplay Systems | game, h-game | intro_group | type (suggested from `Gameplay System Type`), name (CN), alt name, description; groupable by type |
 | `controls` | structured | 操作 Controls | game, h-game | guides | Fields: type (`kind`, free text), control (`title`), description (`content`); no links; groupable by type |
 | `guide_notes` | text | 攻略筆記 Guide Notes | game, h-game | guides | no links |
 | `trivia` | structured | 小知識&技巧 Trivia & Tips | game | guides | title (`title`), description (`content`), titled links; any one makes a row |
@@ -87,11 +88,13 @@ collected`; personal), total, collected amount (personal), NG reset (`yes` /
 | `skills` | structured | 技能 Skills | game, h-game | builds | type, name, description, links; groupable by type |
 | `builds_and_styles` | structured | 配裝&流派 Builds & Styles | game, h-game | builds | name, five nested lists, description, links |
 | `team_composition` | structured | 隊伍組成 Team Composition | game, h-game | builds | name, members list (name, 定位, build, notes), description, links |
-| `weapons_and_gear` | structured | 武器&裝備 Weapons & Gear | game, h-game | gear | type (suggested from `Weapon & Gear Type`); 套裝 Set (free text, optional), after variant; the gear fields above; groupable by 套裝 Set instead of type |
-| `items` | structured | 道具 Items | game, h-game | gear | type (suggested from `Item Type`); the gear fields above |
-| `consumables` | structured | 消耗品 Consumables | game, h-game | gear | group (suggested from `Consumable Group`), name, description, links, NG reset (`yes` / `no`, default `no`); always grouped by group |
-| `materials` | structured | 素材 Materials | game, h-game | gear | type (suggested from `Material Type`); the gear fields above but NG reset |
-| `collectibles` | structured | 收集物 Collectibles | game, h-game | gear | type (suggested from `Collectible Type`); the gear fields above |
+| `items` | structured | 道具 Items | game, h-game | items_group | type (suggested from `Item Type`); the gear fields above |
+| `consumables` | structured | 消耗品 Consumables | game, h-game | items_group | group (suggested from `Consumable Group`), name, description, links, NG reset (`yes` / `no`, default `no`); always grouped by group |
+| `materials` | structured | 素材 Materials | game, h-game | items_group | type (suggested from `Material Type`); the gear fields above but NG reset |
+| `collectibles` | structured | 收集物 Collectibles | game, h-game | items_group | type (suggested from `Collectible Type`); the gear fields above |
+| `equipment` | structured | 裝備 Gear | game, h-game | gear | type (suggested from `Gear Type`); 套裝 Set (free text, optional), after variant; the gear fields above; groupable by 套裝 Set instead of type |
+| `weapons` | structured | 武器 Weapons | game, h-game | gear | type (suggested from `Weapon Type`); 套裝 Set (free text, optional), after variant; the gear fields above; groupable by 套裝 Set instead of type |
+| `accessories` | structured | 飾品 Accessories | game, h-game | gear | type (suggested from `Accessory Type`); 套裝 Set (free text, optional), after variant; the gear fields above; groupable by 套裝 Set instead of type |
 | `characters_guide` | structured | 角色 Characters | game, h-game | compendium | group (suggested from `Character Group`), name, alias, description, My Remark (multi-line; personal); groupable by group |
 | `enemies` | structured | 敵人 Enemies | game, h-game | compendium | tier (suggested from `Enemy Tier`), region, name, alias, description, beaten status (default `to beat`; personal), My Remark (multi-line; personal); groupable by tier |
 | `game_terms` | structured | 遊戲名詞 Game Terms | game, h-game | compendium | name (CN), alt name, description |

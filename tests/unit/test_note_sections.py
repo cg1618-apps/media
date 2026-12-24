@@ -210,11 +210,14 @@ def test_note_option_categories_come_from_the_registry():
     # section-level ones.
     assert ns.NOTE_OPTION_CATEGORIES == (
         "Easter Egg Group",
-        "Weapon & Gear Type",
+        "Gameplay System Type",
         "Item Type",
         "Consumable Group",
         "Material Type",
         "Collectible Type",
+        "Gear Type",
+        "Weapon Type",
+        "Accessory Type",
         "Character Group",
         "Enemy Tier",
         "Side Quest Type",
@@ -228,14 +231,17 @@ def test_note_option_categories_come_from_the_registry():
 
 def test_note_suggestion_categories_are_the_field_level_ones():
     # Exactly the ones the owner settled, in registry order. Geography
-    # Group, Weapon & Gear Type and Enemy Tier are in it with no seeded value:
+    # Group, the gear types and Enemy Tier are in it with no seeded value:
     # the constant, not a row, puts them in pickers.
     assert ns.NOTE_SUGGESTION_CATEGORIES == (
-        "Weapon & Gear Type",
+        "Gameplay System Type",
         "Item Type",
         "Consumable Group",
         "Material Type",
         "Collectible Type",
+        "Gear Type",
+        "Weapon Type",
+        "Accessory Type",
         "Character Group",
         "Enemy Tier",
         "Side Quest Type",
@@ -253,8 +259,10 @@ def test_each_suggestion_category_sits_on_the_field_it_names():
     assert category("collectibles", "type") == "Collectible Type"
     assert category("items", "type") == "Item Type"
     assert category("geography", "group") == "Geography Group"
-    # Weapons share the spec, and have a category of their own.
-    assert category("weapons_and_gear", "type") == "Weapon & Gear Type"
+    assert category("gameplay_systems", "type") == "Gameplay System Type"
+    assert category("equipment", "type") == "Gear Type"
+    assert category("weapons", "type") == "Weapon Type"
+    assert category("accessories", "type") == "Accessory Type"
     assert category("enemies", "tier") == "Enemy Tier"
     assert category("side_quests", "type") == "Side Quest Type"
     assert category("consumables", "group") == "Consumable Group"
@@ -863,7 +871,9 @@ CATALOG_KEYS = {
     "items",
     "consumables",
     "materials",
-    "weapons_and_gear",
+    "equipment",
+    "weapons",
+    "accessories",
     "characters_guide",
     "enemies",
     "game_terms",
@@ -931,7 +941,7 @@ def test_the_catalog_sections_are_exactly_these():
 
 def test_the_two_scopes_partition_every_stored_section():
     stored = {s.key for s in ns.NOTE_SECTIONS if s.shape in ns.STORED_SHAPES}
-    assert len(stored) == 74
+    assert len(stored) == 76
     assert ns.PERSONAL_SECTIONS | ns.CATALOG_SECTIONS == stored
     assert not (ns.PERSONAL_SECTIONS & ns.CATALOG_SECTIONS)
 
@@ -962,14 +972,16 @@ def test_sections_by_scope_returns_registry_order():
 
 # --- mixed sections ----------------------------------------------------------
 # A mixed section holds catalogue rows and each account's own personal rows
-# together. The fifteen are the list in docs/systems/notes.md, "Mixed
+# together. The seventeen are the list in docs/systems/notes.md, "Mixed
 # sections", by key.
 
 MIXED = {
     "advantages",
     "disadvantages",
     "double_edged",
-    "weapons_and_gear",
+    "equipment",
+    "weapons",
+    "accessories",
     "items",
     "consumables",
     "materials",
@@ -984,7 +996,7 @@ MIXED = {
 }
 
 
-def test_the_mixed_sections_are_exactly_these_fifteen():
+def test_the_mixed_sections_are_exactly_these_seventeen():
     assert {s.key for s in ns.NOTE_SECTIONS if s.mixed} == MIXED
     assert ns.MIXED_SECTIONS == frozenset(MIXED)
 

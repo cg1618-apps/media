@@ -257,7 +257,7 @@ the owner's design:
   anyone else it is a tag, a blank half reading `–`.
 
 **NG reset** sits in the header of a section holding a personal value the
-registry marks `ng_resets` (武器&裝備, 道具, 收集物, 敵人, 支線任務; not 素材), for a
+registry marks `ng_resets` (裝備, 武器, 飾品, 道具, 收集物, 敵人, 支線任務; not 素材), for a
 viewer who may mark, also provisional. It reads `ng_resets` off the served
 field spec. It asks in place ("Clear my collected and
 beaten for this game?", no browser dialog) and resets the whole owner, not one
@@ -277,7 +277,7 @@ groups rather than a flat list. The pure rules are in `groupedRows.js`.
   by type*, *Group by tier*), and there both groups and rows move, a row within
   its own group. An `always_grouped` section draws no toggle. Nothing stores
   the group order but the rows' own order.
-- A `set_groupable_by` section (武器&裝備) gets a second toggle beside it,
+- A `set_groupable_by` section (裝備, 武器, 飾品) gets a second toggle beside it,
   *Group by 套裝 set*, off until turned on and remembered apart
   (`notes.groupedSet.<key>`). On, it takes over from the type view: the rows
   with no set, grouped by type; then one group per set, its header carrying
