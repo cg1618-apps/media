@@ -44,7 +44,8 @@ how it plays, with game's labels, placeholders and groups:
 | 介紹 | `gameplay_systems` | `beginner` |
 | 攻略 | `controls`, `guide_notes` | `trivia` |
 | 養成&流派 | `stats_and_points`, `classes`, `skills`, `builds_and_styles`, `team_composition` | |
-| 物品 | `equipment`, `weapons`, `accessories`, `items`, `consumables`, `materials`, `collectibles` | |
+| 物品 | `items`, `consumables`, `materials`, `collectibles` | |
+| 裝備&武器 | `equipment`, `weapons`, `accessories` | |
 | 圖鑑&名詞 | `characters_guide`, `enemies`, `game_terms`; for an h-game `geography` too | `player_terms` |
 | 劇情列表&任務 | `story_list_main`, `story_list_side`, `story_list_character`, `story_list_event`, `side_quests`, `endings` | |
 | 世界觀 | | `lore`, `story_terms`, `geography`, `timeline`, `mysteries`, `story_other` |

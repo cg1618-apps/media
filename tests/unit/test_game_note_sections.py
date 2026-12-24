@@ -50,10 +50,11 @@ def test_the_groups_exist_in_order():
         "intro_group",
         "reviews",
         "analysis_group",
-        # 攻略 was one card of fifteen sections. Five now, each answering one
+        # 攻略 was one card of fifteen sections. Six now, each answering one
         # question; the order here mirrors the order they render in.
         "guides",
         "builds",
+        "items_group",
         "gear",
         "compendium",
         # 劇情列表&任務: the story as a structure, the quests, the endings.

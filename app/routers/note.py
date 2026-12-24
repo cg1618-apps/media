@@ -1135,7 +1135,7 @@ def reset_for_new_game(
 ):
     """
     Start a new cycle of one owner for the caller: clear the caller's own
-    collected status and amount collected on every 物品 row whose NG Reset is
+    collected status and amount collected on every item and gear row whose NG Reset is
     yes (a row without one reads yes), and every beaten on 敵人 - on the
     catalogue rows and the caller's own personal rows alike. Other accounts'
     marks, rows marked no and every other value stay. Returns how many of the

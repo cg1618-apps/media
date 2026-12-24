@@ -39,7 +39,7 @@ A shape names which columns a section uses. Declared as constants at the top of 
 | `option_category` | The `system_option` category whose values the editor suggests. Only on a `select` declaring no `options`; the value stays free text. See [Suggestion categories](values.md#suggestion-categories). |
 | `suggest_from` | The key of another section whose rows' names (their `title`) the editor suggests. Only on a `text` field or a `names` field stored in `fields`. See [Suggestions from another section](values.md#suggestions-from-another-section). |
 | `shown_when` | `(field key, value)`: the field is drawn only while that field of the same row holds that value. See [What is drawn when](#what-is-drawn-when). |
-| `view_hidden` | The read view does not draw the field; it only steers others (the 物品 sections' `has_amount`). |
+| `view_hidden` | The read view does not draw the field; it only steers others (the item and gear sections' `has_amount`). |
 | `view_labels` | `((value, label), ...)`: the read view draws the field only while it holds one of these values, as that label. See [What is drawn when](#what-is-drawn-when). |
 | `personal`, `granted`, `ng_resets` | The value is each viewer's own. See [Personal values](values.md#personal-values-on-catalogue-rows-note-marks). |
 
@@ -73,7 +73,7 @@ These sit on the section rather than on a field, and are published on `NoteSecti
 
 | Grouped by | Sections |
 | --- | --- |
-| `type` | 玩法系統 Gameplay Systems, 操作 Controls, 職業 Classes, 技能 Skills, the 物品 sections but 消耗品, the two typed NG 多周目 sections, 支線任務 Side Quests, 模組&工具 Mods & Tools |
+| `type` | 玩法系統 Gameplay Systems, 操作 Controls, 職業 Classes, 技能 Skills, the item and gear sections but 消耗品, the two typed NG 多周目 sections, 支線任務 Side Quests, 模組&工具 Mods & Tools |
 | `group`, always grouped | 角色 Characters, 消耗品 Consumables, 地理 Geography, 攻略資源 Guide Resources |
 | `tier` | 敵人 Enemies |
 

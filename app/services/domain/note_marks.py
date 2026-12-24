@@ -3,7 +3,7 @@ Note marks: each viewer's own values on catalogue note rows.
 
 The registry (app/utils/note_sections.personal_values) names, per section,
 the values a catalogue row carries that belong to whoever reads it rather
-than to the row: collected and the amount collected on the three 物品
+than to the row: collected and the amount collected on the item and gear
 sections, beaten on 敵人, completion on 結局, my value on 屬性&配點, and the
 status of the song lists, music_status and 模組&工具 - the last three behind
 a granted feature. They live in `note_mark`, one row per account per note.

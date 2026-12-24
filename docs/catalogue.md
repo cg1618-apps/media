@@ -91,13 +91,13 @@ that type, or a group (collection, franchise, series).
 | 技能 Skills | Game, H-Game | shared |
 | 配裝&流派 Builds & Styles | Game, H-Game | shared, **and yours** |
 | 隊伍組成 Team Composition | Game, H-Game | shared, **and yours** |
-| 裝備 Gear | Game, H-Game | shared, **and yours** |
-| 武器 Weapons | Game, H-Game | shared, **and yours** |
-| 飾品 Accessories | Game, H-Game | shared, **and yours** |
 | 道具 Items | Game, H-Game | shared, **and yours** |
 | 消耗品 Consumables | Game, H-Game | shared, **and yours** |
 | 素材 Materials | Game, H-Game | shared, **and yours** |
 | 收集物 Collectibles | Game, H-Game | shared, **and yours** |
+| 裝備 Gear | Game, H-Game | shared, **and yours** |
+| 武器 Weapons | Game, H-Game | shared, **and yours** |
+| 飾品 Accessories | Game, H-Game | shared, **and yours** |
 | 角色 Characters | Game, H-Game | shared, **and yours** |
 | 敵人 Enemies | Game, H-Game | shared, **and yours** |
 | 遊戲名詞 Game Terms | Game, H-Game | shared |
@@ -161,7 +161,7 @@ to be added. Collected, the amount collected and beaten work on your own
 rows as on the shared ones.
 
 **NG reset.** Starting a game over clears your own collected status and
-amount collected on every 物品 row whose NG Reset says yes (素材 Materials
+amount collected on every item and gear row whose NG Reset says yes (素材 Materials
 never resets; a row's NG Reset starts on no), your beaten on
 every enemy, and your done on every side quest — on the shared rows and on
 your own. Nobody else's progress,

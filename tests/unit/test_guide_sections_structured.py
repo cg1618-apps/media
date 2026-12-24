@@ -31,15 +31,9 @@ GUIDE_CARDS = {
     ],
     # What to get. Lists differing in what a row IS; all but 消耗品
     # Consumables share one spec.
-    "gear": [
-        "equipment",
-        "weapons",
-        "accessories",
-        "items",
-        "consumables",
-        "materials",
-        "collectibles",
-    ],
+    "items_group": ["items", "consumables", "materials", "collectibles"],
+    # What is worn and wielded, in a card of its own below the items.
+    "gear": ["equipment", "weapons", "accessories"],
     # Who you meet, and the words you meet: the game's own and the players'.
     "compendium": [
         "characters_guide",
@@ -62,7 +56,7 @@ GUIDES_ORDER = [key for keys in GUIDE_CARDS.values() for key in keys] + [
 ]
 
 
-# The 物品 sections a row of which may belong to a 套裝 Set.
+# The sections a row of which may belong to a 套裝 Set.
 SET_SECTIONS = ("equipment", "weapons", "accessories")
 
 
@@ -91,6 +85,7 @@ def test_the_cards_read_in_this_order_on_the_page():
     assert [group for _, group in sorted(firsts)] == [
         "guides",
         "builds",
+        "items_group",
         "gear",
         "compendium",
         # After the 劇情, 劇情列表, 世界觀 and 待辦 cards: what it holds is not part of

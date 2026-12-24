@@ -131,8 +131,8 @@ column a field claims; a field with no arrow lives in `fields`.
 | `builds_and_styles` | name → `title`, **stats** *(list: name, min_value, rec_value)*, **armor** *(list: body_part, name, special)*, **weapons** *(list: range_type, type, name, special)*, **items** *(list: type, name, amount)*, **skills** *(list: type, name)*, description → `content`, links → `links` |
 | `team_composition` | name → `title`, **members** *(list: name, role 定位, build, description)*, description → `content`, links → `links` |
 | `skills` | type → `kind`, name → `title`, description → `content`, links → `links` |
-| `equipment` / `weapons` / `accessories` / `items` / `materials` / `collectibles` | see [The 物品 sections](#the-物品-sections); `groupable_by = "type"`, and on the first three `set_groupable_by = "set"` |
-| `consumables` | group → `kind` (free-text select, suggested from `Consumable Group`), name → `title`, description → `content`, links → `links`, ng_reset *(as in [The 物品 sections](#the-物品-sections))*; `groupable_by = "group"`, `always_grouped` |
+| `items` / `materials` / `collectibles` / `equipment` / `weapons` / `accessories` | see [The item and gear sections](#the-item-and-gear-sections); `groupable_by = "type"`, and on the last three `set_groupable_by = "set"` |
+| `consumables` | group → `kind` (free-text select, suggested from `Consumable Group`), name → `title`, description → `content`, links → `links`, ng_reset *(as in [The item and gear sections](#the-item-and-gear-sections))*; `groupable_by = "group"`, `always_grouped` |
 | `characters_guide` | group → `kind` (free-text select, suggested from `Character Group`), name → `title`, alias, description → `content`, **my_remark** *(label "My Remark", textarea; personal)*; `groupable_by = "group"` |
 | `enemies` | tier → `kind` (free-text select, suggested from `Enemy Tier`), region, name → `title`, alias, description → `content`, beaten → `status` *(default `to beat`; personal, NG-reset)*, **my_remark** *(label "My Remark", textarea; personal)*; `groupable_by = "tier"` |
 | `geography` | group → `kind` (free-text select, suggested from `Geography Group`; top-level rows only), name → `title`, description → `content`; `hierarchical`, `groupable_by = "group"`, `require_any = (("name",),)` |
@@ -157,7 +157,7 @@ prerequisite, core_npc (text) and **other_npcs** (`names`), both suggested from
 角色 Characters, **rewards** (list: text), remark → `content`, links → `links`,
 done → `status` ("Status", default `to do`; personal, NG-reset).
 
-### The 物品 sections
+### The item and gear sections
 
 技能 Skills, 裝備 Gear, 武器 Weapons, 飾品 Accessories, 道具 Items, 素材 Materials
 and 收集物 Collectibles share one spec built by
@@ -183,7 +183,7 @@ they differ in those arguments and nothing else.
   leaves the row's collect status and amount collected alone: materials are
   spent and gathered again, so a new cycle clearing them would only lose the
   count.
-- 消耗品 Consumables is in the same card but not of this spec: it shares only the
+- 消耗品 Consumables is in the 物品 card but not of this spec: it shares only the
   NG Reset field. Nothing on its rows is personal, so NG Reset there is a flag
   to read and the NG reset clears nothing.
 - The two amounts are text, like the stat values ("12", "12 + DLC"), since
@@ -203,7 +203,7 @@ game with only two possible answers:
 
 | Vocabulary | Values |
 | --- | --- |
-| `COLLECT_STATUSES` (the six collected 物品 sections' `collected`) | not collected, collected, enough collected, fully collected, skip, inapplicable |
+| `COLLECT_STATUSES` (the six collected item and gear sections' `collected`) | not collected, collected, enough collected, fully collected, skip, inapplicable |
 | `HAS_AMOUNT_OPTIONS` (their `has_amount`) | yes, no |
 | `NG_RESET_OPTIONS` (their `ng_reset`) | yes, no |
 | `ENEMY_STATUSES` (`enemies.beaten`) | to beat, beaten, cheesed, skip |
