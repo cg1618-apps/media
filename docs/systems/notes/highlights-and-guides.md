@@ -1,6 +1,6 @@
 # Notes: highlights and guides
 
-Last verified: 2026-12-18
+Last verified: 2026-12-24
 
 ## The gated types' notes
 
@@ -214,7 +214,8 @@ What the values mean:
   a one-off thing that is simply had; "enough" and "fully" are about a thing
   collected in quantity, and are worth telling apart because most things never
   reach "fully". "Inapplicable" means the row has nothing to collect at all, so
-  "skip" stays a decision rather than doubling as "can't".
+  "skip" stays a decision rather than doubling as "can't". The read view draws
+  no status on an inapplicable row; the edit form still shows it.
 - **Amount** says whether the row is counted at all. It defaults to no, since
   most rows are one-off things, and a row stored without the key reads as no.
 - **NG Reset** says whether the NG reset clears a viewer's collect status and

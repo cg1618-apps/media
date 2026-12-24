@@ -1,6 +1,6 @@
 # Components: notes
 
-Last verified: 2026-12-18
+Last verified: 2026-12-24
 
 What each piece of the notes page is for, and what is surprising about using
 it. The sections, their rules and the page's behaviour are in
@@ -239,11 +239,14 @@ the owner's design:
 - For a viewer who may mark, a closed select (a blank option clears it) saving
   on change, or a short text input saving on blur, each sending only its own
   key. For anyone else, a tag.
-- Two statuses are buttons that flip instead (`STATUS_TOGGLES`): `collected`
-  between "not collected" and "collected", and 結局 Endings' `status` between
-  "not yet" and "reached". It is told from other sections' `status` by
-  offering those two. Any other value ("fully collected", "skip", "skipped")
+- Three statuses are buttons that flip instead (`STATUS_TOGGLES`): `collected`
+  between "not collected" and "collected", 敵人's `beaten` between "to beat" and
+  "beaten", and 結局 Endings' `status` between "not yet" and "reached". The last
+  is told from other sections' `status` by offering those two. Any other value
   reads as a tag for everyone and is changed in the edit form.
+- Those three are in brand ink, button or tag, on "collected", "enough
+  collected", "fully collected", "beaten", "cheesed" and "reached", and muted
+  otherwise. An "inapplicable" `collected` draws nothing.
 - A personal textarea (角色 and 敵人's My Remark) is drawn under the row's
   bodies by `PersonalRemark`, its line breaks kept, and nothing when blank. It
   is written in the edit form only.
