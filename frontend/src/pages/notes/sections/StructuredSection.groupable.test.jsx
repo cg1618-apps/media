@@ -302,8 +302,8 @@ describe("groupable_by on a hierarchical section", () => {
 describe("set_groupable_by", () => {
   const GEAR = {
     ...SKILLS,
-    key: "weapons_and_gear",
-    label: "武器&裝備 Weapons & Gear",
+    key: "equipment",
+    label: "裝備 Gear",
     set_groupable_by: "set",
     fields: [
       SKILLS.fields[0],
@@ -313,7 +313,7 @@ describe("set_groupable_by", () => {
   };
   const gear = (id, title, kind, set) => ({
     ...note(id, title, kind),
-    section: "weapons_and_gear",
+    section: "equipment",
     fields: set ? { set } : {},
   });
   const GEAR_NOTES = [
@@ -379,10 +379,10 @@ describe("set_groupable_by", () => {
   it("goes back to the type view from the type button, and remembers the choice", async () => {
     renderGear();
     await userEvent.click(setButton());
-    expect(localStorage.getItem("notes.groupedSet.weapons_and_gear")).toBe("1");
+    expect(localStorage.getItem("notes.groupedSet.equipment")).toBe("1");
     await userEvent.click(typeButton());
     expect(headers()).toEqual(["Helm", "Sword", "No type"]);
-    expect(localStorage.getItem("notes.groupedSet.weapons_and_gear")).toBe("0");
+    expect(localStorage.getItem("notes.groupedSet.equipment")).toBe("0");
   });
 
   it("offers no set button on a section without one (the mirror)", () => {

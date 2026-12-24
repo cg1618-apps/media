@@ -1,6 +1,6 @@
 # Notes: the section registry
 
-Last verified: 2026-12-18
+Last verified: 2026-12-24
 
 ## Section registry
 
@@ -47,7 +47,7 @@ Every section declares a **`scope`**, and the field has **no default** — a sec
 
 | Scope | Sections | Meaning |
 | --- | --- | --- |
-| `catalog` | 57 — `remark` among them, and the fourteen [mixed sections](values.md#mixed-sections) | One shared set of rows, read by everyone unfiltered |
+| `catalog` | 60 — `remark` among them, and the seventeen [mixed sections](values.md#mixed-sections) | One shared set of rows, read by everyone unfiltered |
 | `personal` | 16 — `personal_notes`, `personal_reviews`, `episode_comments`, the six highlight sections `highlights`, `highlight_episodes`, `highlight_passages`, `highlight_moments`, `h_comic_highlights`, `h_game_highlights`, 下周目目標 `ng_goals`, `questions`, the four 待辦 buckets `todo_now`, `todo_next`, `todo_later`, `todo_maybe`, and `saves` | One set per user; a viewer sees their own rows and nobody else's |
 | `None` | `quotes`, `memes` | The two `external` sections, backed by their own tables. Quotes and memes are **universal** — shared, unfiltered, no per-user copies — so scope does not apply |
 
@@ -55,4 +55,4 @@ The distinction lives in the registry rather than in the schema, so reclassifyin
 
 Who may write, and whose rows a read returns, follow from it: the router (`_authorize_write`, `_authorize_edit`) reads `section.scope` rather than carrying its own list. The full rules are in [authorization/writes-and-notes.md](../../authorization/writes-and-notes.md#note-scope). In short, a catalogue section is written under `manage.catalog` and read by everyone; a personal one is written under `self.personal_notes`, and read and edited by each row's author alone, the admin included.
 
-A catalogue row may still carry [personal values](values.md#personal-values-on-catalogue-rows-note-marks), and fourteen catalogue sections also hold each account's own personal rows beside the catalogue's ([Mixed sections](values.md#mixed-sections)).
+A catalogue row may still carry [personal values](values.md#personal-values-on-catalogue-rows-note-marks), and seventeen catalogue sections also hold each account's own personal rows beside the catalogue's ([Mixed sections](values.md#mixed-sections)).

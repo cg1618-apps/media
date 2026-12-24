@@ -29,9 +29,11 @@ GUIDE_CARDS = {
         "builds_and_styles",
         "team_composition",
     ],
-    # What to get. Four lists differing in what a row IS, not in what is
-    # known about it - which is why they share one spec.
-    "gear": ["weapons_and_gear", "items", "materials", "collectibles"],
+    # What to get. Lists differing in what a row IS; all but 消耗品
+    # Consumables share one spec.
+    "items_group": ["items", "consumables", "materials", "collectibles"],
+    # What is worn and wielded, in a card of its own below the items.
+    "gear": ["equipment", "weapons", "accessories"],
     # Who you meet, and the words you meet: the game's own and the players'.
     "compendium": [
         "characters_guide",
@@ -52,6 +54,10 @@ GUIDES_ORDER = [key for keys in GUIDE_CARDS.values() for key in keys] + [
     "beginner",
     "gameplay_systems",
 ]
+
+
+# The sections a row of which may belong to a 套裝 Set.
+SET_SECTIONS = ("equipment", "weapons", "accessories")
 
 
 def _keys(section_key: str) -> list[str]:
@@ -79,6 +85,7 @@ def test_the_cards_read_in_this_order_on_the_page():
     assert [group for _, group in sorted(firsts)] == [
         "guides",
         "builds",
+        "items_group",
         "gear",
         "compendium",
         # After the 劇情, 劇情列表, 世界觀 and 待辦 cards: what it holds is not part of
@@ -227,13 +234,13 @@ def test_a_team_is_a_list_of_members():
     assert members.item_fields[1].label == "定位"
 
 
-def test_the_five_named_thing_sections_share_one_spec():
+def test_the_seven_named_thing_sections_share_one_spec():
     """
     They differ in a few flags and nothing else: whether a row can carry a
     variant, whether collecting it is tracked (with its total and the
     personal amount collected), and whether a new cycle resets it. 技能
     Skills takes neither of the first two, 素材 Materials no NG reset, and
-    武器&裝備 adds its 套裝 Set. The type's suggestion category differs per
+    裝備, 武器 and 飾品 add a 套裝 Set. The type's suggestion category differs per
     section.
     """
     assert _keys("skills") == ["type", "name", "description", "links"]
@@ -247,10 +254,19 @@ def test_the_five_named_thing_sections_share_one_spec():
     ]
     for key in ("collectibles", "items"):
         assert _keys(key) == ["type", "name", "variant", *tracked, "ng_reset"], key
-    assert _keys("weapons_and_gear") == [
-        "type", "name", "variant", "set", *tracked, "ng_reset",
-    ]
+    for key in SET_SECTIONS:
+        assert _keys(key) == [
+            "type", "name", "variant", "set", *tracked, "ng_reset",
+        ], key
     assert _keys("materials") == ["type", "name", "variant", *tracked]
+
+
+def test_consumables_carry_a_group_and_an_ng_reset_and_nothing_personal():
+    assert _keys("consumables") == ["group", "name", "description", "links", "ng_reset"]
+    reset = _field("consumables", "ng_reset")
+    assert (reset.options, reset.default) == (("yes", "no"), "no")
+    assert reset.view_labels == (("yes", "Resets on NG"),)
+    assert ns.personal_values(ns.section_by_key("consumables")) == ()
 
 
 def test_characters_carry_a_group_and_an_alias_and_no_links():
@@ -398,9 +414,9 @@ def test_no_guide_section_carries_a_locator():
 
 # --- Collect status, and per-field defaults -------------------------------
 
-COLLECTED_SECTIONS = ("weapons_and_gear", "items", "materials", "collectibles")
+COLLECTED_SECTIONS = ("equipment", "weapons", "accessories", "items", "materials", "collectibles")
 # The collected sections that carry an NG reset: every one but 素材 Materials.
-NG_RESET_SECTIONS = ("weapons_and_gear", "items", "collectibles")
+NG_RESET_SECTIONS = ("equipment", "weapons", "accessories", "items", "collectibles")
 
 
 def test_the_four_gear_sections_track_collecting():
@@ -565,17 +581,19 @@ def test_no_section_defaults_every_field_it_has():
 # --- 套裝 Set ----------------------------------------------------------------
 
 
-def test_weapons_and_gear_carry_an_optional_free_text_set():
-    field = _field("weapons_and_gear", "set")
+@pytest.mark.parametrize("key", SET_SECTIONS)
+def test_gear_weapons_and_accessories_carry_an_optional_free_text_set(key):
+    field = _field(key, "set")
     assert (field.label, field.type, field.column) == ("套裝 Set", ns.FIELD_TEXT, None)
     assert field.required is False and field.personal is False
 
 
-def test_weapons_and_gear_may_be_read_grouped_by_set_instead_of_type():
-    section = ns.section_by_key("weapons_and_gear")
-    assert (section.groupable_by, section.set_groupable_by) == ("type", "set")
+def test_gear_weapons_and_accessories_may_be_read_grouped_by_set_instead_of_type():
+    for key in SET_SECTIONS:
+        section = ns.section_by_key(key)
+        assert (section.groupable_by, section.set_groupable_by) == ("type", "set")
     for other in ns.NOTE_SECTIONS:
-        if other.key != "weapons_and_gear":
+        if other.key not in SET_SECTIONS:
             assert other.set_groupable_by is None, other.key
 
 

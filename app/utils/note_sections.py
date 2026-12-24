@@ -334,7 +334,8 @@ NOTE_GROUPS: tuple[NoteGroup, ...] = (
     # are separate dicts so the two could coexist, but a reader scanning for
     # "items" should not have to work out which namespace a bare key means -
     # the same reason `analysis_group` is not `analysis`.
-    NoteGroup(key="gear", label="物品 Items & Gear", icon="fa-sack-xmark"),
+    NoteGroup(key="items_group", label="物品 Items", icon="fa-sack-xmark"),
+    NoteGroup(key="gear", label="裝備&武器 Gear & Weapons", icon="fa-shield-halved"),
     # The key stays `compendium` though the card now holds glossaries too: keys
     # are what code and tests name, and the label is the only part a reader
     # sees.
@@ -472,7 +473,7 @@ class NoteSection:
     # Only beside a `groupable_by`; checked at import.
     always_grouped: bool = False
     # The key of a free-text `text` field (stored in `fields`) the reader may
-    # group by INSTEAD of `groupable_by` - 武器&裝備's 套裝 Set. Turned on, the
+    # group by INSTEAD of `groupable_by` - 裝備 Gear's 套裝 Set. Turned on, the
     # rows carrying no value are drawn first, grouped by `groupable_by` as
     # usual; the rows carrying one follow, one group per value; the rows
     # carrying neither come last. A way of reading the list only: nothing is
@@ -639,13 +640,13 @@ SAVE_CHECKPOINTS = ("regular", "main")
 # What a 模組&工具 row is. Carried over from the section's old `kinds`.
 MOD_KINDS = ("Mod", "Tool")
 
-# Whether a 物品 row's collect status goes back to "not collected" when a new
+# Whether an item or gear row's collect status goes back to "not collected" when a new
 # cycle starts. Closed, like the collect status itself: a fact about the game.
 # The read view flags the rows that reset and says nothing on the rest.
 NG_RESET_OPTIONS = ("yes", "no")
 NG_RESET_VIEW_LABELS = (("yes", "Resets on NG"),)
 
-# Whether a 物品 row is counted at all. Most are one-off things, so a row
+# Whether an item or gear row is counted at all. Most are one-off things, so a row
 # opens on no and its two amounts stay hidden until it says yes.
 HAS_AMOUNT_OPTIONS = ("yes", "no")
 HAS_AMOUNT_SHOWN = ("has_amount", "yes")
@@ -656,8 +657,12 @@ HAS_AMOUNT_SHOWN = ("has_amount", "yes")
 CHARACTER_GROUP_CATEGORY = "Character Group"
 COLLECTIBLE_TYPE_CATEGORY = "Collectible Type"
 ITEM_TYPE_CATEGORY = "Item Type"
-WEAPON_GEAR_TYPE_CATEGORY = "Weapon & Gear Type"
+GAMEPLAY_SYSTEM_TYPE_CATEGORY = "Gameplay System Type"
+GEAR_TYPE_CATEGORY = "Gear Type"
+WEAPON_TYPE_CATEGORY = "Weapon Type"
+ACCESSORY_TYPE_CATEGORY = "Accessory Type"
 ENEMY_TIER_CATEGORY = "Enemy Tier"
+CONSUMABLE_GROUP_CATEGORY = "Consumable Group"
 MATERIAL_TYPE_CATEGORY = "Material Type"
 GUIDE_RESOURCE_GROUP_CATEGORY = "Guide Resource Group"
 GEOGRAPHY_GROUP_CATEGORY = "Geography Group"
@@ -668,6 +673,21 @@ SIDE_QUEST_TYPE_CATEGORY = "Side Quest Type"
 # typed that it does not hold is created by the save.
 H_COMIC_HIGHLIGHT_LABEL_CATEGORY = "H-Comic Highlight Label"
 
+# The "Resets on NG" flag of an item or gear row: see NG_RESET_OPTIONS.
+NG_RESET_FLAG_FIELD = NoteField(
+    key="ng_reset",
+    label="NG Reset",
+    type=FIELD_SELECT,
+    options=NG_RESET_OPTIONS,
+    default="no",
+    view_labels=NG_RESET_VIEW_LABELS,
+)
+
+# The armour set, weapon series or matching pieces a row belongs to. Optional
+# and free text: a set is the game's name for it, and most pieces belong to
+# none.
+SET_FIELD = NoteField(key="set", label="套裝 Set")
+
 
 def _named_thing_fields(
     variant: bool = False,
@@ -677,16 +697,16 @@ def _named_thing_fields(
     extra: tuple["NoteField", ...] = (),
 ) -> tuple["NoteField", ...]:
     """
-    The shape five guide sections share: a typed, named thing with a body and
+    The shape seven guide sections share: a typed, named thing with a body and
     its sources.
 
-    Skills, collectibles, items, materials and weapons differ only in whether
-    a row can carry a variant ("+3", "Ashes of War", "NG+ only") and whether
-    collecting it is something you track, so they share a spec rather than
-    repeating one five times. The four 物品 sections take both; 技能 Skills
-    takes neither - a skill is learned rather than collected, and a collect
+    Skills, gear, weapons, accessories, items, materials and collectibles
+    differ only in whether a row can carry a variant ("+3", "Ashes of War",
+    "NG+ only") and whether collecting it is something you track, so they
+    share a spec rather than repeating one seven times. The six 物品 and
+    裝備&武器 sections built here take both; 技能 Skills takes neither - a skill is learned rather than collected, and a collect
     status on it would be a field nobody could answer. `extra` follows the
-    variant: 武器&裝備's 套裝 Set.
+    variant: the 套裝 Set of 裝備 Gear, 武器 Weapons and 飾品 Accessories.
 
     The `type` field is a free-text select on `kind`: every one of these
     vocabularies is the game's rather than ours, so a closed list would be
@@ -761,20 +781,7 @@ def _named_thing_fields(
                     ng_resets=ng_reset,
                     shown_when=HAS_AMOUNT_SHOWN,
                 ),
-                *(
-                    (
-                        NoteField(
-                            key="ng_reset",
-                            label="NG Reset",
-                            type=FIELD_SELECT,
-                            options=NG_RESET_OPTIONS,
-                            default="no",
-                            view_labels=NG_RESET_VIEW_LABELS,
-                        ),
-                    )
-                    if ng_reset
-                    else ()
-                ),
+                *((NG_RESET_FLAG_FIELD,) if ng_reset else ()),
             )
             if collected
             else ()
@@ -782,7 +789,9 @@ def _named_thing_fields(
     )
 
 
-def _term_fields(typed: bool = False) -> tuple["NoteField", ...]:
+def _term_fields(
+    typed: bool = False, type_category: str | None = None
+) -> tuple["NoteField", ...]:
     """
     The shape the four glossary sections share: a term's Chinese name, what
     else it is called, and what it means.
@@ -805,7 +814,15 @@ def _term_fields(typed: bool = False) -> tuple["NoteField", ...]:
     """
     return (
         *(
-            (NoteField(key="type", label="Type", type=FIELD_SELECT, column="kind"),)
+            (
+                NoteField(
+                    key="type",
+                    label="Type",
+                    type=FIELD_SELECT,
+                    column="kind",
+                    option_category=type_category,
+                ),
+            )
             if typed
             else ()
         ),
@@ -1361,7 +1378,9 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         owners=GAME_OWNERS,
         scope=SCOPE_CATALOG,
         group="intro_group",
-        fields=_term_fields(typed=True),
+        fields=_term_fields(
+            typed=True, type_category=GAMEPLAY_SYSTEM_TYPE_CATEGORY
+        ),
         groupable_by="type",
     ),
     NoteSection(
@@ -1616,29 +1635,10 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
             NoteField(key="links", label="Links", type=FIELD_LINKS, column="links"),
         ),
     ),
-    # --- 物品 Items & Gear ------------------------------------------------
-    # What to get. Four lists that differ in what a row IS rather than in
-    # what is known about it, which is why they share one spec and one card.
-    NoteSection(
-        key="weapons_and_gear",
-        shape=SHAPE_STRUCTURED,
-        label="武器&裝備 Weapons & Gear",
-        owners=GAME_OWNERS,
-        scope=SCOPE_CATALOG,
-        mixed=True,
-        group="gear",
-        fields=_named_thing_fields(
-            variant=True,
-            collected=True,
-            type_category=WEAPON_GEAR_TYPE_CATEGORY,
-            # The armour set or weapon series a piece belongs to. Optional
-            # and free text: a set is the game's name for it, and most pieces
-            # belong to none.
-            extra=(NoteField(key="set", label="套裝 Set"),),
-        ),
-        groupable_by="type",
-        set_groupable_by="set",
-    ),
+    # --- 物品 Items -------------------------------------------------------
+    # What to get. Lists that differ in what a row IS rather than in what is
+    # known about it, which is why they share one card and, all but 消耗品
+    # Consumables, one spec.
     NoteSection(
         key="items",
         shape=SHAPE_STRUCTURED,
@@ -1646,11 +1646,43 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         owners=GAME_OWNERS,
         scope=SCOPE_CATALOG,
         mixed=True,
-        group="gear",
+        group="items_group",
         fields=_named_thing_fields(
             variant=True, collected=True, type_category=ITEM_TYPE_CATEGORY
         ),
         groupable_by="type",
+    ),
+    NoteSection(
+        # What is used up: potions, throwables, buffs. A reference list rather
+        # than a checklist, so nothing on a row is the viewer's own: ng_reset
+        # only flags the row, and the NG reset has nothing here to clear.
+        key="consumables",
+        shape=SHAPE_STRUCTURED,
+        label="消耗品 Consumables",
+        owners=GAME_OWNERS,
+        scope=SCOPE_CATALOG,
+        mixed=True,
+        group="items_group",
+        groupable_by="group",
+        always_grouped=True,
+        fields=(
+            NoteField(
+                key="group",
+                label="Group",
+                type=FIELD_SELECT,
+                column="kind",
+                option_category=CONSUMABLE_GROUP_CATEGORY,
+            ),
+            NoteField(key="name", label="Name", column="title"),
+            NoteField(
+                key="description",
+                label="Description",
+                type=FIELD_TEXTAREA,
+                column="content",
+            ),
+            NoteField(key="links", label="Links", type=FIELD_LINKS, column="links"),
+            NG_RESET_FLAG_FIELD,
+        ),
     ),
     NoteSection(
         # What is gathered to craft and upgrade with: ores, hides, herbs.
@@ -1662,7 +1694,7 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         owners=GAME_OWNERS,
         scope=SCOPE_CATALOG,
         mixed=True,
-        group="gear",
+        group="items_group",
         fields=_named_thing_fields(
             variant=True,
             collected=True,
@@ -1678,11 +1710,66 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         owners=GAME_OWNERS,
         scope=SCOPE_CATALOG,
         mixed=True,
-        group="gear",
+        group="items_group",
         fields=_named_thing_fields(
             variant=True, collected=True, type_category=COLLECTIBLE_TYPE_CATEGORY
         ),
         groupable_by="type",
+    ),
+    # --- 裝備&武器 Gear & Weapons ------------------------------------------
+    # What is worn and wielded, apart from 物品 because each list runs long.
+    # Same spec, plus a 套裝 Set.
+    NoteSection(
+        # What is worn. Not keyed `gear`: the card owns that key.
+        key="equipment",
+        shape=SHAPE_STRUCTURED,
+        label="裝備 Gear",
+        owners=GAME_OWNERS,
+        scope=SCOPE_CATALOG,
+        mixed=True,
+        group="gear",
+        fields=_named_thing_fields(
+            variant=True,
+            collected=True,
+            type_category=GEAR_TYPE_CATEGORY,
+            extra=(SET_FIELD,),
+        ),
+        groupable_by="type",
+        set_groupable_by="set",
+    ),
+    NoteSection(
+        key="weapons",
+        shape=SHAPE_STRUCTURED,
+        label="武器 Weapons",
+        owners=GAME_OWNERS,
+        scope=SCOPE_CATALOG,
+        mixed=True,
+        group="gear",
+        fields=_named_thing_fields(
+            variant=True,
+            collected=True,
+            type_category=WEAPON_TYPE_CATEGORY,
+            extra=(SET_FIELD,),
+        ),
+        groupable_by="type",
+        set_groupable_by="set",
+    ),
+    NoteSection(
+        key="accessories",
+        shape=SHAPE_STRUCTURED,
+        label="飾品 Accessories",
+        owners=GAME_OWNERS,
+        scope=SCOPE_CATALOG,
+        mixed=True,
+        group="gear",
+        fields=_named_thing_fields(
+            variant=True,
+            collected=True,
+            type_category=ACCESSORY_TYPE_CATEGORY,
+            extra=(SET_FIELD,),
+        ),
+        groupable_by="type",
+        set_groupable_by="set",
     ),
     # --- 圖鑑&名詞 Compendium & Terms ------------------------------------
     # Who you meet, and the words you meet: the game's own and the players'.

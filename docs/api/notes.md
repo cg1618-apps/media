@@ -1,6 +1,6 @@
 # API: notes
 
-Last verified: 2026-12-18
+Last verified: 2026-12-24
 
 ## Note — `/api/notes`
 
@@ -47,7 +47,7 @@ write.
 
 - Required param: `owner_type`.
 - 400 on an unknown one, and on a gated type the viewer cannot see (`h-comic`, `h-game` or `hentai` outside `unrestricted`).
-- Each section carries its `scope` (`catalog` or `personal`), which says who may write it, and `mixed` (`true` on the fourteen catalogue sections that also hold each viewer's own personal rows).
+- Each section carries its `scope` (`catalog` or `personal`), which says who may write it, and `mixed` (`true` on the seventeen catalogue sections that also hold each viewer's own personal rows).
 
 **`GET /api/notes`**
 
@@ -103,14 +103,14 @@ write.
 **`POST /ng-reset`**
 
 - Body `{"owner_type", "owner_id"}`.
-- Clears, from the caller's own marks only, `collected` and `amount_collected` on every 物品 row whose `ng_reset` is `yes` (a row without one reads `no`; 素材 Materials has none and is never cleared), `beaten` on every 敵人 row and `done` on every 支線任務 row.
+- Clears, from the caller's own marks only, `collected` and `amount_collected` on every item and gear row whose `ng_reset` is `yes` (a row without one reads `no`; 素材 Materials has none and is never cleared), `beaten` on every 敵人 row and `done` on every 支線任務 row.
 - Returns `{"cleared": n}`, the number of the caller's marks changed.
 - 400 unknown `owner_type`, 401 as above, 404 when the owner is not visible - an entry, a group or an entity alike - or is an entity of another type than `owner_type` names.
 
 ### Personal values on catalogue rows
 
 Some catalogue rows carry values that are each viewer's own - `collected` on a
-物品 row, `beaten` on 敵人, `status` on a song list. Every one is listed, with
+item or gear row, `beaten` on 敵人, `status` on a song list. Every one is listed, with
 its default, in [systems/notes/values.md](../systems/notes/values.md).
 
 - Every `NoteResponse` - from the list, a create, a PATCH or a mark - carries the **viewer's own** value in the place the field lives (`status`, or `fields[key]`), or the field's default when the viewer has none, else `null` / the key absent.
@@ -136,7 +136,7 @@ A structured section adds:
 - `fields`, `require_any`, `hierarchical`
 - `group_by` — the `names` field the read view groups by, or `null`
 - `groupable_by` — the `select` field the reader may toggle a one-group-per-value view on, or `null`. On a `hierarchical` section only a top-level row may carry it, and a child carrying one is a 422 "Only a top-level row carries a group."
-- `set_groupable_by` — a free-text field the reader may group by instead (武器&裝備's `set`), or `null`
+- `set_groupable_by` — a free-text field the reader may group by instead (裝備, 武器 and 飾品's `set`), or `null`
 
 On a field:
 

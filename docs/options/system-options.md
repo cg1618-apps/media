@@ -1,6 +1,6 @@
 # Tier 2: system options
 
-Last verified: 2026-12-18
+Last verified: 2026-12-24
 
 An open vocabulary: values only humans read. The tables are in
 [data-model/vocabulary.md](../data-model/vocabulary.md#vocabulary-and-configuration);
@@ -144,11 +144,15 @@ scope a new value is given:
 | `Song Type` | anime | the Song Type (`note.kind`) of an `op` or `ed` row | `normal`, `different version`, `all inclusive version` |
 | `Song Source` | anime | a song link's title (`text` of a titled link on `op`, `ed`, `insert_songs`, `ost`) | `YouTube`, `YouTube Music`, `Spotify`, `Apple Music`, `Bilibili` |
 | `Easter Egg Group` | the 彩蛋 owners | a 彩蛋 Easter Eggs row's Group (`easter_eggs`, `note.kind`) | none |
+| `Gameplay System Type` | game, h-game | a 玩法系統 Gameplay Systems row's type (`gameplay_systems`, `note.kind`) | none |
 | `Character Group` | game, h-game | a 角色 Characters row's group (`characters_guide`, `note.kind`) | `商人`, `重要NPC`, `主角`, `同伴`, `可攻略`, `反派` |
 | `Collectible Type` | game, h-game | a 收集物 Collectibles row's type (`collectibles`, `note.kind`) | `重要物品` |
 | `Item Type` | game, h-game | a 道具 Items row's type (`items`, `note.kind`) | `重要道具`, `任務道具` |
+| `Consumable Group` | game, h-game | a 消耗品 Consumables row's group (`consumables`, `note.kind`) | none |
 | `Material Type` | game, h-game | a 素材 Materials row's type (`materials`, `note.kind`) | none |
-| `Weapon & Gear Type` | game, h-game | a 武器&裝備 Weapons & Gear row's type (`weapons_and_gear`, `note.kind`) | none |
+| `Gear Type` | game, h-game | a 裝備 Gear row's type (`equipment`, `note.kind`) | none |
+| `Weapon Type` | game, h-game | a 武器 Weapons row's type (`weapons`, `note.kind`) | none |
+| `Accessory Type` | game, h-game | a 飾品 Accessories row's type (`accessories`, `note.kind`) | none |
 | `Enemy Tier` | game, h-game | a 敵人 Enemies row's tier (`enemies`, `note.kind`) | none |
 | `Side Quest Type` | game, h-game | a 支線任務 Side Quests row's type (`side_quests`, `note.kind`) | `大支線`, `小支線` |
 | `Geography Group` | game, h-game | a 地理 Geography row's group (`geography`, `note.kind`) | none |
