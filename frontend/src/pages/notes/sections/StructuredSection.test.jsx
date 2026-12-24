@@ -981,3 +981,47 @@ it("gives a viewer who may not mark the ending status as a tag", () => {
   expect(screen.queryByRole("button", { name: /^Status:/ })).not.toBeInTheDocument();
   expect(screen.getByText("reached")).toBeInTheDocument();
 });
+
+// 物品 and 敵人: the two plain states flip on a click, every other one is text,
+// and the states that count as had or beaten are in brand ink.
+const statusSection = (key, label, options) => ({
+  key: "rows",
+  shape: "structured",
+  label: "Rows",
+  scope: "catalog",
+  require_any: [],
+  hierarchical: false,
+  fields: [
+    { key: "name", label: "Name", type: "text", column: "title", options: [] },
+    { key, label, type: "select", column: "status", options, default: options[0], personal: true },
+  ],
+});
+const COLLECTED_ROWS = statusSection("collected", "Collected", [
+  "not collected", "collected", "enough collected", "fully collected", "skip", "inapplicable",
+]);
+const BEATEN_ROWS = statusSection("beaten", "Status", ["to beat", "beaten", "cheesed", "skip"]);
+const statusRow = (status) => [{ system_id: "r1", section: "rows", title: "Row", status }];
+
+it.each([
+  ["to beat", "beaten"],
+  ["beaten", "to beat"],
+])("flips an enemy from %s to %s with one click", async (from, to) => {
+  const onMark = vi.fn();
+  renderSection({ section: BEATEN_ROWS, notes: statusRow(from), canMark: true, onMark });
+  await userEvent.click(screen.getByRole("button", { name: `Status: ${from}` }));
+  expect(onMark).toHaveBeenCalledWith("r1", { beaten: to });
+});
+
+it.each([
+  [COLLECTED_ROWS, "enough collected", true],
+  [COLLECTED_ROWS, "fully collected", true],
+  [COLLECTED_ROWS, "skip", false],
+  [BEATEN_ROWS, "cheesed", true],
+  [BEATEN_ROWS, "skip", false],
+])("reads $1 as text, in brand ink: $2", (section, status, brand) => {
+  renderSection({ section, notes: statusRow(status), canMark: true, onMark: vi.fn() });
+  const tag = screen.getByText(status);
+  expect(tag.tagName).toBe("SPAN");
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(tag.classList.contains("text-brand")).toBe(brand);
+});

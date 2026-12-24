@@ -755,11 +755,24 @@ const stepCls =
   "border border-border-strong px-1 text-[9px] leading-[14px] text-text-muted hover:text-brand hover:border-brand disabled:opacity-40 disabled:pointer-events-none";
 
 // The personal values that are a button between two plain states, and what a
-// click flips each state to: a collect status, and an ending's status. "status"
+// click flips each state to: a collect status, an enemy's, and an ending's. "status"
 // is a key many sections share (a quest's, a mod's), so an ending's is told by
-// the states it offers as well.
+// the states it offers as well. `done` is the other states drawn in brand ink
+// like `on`; `unread` is one the read view draws nothing for.
 const STATUS_TOGGLES = [
-  { off: "not collected", on: "collected", matches: (f) => f.key === "collected" },
+  {
+    off: "not collected",
+    on: "collected",
+    done: ["enough collected", "fully collected"],
+    unread: "inapplicable",
+    matches: (f) => f.key === "collected",
+  },
+  {
+    off: "to beat",
+    on: "beaten",
+    done: ["cheesed"],
+    matches: (f) => f.key === "beaten",
+  },
   {
     off: "not yet",
     on: "reached",
@@ -783,14 +796,16 @@ const markSelectCls =
 function PersonalValue({ field, note, canMark, onMark }) {
   const value = readValue(field, note);
   const mark = (out) => onMark(note.system_id, { [field.key]: out });
-  // A collect status or an ending's status is a button between its two
-  // plain states; any other state ("fully collected", "skip", "skipped")
+  // A collect status, an enemy's or an ending's is a button between its two
+  // plain states; any other state ("fully collected", "cheesed", "skip")
   // reads as a tag and is changed in the edit form.
   const toggle = toggleOf(field);
   if (toggle) {
+    if (isBlank(value) || value === toggle.unread) return null;
     const flip = value === toggle.off ? toggle.on : value === toggle.on ? toggle.off : null;
+    const done = value === toggle.on || Boolean(toggle.done?.includes(value));
     if (!canMark || !flip) {
-      return isBlank(value) ? null : <span className={tagCls}>{value}</span>;
+      return <span className={done ? brandTagCls : tagCls}>{value}</span>;
     }
     return (
       <button
@@ -800,7 +815,7 @@ function PersonalValue({ field, note, canMark, onMark }) {
         title={`Mark ${flip}`}
         onClick={() => mark(flip)}
         className={
-          value === toggle.on
+          done
             ? `${brandTagCls} hover:opacity-80`
             : `${tagCls} hover:text-brand hover:border-brand`
         }

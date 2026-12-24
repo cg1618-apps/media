@@ -43,7 +43,7 @@ const ITEMS = {
       label: "Collected",
       type: "select",
       column: "status",
-      options: ["not collected", "enough collected", "fully collected", "skip"],
+      options: ["not collected", "enough collected", "fully collected", "skip", "inapplicable"],
       default: "not collected",
       personal: true,
       granted: null,
@@ -240,6 +240,23 @@ describe("a personal value is a mark", () => {
     const items = card("道具 Items");
     expect(items.queryByRole("button", { name: /^Collected:/ })).toBeNull();
     expect(items.getByText("fully collected")).toBeInTheDocument();
+  });
+
+  it("draws nothing for an inapplicable collect status, which the edit form still holds", async () => {
+    vi.mocked(api.fetchNotes).mockResolvedValue([
+      { ...ROWS[0], status: "inapplicable" },
+      { ...ROWS[0], system_id: "i2", title: "Larval Tear", status: "skip", sort_index: 1 },
+      ...ROWS.slice(1),
+    ]);
+    await renderAs(USER);
+    const items = card("道具 Items");
+    expect(items.getByText("Golden Seed")).toBeInTheDocument();
+    expect(items.queryByText("inapplicable")).toBeNull();
+    // The next row's status is still read: only this value is left out.
+    expect(items.getByText("skip")).toBeInTheDocument();
+
+    await userEvent.click(items.getAllByRole("button", { name: "Edit" })[0]);
+    expect(items.getByLabelText("Collected")).toHaveValue("inapplicable");
   });
 
   it("edits the user's own values in the row's form, through PUT mark only", async () => {
