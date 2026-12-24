@@ -210,6 +210,7 @@ def test_note_option_categories_come_from_the_registry():
     # section-level ones.
     assert ns.NOTE_OPTION_CATEGORIES == (
         "Easter Egg Group",
+        "Gameplay System Type",
         "Item Type",
         "Consumable Group",
         "Material Type",
@@ -233,6 +234,7 @@ def test_note_suggestion_categories_are_the_field_level_ones():
     # Group, the gear types and Enemy Tier are in it with no seeded value:
     # the constant, not a row, puts them in pickers.
     assert ns.NOTE_SUGGESTION_CATEGORIES == (
+        "Gameplay System Type",
         "Item Type",
         "Consumable Group",
         "Material Type",
@@ -257,6 +259,7 @@ def test_each_suggestion_category_sits_on_the_field_it_names():
     assert category("collectibles", "type") == "Collectible Type"
     assert category("items", "type") == "Item Type"
     assert category("geography", "group") == "Geography Group"
+    assert category("gameplay_systems", "type") == "Gameplay System Type"
     assert category("equipment", "type") == "Gear Type"
     assert category("weapons", "type") == "Weapon Type"
     assert category("accessories", "type") == "Accessory Type"

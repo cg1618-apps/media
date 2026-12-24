@@ -253,6 +253,7 @@ def test_serves_the_common_option_categories(client):
             "Gear Type",
             "Weapon Type",
             "Accessory Type",
+            "Gameplay System Type",
             "Item Type",
             "Consumable Group",
             "Material Type",

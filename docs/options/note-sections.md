@@ -79,7 +79,7 @@ collected`; personal), total, collected amount (personal), NG reset (`yes` /
 | `speculation` | text_links | 猜測 Speculation | same as foreshadowing | analysis_group | |
 | `easter_eggs` | text_links | 彩蛋/致敬/細節 Easter Eggs/References/Details | every entry type but h-comic, hentai, h-game; series, franchise | analysis_group; **reviews** for game | Right after 解析 in the 評論&細節 card for a game; optional free-text Group in `kind` (`kind_is_group`), suggested from `Easter Egg Group` |
 | `beginner` | text_links | 新手 Beginner | game | intro_group | |
-| `gameplay_systems` | structured | 玩法系統 Gameplay Systems | game, h-game | intro_group | type (free text), name (CN), alt name, description; groupable by type |
+| `gameplay_systems` | structured | 玩法系統 Gameplay Systems | game, h-game | intro_group | type (suggested from `Gameplay System Type`), name (CN), alt name, description; groupable by type |
 | `controls` | structured | 操作 Controls | game, h-game | guides | Fields: type (`kind`, free text), control (`title`), description (`content`); no links; groupable by type |
 | `guide_notes` | text | 攻略筆記 Guide Notes | game, h-game | guides | no links |
 | `trivia` | structured | 小知識&技巧 Trivia & Tips | game | guides | title (`title`), description (`content`), titled links; any one makes a row |

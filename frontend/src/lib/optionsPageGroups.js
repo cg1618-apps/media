@@ -184,6 +184,7 @@ export const TIER2_GROUPS = [
     title: "Note Suggestion",
     categories: [
       "Easter Egg Group",
+      "Gameplay System Type",
       "Character Group",
       "Collectible Type",
       "Item Type",

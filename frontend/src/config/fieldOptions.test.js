@@ -239,6 +239,7 @@ describe("declared option categories", () => {
       "Accessory Type",
       "Enemy Tier",
       "Consumable Group",
+      "Gameplay System Type",
       "Material Type",
       "Guide Resource Group",
       "Resource Group",

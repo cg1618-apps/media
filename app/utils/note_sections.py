@@ -657,6 +657,7 @@ HAS_AMOUNT_SHOWN = ("has_amount", "yes")
 CHARACTER_GROUP_CATEGORY = "Character Group"
 COLLECTIBLE_TYPE_CATEGORY = "Collectible Type"
 ITEM_TYPE_CATEGORY = "Item Type"
+GAMEPLAY_SYSTEM_TYPE_CATEGORY = "Gameplay System Type"
 GEAR_TYPE_CATEGORY = "Gear Type"
 WEAPON_TYPE_CATEGORY = "Weapon Type"
 ACCESSORY_TYPE_CATEGORY = "Accessory Type"
@@ -788,7 +789,9 @@ def _named_thing_fields(
     )
 
 
-def _term_fields(typed: bool = False) -> tuple["NoteField", ...]:
+def _term_fields(
+    typed: bool = False, type_category: str | None = None
+) -> tuple["NoteField", ...]:
     """
     The shape the four glossary sections share: a term's Chinese name, what
     else it is called, and what it means.
@@ -811,7 +814,15 @@ def _term_fields(typed: bool = False) -> tuple["NoteField", ...]:
     """
     return (
         *(
-            (NoteField(key="type", label="Type", type=FIELD_SELECT, column="kind"),)
+            (
+                NoteField(
+                    key="type",
+                    label="Type",
+                    type=FIELD_SELECT,
+                    column="kind",
+                    option_category=type_category,
+                ),
+            )
             if typed
             else ()
         ),
@@ -1367,7 +1378,9 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         owners=GAME_OWNERS,
         scope=SCOPE_CATALOG,
         group="intro_group",
-        fields=_term_fields(typed=True),
+        fields=_term_fields(
+            typed=True, type_category=GAMEPLAY_SYSTEM_TYPE_CATEGORY
+        ),
         groupable_by="type",
     ),
     NoteSection(

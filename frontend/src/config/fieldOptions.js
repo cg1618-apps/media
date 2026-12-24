@@ -522,6 +522,7 @@ export const OPTION_CATEGORIES = [
   "Song Type",
   "Song Source",
   // The game guide note sections' field suggestions.
+  "Gameplay System Type",
   "Character Group",
   "Collectible Type",
   "Item Type",
@@ -575,6 +576,7 @@ export const TAG_CATEGORIES = [
 // only, like TAG_CATEGORIES; the order is the server's.
 export const COMMON_OPTION_CATEGORIES = [
   "Easter Egg Group",
+  "Gameplay System Type",
   "Item Type",
   "Consumable Group",
   "Material Type",

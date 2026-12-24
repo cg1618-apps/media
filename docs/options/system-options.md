@@ -144,6 +144,7 @@ scope a new value is given:
 | `Song Type` | anime | the Song Type (`note.kind`) of an `op` or `ed` row | `normal`, `different version`, `all inclusive version` |
 | `Song Source` | anime | a song link's title (`text` of a titled link on `op`, `ed`, `insert_songs`, `ost`) | `YouTube`, `YouTube Music`, `Spotify`, `Apple Music`, `Bilibili` |
 | `Easter Egg Group` | the 彩蛋 owners | a 彩蛋 Easter Eggs row's Group (`easter_eggs`, `note.kind`) | none |
+| `Gameplay System Type` | game, h-game | a 玩法系統 Gameplay Systems row's type (`gameplay_systems`, `note.kind`) | none |
 | `Character Group` | game, h-game | a 角色 Characters row's group (`characters_guide`, `note.kind`) | `商人`, `重要NPC`, `主角`, `同伴`, `可攻略`, `反派` |
 | `Collectible Type` | game, h-game | a 收集物 Collectibles row's type (`collectibles`, `note.kind`) | `重要物品` |
 | `Item Type` | game, h-game | a 道具 Items row's type (`items`, `note.kind`) | `重要道具`, `任務道具` |

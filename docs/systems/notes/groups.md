@@ -36,7 +36,7 @@ Display-only. A grouped section is still an ordinary registry entry; `group` onl
 - 劇情名詞 Story Terms (places, factions, invented words the plot introduces) is in 世界觀, beside the Lore it names, read while following the story.
 - 玩法系統 Gameplay Systems (modes, enhancement and upgrade systems, the pull system, stages, style of play) is in 介紹, straight after 新手 Beginner: Beginner is the advice, this is the inventory of what the advice is about.
 
-All four share one spec, `_term_fields`: Chinese name (`title`), alternative name (`fields.name_alt`, named after the entry tables' `*_name_alt`), description (`content`). 玩法系統 adds a free-text type (`kind`). None takes links: each is looked up, not sourced, and a write-up worth keeping belongs in 攻略資源 Guide Resources.
+All four share one spec, `_term_fields`: Chinese name (`title`), alternative name (`fields.name_alt`, named after the entry tables' `*_name_alt`), description (`content`). 玩法系統 adds a free-text type (`kind`), suggested from `Gameplay System Type`. None takes links: each is looked up, not sourced, and a write-up worth keeping belongs in 攻略資源 Guide Resources.
 
 ### A section's group can differ per owner
 

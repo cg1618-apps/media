@@ -81,6 +81,7 @@ describe("isCommonOptionCategory", () => {
     for (const c of [
       "Character Group",
       "Collectible Type",
+      "Gameplay System Type",
       "Item Type",
       "Gear Type",
       "Weapon Type",
