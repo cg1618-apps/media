@@ -138,4 +138,24 @@ describe("QuoteSection", () => {
     await user.click(toggle);
     expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(5);
   });
+
+  it("toasts a delete, and the reason when one fails", async () => {
+    const user = userEvent.setup();
+    let refuse = false;
+    fetchJson.mockImplementation((url, options) => {
+      if (options?.method !== "DELETE") {
+        return Promise.resolve([{ system_id: "quote-1", text: "line 1" }]);
+      }
+      return refuse ? Promise.reject(new Error("Not found")) : Promise.resolve(null);
+    });
+
+    renderSection();
+
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("success", "Deleted"));
+
+    refuse = true;
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("error", "Not found"));
+  });
 });

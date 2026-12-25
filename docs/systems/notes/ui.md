@@ -1,6 +1,6 @@
 # UI
 
-Last verified: 2026-12-16
+Last verified: 2026-12-25
 
 ## 備註 and 個人筆記
 
@@ -68,9 +68,15 @@ are complementary by construction, and a test asserts the group appears exactly
 once when both are used.
 
 **Loading.** The registry and the rows load in parallel; after a mutation only
-the rows are refetched, since the registry is static for the session. Errors from
-any card show in one banner above all cards, because a group card is a sibling of
+the rows are refetched, since the registry is static for the session. A failed
+load shows in one banner above all cards, because a group card is a sibling of
 Notes and an error must not report inside the wrong one.
+
+**Saving.** Every write toasts its outcome, a value edited in place (a stat's Mine,
+a collected amount, a one-click status) as much as a form: "Added", "Saved",
+"Deleted", "Order saved", "Group renamed", or the server's reason when it fails.
+Quotes and Memes do the same. An input edited in place saves on leaving it, only
+when its value changed, and keeps what was typed when the save fails.
 
 **Dispatch.** A section is drawn by the component for its `shape` (`SHAPES`); a
 shape with none renders nothing.

@@ -130,10 +130,21 @@ export default function MemeSection({
     queryClient.invalidateQueries({ queryKey: ["quotes-grouped"] });
   };
 
-  const commit = async () => {
-    if (!draft.text?.trim() && !draft.image_file?.trim()) return;
+  // Runs one write and toasts a refusal; each write toasts its own success.
+  const run = async (work) => {
     setBusy(true);
     try {
+      await work();
+    } catch (err) {
+      showToast("error", err.message || "Save failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const commit = async () => {
+    if (!draft.text?.trim() && !draft.image_file?.trim()) return;
+    await run(async () => {
       const created = await fetchJson(endpoints.memes.create(), {
         method: "POST",
         ...jsonBody(
@@ -144,6 +155,7 @@ export default function MemeSection({
           }),
         ),
       });
+      let attached = true;
       // The meme had no id yet when the image was picked, so ImagePicker
       // could not attach it there - do it now that the row exists.
       if (draft.pending_image_id) {
@@ -155,42 +167,38 @@ export default function MemeSection({
             "cover",
           );
         } catch (err) {
+          attached = false;
           showToast(
             "error",
             err.message || "Meme saved, but attaching the image failed.",
           );
         }
       }
+      if (attached) showToast("success", "Added");
       setDraft(emptyMeme());
       setAdding(false);
       await refresh();
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const saveEdit = async () => {
-    setBusy(true);
-    try {
+    await run(async () => {
       await fetchJson(endpoints.memes.patch(editId), {
         method: "PATCH",
         ...jsonBody(toMemePayload(editVal)),
       });
+      showToast("success", "Saved");
       setEditId(null);
       await refresh();
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const remove = async (id) => {
-    setBusy(true);
-    try {
+    await run(async () => {
       await fetchJson(endpoints.memes.remove(id), { method: "DELETE" });
+      showToast("success", "Deleted");
       await refresh();
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (

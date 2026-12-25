@@ -12,6 +12,8 @@ vi.mock("./api");
 vi.mock("../../contexts/AuthContext", () => ({
   useAuth: () => ({ has: (p) => p === "manage.catalog" }),
 }));
+const showToast = vi.fn();
+vi.mock("../../hooks/useToast", () => ({ useToast: () => ({ showToast }) }));
 
 const CONTROLS = {
   key: "controls",
@@ -69,7 +71,7 @@ it("says why when the rename is refused", async () => {
   render(<NotesTemplate ownerType="game" ownerId="g1" />);
   await rename("Combat", "Fight");
   await waitFor(() =>
-    expect(screen.getByText("A group name cannot be blank.")).toBeInTheDocument(),
+    expect(showToast).toHaveBeenCalledWith("error", "A group name cannot be blank."),
   );
 });
 

@@ -15,6 +15,9 @@ vi.mock("../../contexts/AuthContext", () => ({
   useAuth: () => ({ has: (p) => p === "manage.catalog" }),
 }));
 
+const showToast = vi.fn();
+vi.mock("../../hooks/useToast", () => ({ useToast: () => ({ showToast }) }));
+
 const CONTROLS = {
   key: "controls",
   shape: "structured",
@@ -88,7 +91,7 @@ describe("onReorder", () => {
     await waitFor(() =>
       expect(titles()).toEqual(["Reorder Jump", "Reorder Dodge", "Reorder Block"]),
     );
-    expect(screen.getByText("ordered_ids must not name a note twice.")).toBeInTheDocument();
+    expect(showToast).toHaveBeenCalledWith("error", "ordered_ids must not name a note twice.");
     expect(screen.getByLabelText("Reorder Jump")).not.toBeDisabled();
   });
 });
