@@ -96,11 +96,7 @@ describe("Game detail page - table of contents", () => {
         "Information",
         "Genres",
         "Production & Release",
-        "Reception",
-        "Time to Beat",
-        "Prices",
-        "Library",
-        "Copies",
+        "Library & Copies",
       ]),
     );
   });

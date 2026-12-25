@@ -18,8 +18,7 @@ import { useToast } from "../../hooks/useToast";
 import { useOwnTrackerSave } from "../../hooks/useOwnTrackerSave";
 import { getCoverUrl, FALLBACK_SVG, getDisplayName } from "../../utils/media";
 import InfoCard from "../../components/info/InfoCard";
-import TimeToBeatCard from "../../components/info/TimeToBeatCard";
-import { hours, progressEstimate } from "../../lib/gameHours";
+import { hours, progressEstimate, timeToBeatFields } from "../../lib/gameHours";
 import { creditLabel, creditValue } from "../../components/info/PersonLinks";
 import { publisherLabel, publisherValue, studioValue } from "../../components/info/StudioLinks";
 import NamingCard from "../../components/info/NamingCard";
@@ -170,7 +169,7 @@ function copySale(copy) {
  * return to this read view. With no copies the section renders nothing - the
  * rule CastSection follows on the AniManga pages, since an empty "Copies" slip
  * is a title over a blank box - except for a viewer who can edit, who gets it
- * with Edit so a first copy can be added. The Info card's "Copies" figure
+ * with Edit so a first copy can be added. The Library card's "Copies" figure
  * counts these same rows.
  */
 export function GameCopiesSection({ copies, canEdit = false, ownerType, mediaId }) {
@@ -221,6 +220,45 @@ export function GameCopiesSection({ copies, canEdit = false, ownerType, mediaId 
           ))}
         </div>
       )}
+    </Slip>
+  );
+}
+
+/**
+ * The Library & Copies card of the game and h-game pages: the Library figures
+ * and the viewer's copies they are derived from, one under the other.
+ */
+export function GameLibrarySection({ entry, canEdit = false, ownerType }) {
+  return (
+    <Slip title="Library & Copies">
+      <div className="space-y-4">
+        <InfoCard
+          title="Library"
+          fields={[
+            [
+              // Derived from the copy rows server-side, never stored.
+              { label: "Ownership", value: entry.ownership },
+              {
+                label: "Copies",
+                value: entry.copies?.length ? String(entry.copies.length) : null,
+              },
+            ],
+            // Playing status and the completion axes are NOT here: they are
+            // editable in My tracker and the Completion block. This one is a
+            // fact about the source - whether Steam may write this entry's
+            // progress - so it sits with the copies. Shown only when set.
+            ...(entry.steam_progress_sync != null
+              ? [{ label: "Steam Progress Sync", value: yesNo(entry.steam_progress_sync) }]
+              : []),
+          ]}
+        />
+        <GameCopiesSection
+          copies={entry.copies}
+          canEdit={canEdit}
+          ownerType={ownerType}
+          mediaId={entry.system_id}
+        />
+      </div>
     </Slip>
   );
 }
@@ -336,6 +374,7 @@ export default function Game() {
   // The cover rule shows playtime, per the design: how far in you are is the
   // one number worth reading off the poster, against Main + Extra.
   const estimate = progressEstimate(game);
+  const timeToBeat = timeToBeatFields(game);
   const coverProgress =
     game.hours_played != null && estimate
       ? Math.min(1, Number(game.hours_played) / estimate)
@@ -628,6 +667,14 @@ export default function Game() {
                       { label: "Mode", value: game.game_mode },
                       { label: "Combat Mode", value: game.combat_mode },
                     ],
+                    // Only the recorded figures, and no row when there are none.
+                    ...(timeToBeat.length ? [timeToBeat] : []),
+                    // Metacritic's public verdict, not mine - my_rating is the
+                    // stamp on the cover.
+                    [
+                      { label: "Metacritic", value: outOf(game.metacritic_score, 100) },
+                      { label: "Metacritic User", value: outOf(game.metacritic_user_score, 10) },
+                    ],
                   ]}
                 />
               </TocSection>
@@ -667,85 +714,18 @@ export default function Game() {
                       { label: "Release Date", value: game.release_date },
                       { label: "Current Patch", value: game.current_patch },
                     ],
-                  ]}
-                />
-              </TocSection>
-              <TocSection id="reception" label="Reception">
-                <InfoCard
-                  title="Reception"
-                  fields={[
                     [
-                      // Metacritic's public verdict, not mine - my_rating is the
-                      // stamp on the cover.
-                      {
-                        label: "Metacritic",
-                        value: outOf(game.metacritic_score, 100),
-                      },
-                      {
-                        label: "Metacritic User",
-                        value: outOf(game.metacritic_user_score, 10),
-                      },
+                      { label: "MSRP (US)", value: money(game.price_original_us, "USD") },
+                      { label: "MSRP (JP)", value: money(game.price_original_jp, "JPY") },
+                      { label: "MSRP (TW)", value: money(game.price_original_tw, "TWD") },
                     ],
                   ]}
                 />
               </TocSection>
-              <TocSection id="time-to-beat" label="Time to Beat">
-                <TimeToBeatCard entry={game} />
-              </TocSection>
-              <TocSection id="prices" label="Prices">
-                <InfoCard
-                  title="Prices"
-                  fields={[
-                    [
-                      {
-                        label: "MSRP (US)",
-                        value: money(game.price_original_us, "USD"),
-                      },
-                      {
-                        label: "MSRP (JP)",
-                        value: money(game.price_original_jp, "JPY"),
-                      },
-                      {
-                        label: "MSRP (TW)",
-                        value: money(game.price_original_tw, "TWD"),
-                      },
-                    ],
-                  ]}
-                />
-              </TocSection>
-              <TocSection id="library" label="Library">
-                <InfoCard
-                  title="Library"
-                  fields={[
-                    [
-                      // Derived from the copy rows server-side, never stored.
-                      { label: "Ownership", value: game.ownership },
-                      {
-                        label: "Copies",
-                        value: game.copies?.length ? String(game.copies.length) : null,
-                      },
-                    ],
-                    // Playing status and the four completion axes are NOT here:
-                    // they are editable in My tracker and the Completion block
-                    // above. This one is a fact about the source - whether Steam
-                    // may write this entry's progress - so it sits with the copies.
-                    // Shown only when set.
-                    ...(game.steam_progress_sync != null
-                      ? [{ label: "Steam Progress Sync", value: yesNo(game.steam_progress_sync) }]
-                      : []),
-                  ]}
-                />
+              <TocSection id="library" label="Library & Copies">
+                <GameLibrarySection entry={game} canEdit={ownData} ownerType="game" />
               </TocSection>
             </div>
-
-            <TocSection id="copies" label="Copies">
-              <GameCopiesSection
-                copies={game.copies}
-                canEdit={ownData}
-                ownerType="game"
-                mediaId={game.system_id}
-              />
-            </TocSection>
 
             <NotesBlocks
               // Rendered in the Progress slip at the top instead.
