@@ -312,6 +312,51 @@ describe("a personal value is a mark", () => {
   });
 });
 
+describe("the outcome of a write", () => {
+  const editMine = async () => {
+    await renderAs(USER);
+    const mine = card("屬性&配點 Stats").getByLabelText("Mine");
+    await userEvent.clear(mine);
+    await userEvent.type(mine, "40");
+    await userEvent.tab();
+    return mine;
+  };
+
+  it("toasts a value saved in place", async () => {
+    await editMine();
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("success", "Saved"));
+    expect(showToast).toHaveBeenCalledTimes(1);
+  });
+
+  it("toasts the reason when it fails, and keeps what was typed", async () => {
+    vi.mocked(api.markNote).mockRejectedValue(new Error("Too long."));
+    const mine = await editMine();
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("error", "Too long."));
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(mine).toHaveValue("40");
+  });
+
+  it("toasts nothing when the value did not change", async () => {
+    await renderAs(USER);
+    await userEvent.click(card("屬性&配點 Stats").getByLabelText("Mine"));
+    await userEvent.tab();
+    expect(api.markNote).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it("toasts a delete, and one that fails", async () => {
+    await renderAs(["manage.catalog"]);
+    const remove = () =>
+      userEvent.click(card("屬性&配點 Stats").getByRole("button", { name: "Delete" }));
+    await remove();
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("success", "Deleted"));
+
+    vi.mocked(api.deleteNote).mockRejectedValueOnce(new Error("Not found"));
+    await remove();
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("error", "Not found"));
+  });
+});
+
 describe("who edits a personal value", () => {
   it("gives a viewer without self.personal_notes no personal control, only the values", async () => {
     await renderAs(["manage.catalog"]);

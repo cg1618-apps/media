@@ -44,6 +44,7 @@ import {
   SUGGEST_ROWS,
   inputCls,
   rowCls,
+  tagButtonCls,
   tagCls,
   useEntryCap,
   useRowReorder,
@@ -91,7 +92,7 @@ const invalid = (val) =>
     !val.content.trim());
 
 const statusSelectCls =
-  "border border-border-strong bg-surface text-text px-1.5 py-0.5 font-mono text-[10px] focus:outline-none focus:ring-2 focus:ring-brand";
+  "border border-border-strong bg-surface text-text px-1.5 py-0.5 font-mono text-[11px] focus:outline-none focus:ring-2 focus:ring-brand";
 
 // The list's own status, in the card header. A viewer who may mark gets a
 // compact select over the closed vocabulary, marking the list's status row;
@@ -139,7 +140,7 @@ function SongStatus({ note, canMark, onMark }) {
       aria-label={`${note.title || "Song"} status: ${status}`}
       title="Mark Done"
       onClick={() => onMark(note.system_id, { status: "Done" })}
-      className={`${tagCls} hover:text-brand hover:border-brand`}
+      className={tagButtonCls}
     >
       {status}
     </button>

@@ -10,7 +10,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { Button, Chip } from "../../../components/ui/primitives";
+import { Button } from "../../../components/ui/primitives";
 import { DragHandle, SortableItem, SortableList, arrayMove } from "../../../components/ui/Sortable";
 
 // Collapse state for a card whose emptiness decides its default.
@@ -39,12 +39,18 @@ export const inputCls =
 // enough to leave the form's other inputs in reach.
 export const SUGGEST_ROWS = 4;
 
-// A mono tag for a row's locator / kind / status. Ink only - colour never
-// encodes a category.
-export const tagCls =
-  "inline-flex items-center border border-border-strong px-1.5 py-0.5 font-mono text-[10px] leading-none text-text-muted whitespace-nowrap";
-export const brandTagCls =
-  "inline-flex items-center border border-brand px-1.5 py-0.5 font-mono text-[10px] leading-none text-brand whitespace-nowrap";
+// A mono tag for a row's locator / kind / status, in three looks that say what
+// it is. Colour never encodes a category.
+//   tagCls        only read: a grey fill, no border.
+//   tagButtonCls  pressed to change something: a border, no fill.
+//   brandTagCls   done, chosen or stressed, read or pressed: filled in light,
+//                 where a purple outline is hard to read on paper; outlined in
+//                 dark.
+const tagShape =
+  "inline-flex items-center border px-1.5 py-[3px] font-mono text-[11px] font-medium leading-none whitespace-nowrap";
+export const tagCls = `${tagShape} border-transparent bg-surface-3 text-text`;
+export const tagButtonCls = `${tagShape} border-border-strong text-text cursor-pointer hover:border-brand hover:text-brand`;
+export const brandTagCls = `${tagShape} border-brand bg-brand text-on-brand dark:bg-transparent dark:text-brand`;
 
 // A row inside a section: a hairline above, no box.
 export const rowCls = "border-t border-border pt-2 first:border-t-0 first:pt-0";
@@ -207,7 +213,7 @@ export function NotNeededToggle({ label, marked, onToggle, busy = false }) {
       title={marked ? "Hidden on the detail page" : "Shown on the detail page"}
       disabled={busy}
       onClick={onToggle}
-      className={`${marked ? brandTagCls : tagCls} hover:border-brand hover:text-brand disabled:opacity-40`}
+      className={`${marked ? `${brandTagCls} hover:opacity-80` : tagButtonCls} disabled:opacity-40`}
     >
       Not needed
     </button>
@@ -349,7 +355,11 @@ export function GroupName({ name, onRename, inputClassName = "", children }) {
 // A personal row in a mixed section: the viewer's own, not the catalogue's.
 // Provisional UI.
 export function MineChip() {
-  return <Chip title="Your own row, not the catalogue's">Mine</Chip>;
+  return (
+    <span className={tagCls} title="Your own row, not the catalogue's">
+      Mine
+    </span>
+  );
 }
 
 // The Personal / Public choice on a row of a `kind_choice` section, for a
@@ -361,7 +371,7 @@ export function KindChoice({ personal, onChange }) {
       type="button"
       aria-pressed={personal === value}
       onClick={() => onChange(value)}
-      className={`${personal === value ? brandTagCls : tagCls} cursor-pointer`}
+      className={`${personal === value ? brandTagCls : tagButtonCls} cursor-pointer`}
     >
       {label}
     </button>

@@ -328,8 +328,8 @@ it("heads a row with its title column, not with the first filled text field", ()
   );
 
   // The heading is the name; the region is a tag beside it.
-  expect(screen.getByText("Malenia").className).toContain("font-medium");
-  expect(screen.getByText("Haligtree").className).not.toContain("font-medium");
+  expect(screen.getByText("Malenia").className).toContain("text-sm");
+  expect(screen.getByText("Haligtree").className).not.toContain("text-sm");
 });
 
 // --- Hierarchical sections -------------------------------------------------
@@ -1020,7 +1020,7 @@ it.each([
   const tag = screen.getByText(status);
   expect(tag.tagName).toBe("SPAN");
   expect(screen.queryByRole("combobox")).toBeNull();
-  expect(tag.classList.contains("text-brand")).toBe(brand);
+  expect(tag.classList.contains("bg-brand")).toBe(brand);
 });
 
 // 支線任務: a quest still open is made done by one click, and never back.
@@ -1062,8 +1062,26 @@ it("names a view_named value's tag and draws a view_accent one in brand ink", ()
       },
     ],
   });
-  expect(screen.getByText("Min 19").className).not.toContain("text-brand");
-  expect(screen.getByText("Rec 26 / 33").className).toContain("text-brand");
+  expect(screen.getByText("Min 19").classList).not.toContain("bg-brand");
+  expect(screen.getByText("Rec 26 / 33").classList).toContain("bg-brand");
   // The mirror: a field without the flag keeps its bare value.
   expect(screen.getByText("North")).toBeInTheDocument();
+});
+
+it("borders a status that is a button and fills one that is only read", () => {
+  const { unmount } = renderSection({
+    section: COLLECTED_ROWS,
+    notes: statusRow("not collected"),
+    canMark: true,
+    onMark: vi.fn(),
+  });
+  const button = screen.getByRole("button", { name: /: not collected$/ });
+  expect(button).toHaveClass("border-border-strong");
+  expect(button).not.toHaveClass("bg-surface-3");
+  unmount();
+
+  renderSection({ section: COLLECTED_ROWS, notes: statusRow("not collected"), canMark: false });
+  const tag = screen.getByText("not collected");
+  expect(tag.tagName).toBe("SPAN");
+  expect(tag).toHaveClass("bg-surface-3", "border-transparent");
 });

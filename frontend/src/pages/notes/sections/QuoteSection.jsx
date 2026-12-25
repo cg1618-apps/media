@@ -72,10 +72,21 @@ export default function QuoteSection({
     queryClient.invalidateQueries({ queryKey: ["quotes-grouped"] });
   };
 
-  const commit = async () => {
-    if (!draft.text?.trim() && !draft.image_file?.trim()) return;
+  // Runs one write and toasts a refusal; each write toasts its own success.
+  const run = async (work) => {
     setBusy(true);
     try {
+      await work();
+    } catch (err) {
+      showToast("error", err.message || "Save failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const commit = async () => {
+    if (!draft.text?.trim() && !draft.image_file?.trim()) return;
+    await run(async () => {
       const created = await fetchJson(endpoints.quotes.create(), {
         method: "POST",
         ...jsonBody(
@@ -86,6 +97,7 @@ export default function QuoteSection({
           }),
         ),
       });
+      let attached = true;
       // The quote had no id yet when the image was picked, so ImagePicker
       // could not attach it there - do it now that the row exists.
       if (draft.pending_image_id) {
@@ -97,42 +109,38 @@ export default function QuoteSection({
             "quote",
           );
         } catch (err) {
+          attached = false;
           showToast(
             "error",
             err.message || "Quote saved, but attaching the image failed.",
           );
         }
       }
+      if (attached) showToast("success", "Added");
       setDraft(emptyQuote());
       setAdding(false);
       await refresh();
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const saveEdit = async () => {
-    setBusy(true);
-    try {
+    await run(async () => {
       await fetchJson(endpoints.quotes.patch(editId), {
         method: "PATCH",
         ...jsonBody(toQuotePayload(editVal)),
       });
+      showToast("success", "Saved");
       setEditId(null);
       await refresh();
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const remove = async (id) => {
-    setBusy(true);
-    try {
+    await run(async () => {
       await fetchJson(endpoints.quotes.remove(id), { method: "DELETE" });
+      showToast("success", "Deleted");
       await refresh();
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (
