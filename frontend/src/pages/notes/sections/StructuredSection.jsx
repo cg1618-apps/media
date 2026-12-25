@@ -124,6 +124,7 @@ import {
   SUGGEST_ROWS,
   inputCls,
   rowCls,
+  tagButtonCls,
   tagCls,
   useEntryCap,
 } from "./ui";
@@ -790,7 +791,7 @@ const STATUS_TOGGLES = [
 const toggleOf = (field) => STATUS_TOGGLES.find((t) => t.matches(field)) || null;
 
 const markSelectCls =
-  "border border-border-strong bg-surface text-text px-1.5 py-0.5 font-mono text-[10px] focus:outline-none focus:ring-2 focus:ring-brand";
+  "border border-border-strong bg-surface text-text px-1.5 py-0.5 font-mono text-[11px] focus:outline-none focus:ring-2 focus:ring-brand";
 
 // One personal value on a saved row - the viewer's own, read from the row
 // (the server puts the viewer's mark, or the default, where the field lives).
@@ -823,7 +824,7 @@ function PersonalValue({ field, note, canMark, onMark }) {
         className={
           done
             ? `${brandTagCls} hover:opacity-80`
-            : `${tagCls} hover:text-brand hover:border-brand`
+            : tagButtonCls
         }
       >
         {value}
@@ -1840,7 +1841,7 @@ function StructuredSectionBody({
               setGroupedByField(!groupedByField);
             }
           }}
-          className={`${groupedByField && !groupedBySet ? brandTagCls : tagCls} cursor-pointer`}
+          className={`${groupedByField && !groupedBySet ? brandTagCls : tagButtonCls} cursor-pointer`}
         >
           {`Group by ${(field?.label || "group").toLowerCase()}`}
         </button>
@@ -1849,7 +1850,7 @@ function StructuredSectionBody({
             type="button"
             aria-pressed={groupedBySet}
             onClick={() => setGroupedBySet(!groupedBySet)}
-            className={`${groupedBySet ? brandTagCls : tagCls} cursor-pointer`}
+            className={`${groupedBySet ? brandTagCls : tagButtonCls} cursor-pointer`}
           >
             {`Group by ${setField.label.toLowerCase()}`}
           </button>

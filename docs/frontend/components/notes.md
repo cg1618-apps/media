@@ -210,6 +210,9 @@ It serves every `structured` section: most of the game guide cards, the 劇情�
   (`shownFor`). A `view_hidden` field is never drawn on the read view.
 - A field with `view_labels` is read only while it holds one of the values
   named, as that label, at the right end of the row's line.
+- A tag's look says what it is (`sections/ui.jsx`): `tagCls`, grey fill and no
+  border, is only read; `tagButtonCls`, a border and no fill, is a button;
+  `brandTagCls` is done, chosen or stressed, filled in light and outlined in dark.
 - A tag draws its bare value. A field with `view_named` starts with its label
   ("Min 19"), and one with `view_accent` is in brand ink (屬性&配點's Rec).
 - A free-text `select` naming an `option_category` is a `SuggestInput`.
@@ -253,7 +256,7 @@ the owner's design:
   do" or "in progress" to "done", and 結局's `completion` from "not yet" to
   "reached". Any other value reads as a tag for everyone and is changed in the
   edit form.
-- Those four are brand tags (filled in light, outlined in dark), button or tag, on "collected", "enough
+- Those four are brand tags, button or tag, on "collected", "enough
   collected", "fully collected", "beaten", "cheesed", "done" and "reached", and
   muted otherwise. An "inapplicable" `collected` draws nothing.
 - A personal textarea (角色 and 敵人's My Remark) is drawn under the row's
