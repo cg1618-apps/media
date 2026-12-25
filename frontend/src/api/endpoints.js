@@ -60,6 +60,7 @@ export const endpoints = {
     create: () => "/api/options/",
     update: (id) => `/api/options/${id}`,
     remove: (id) => `/api/options/${id}`,
+    move: (id) => `/api/options/${id}/move`,
   },
 
   // The Alias Review page and the nav badge (manage.options).

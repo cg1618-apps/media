@@ -44,6 +44,13 @@
 - Option: one request per value; same value in the category refused; common option gets its category's fixed scopes
 - Alias: "Save Aliases" replaces the option's whole alias list
 
+## Moving a tag value to another category
+
+- The value and every media entry tagged with it move; within a group only: Genre Main / Genre Sub / Label, Game Genre / Game Theme / Label, H Game Genre / H Game Theme, H Genre Plot / Appearance / Relation
+- Target already has the value: the two merge
+- A Label value on games and mainstream types: only the target's side moves; the rest keep it in Label
+- NSFW, 輕微色情, 擦邊肉番: never move (they decide who can see the media entry)
+
 ## Tag scopes (Calculate's Sync)
 
 - A tag value used on an entry, already limited to some types but not to this entry's type → this type added; only adds; a value limited to no type left as it is

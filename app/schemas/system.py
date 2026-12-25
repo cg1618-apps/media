@@ -263,6 +263,36 @@ class SystemOptionResponse(SystemOptionBase):
             return None
         return GAME_PLATFORM_FAMILIES.get(self.value)
 
+    @computed_field
+    @property
+    def move_targets(self) -> list[str]:
+        """The categories POST /api/options/{id}/move takes for this value;
+        empty for a category whose values do not move."""
+        from app.utils.credit_roles import tag_move_targets
+
+        return list(tag_move_targets(self.category))
+
+
+class OptionMoveRequest(BaseModel):
+    """Move a value, with its media entries, to another category; `preview`
+    writes nothing."""
+
+    category: str
+    preview: bool = False
+
+
+class OptionMoveResult(BaseModel):
+    # What holds the value in the target category; on a preview of a move that
+    # merges with nothing, the value being moved.
+    option: SystemOptionResponse
+    # The target category already held the value.
+    merged: bool
+    # Media entries outside the move keep the value in the old category.
+    stays: bool
+    entries: int
+    entries_staying: int
+    aliases_lost: list[SystemOptionAliasIO]
+
 
 
 class SystemConfigResponse(BaseModel):
