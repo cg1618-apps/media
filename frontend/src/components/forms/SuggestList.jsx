@@ -28,6 +28,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 export const SUGGEST_LIST_MAX_HEIGHT = 240;
+// One single-line SuggestItem, and the panel's own padding and border.
+const ROW_HEIGHT = 32;
+const PANEL_EDGES = 10;
 const GAP = 2;
 const MIN_WIDTH = 160;
 const EDGE = 8;
@@ -39,11 +42,11 @@ function visibleBottom() {
   return vv ? vv.offsetTop + vv.height : window.innerHeight;
 }
 
-function placeUnder(anchor) {
+function placeUnder(anchor, maxHeight) {
   const rect = anchor.getBoundingClientRect();
   const below = visibleBottom() - rect.bottom;
   const above = rect.top - (window.visualViewport?.offsetTop ?? 0);
-  const up = below < SUGGEST_LIST_MAX_HEIGHT && above > below;
+  const up = below < maxHeight && above > below;
   return {
     left: rect.left,
     minWidth: Math.max(rect.width, MIN_WIDTH),
@@ -62,13 +65,20 @@ export function stepActive(current, step, count) {
 /**
  * The portaled listbox, placed under `anchorRef.current`. Render it only
  * while the list is open; its children are SuggestItem / SuggestNote.
+ *
+ * `visibleRows` caps the height at that many single-line rows, the rest
+ * reached by scrolling, for a form whose next inputs the full-height list
+ * would cover.
  */
-export function SuggestList({ anchorRef, id, label, children }) {
+export function SuggestList({ anchorRef, id, label, visibleRows, children }) {
+  const maxHeight = visibleRows
+    ? visibleRows * ROW_HEIGHT + PANEL_EDGES
+    : SUGGEST_LIST_MAX_HEIGHT;
   const [place, setPlace] = useState(null);
 
   useLayoutEffect(() => {
     const update = () => {
-      if (anchorRef.current) setPlace(placeUnder(anchorRef.current));
+      if (anchorRef.current) setPlace(placeUnder(anchorRef.current, maxHeight));
     };
     update();
     const vv = window.visualViewport;
@@ -82,7 +92,7 @@ export function SuggestList({ anchorRef, id, label, children }) {
       vv?.removeEventListener("resize", update);
       vv?.removeEventListener("scroll", update);
     };
-  }, [anchorRef]);
+  }, [anchorRef, maxHeight]);
 
   if (!place) return null;
   return createPortal(
@@ -90,7 +100,7 @@ export function SuggestList({ anchorRef, id, label, children }) {
       id={id}
       role="listbox"
       aria-label={label}
-      style={{ ...place, maxHeight: SUGGEST_LIST_MAX_HEIGHT }}
+      style={{ ...place, maxHeight }}
       onMouseDown={(e) => {
         e.preventDefault();
         e.stopPropagation();

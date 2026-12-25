@@ -35,6 +35,10 @@ function useCollapsed(count, openWhenEmpty = false) {
 export const inputCls =
   "w-full border border-border-strong bg-surface text-text px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand";
 
+// How many suggestions a note form's input shows before its list scrolls: few
+// enough to leave the form's other inputs in reach.
+export const SUGGEST_ROWS = 4;
+
 // A mono tag for a row's locator / kind / status. Ink only - colour never
 // encodes a category.
 export const tagCls =

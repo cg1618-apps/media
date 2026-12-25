@@ -121,6 +121,7 @@ import {
   brandTagCls,
   capEntries,
   DraftPopup,
+  SUGGEST_ROWS,
   inputCls,
   rowCls,
   tagCls,
@@ -418,6 +419,7 @@ function ScalarInput({ field, value, onChange, ariaLabel }) {
         value={value}
         onChange={onChange}
         options={sectionTitles?.[field.suggest_from] || []}
+        visibleRows={SUGGEST_ROWS}
         aria-label={label}
         placeholder={field.placeholder || field.label}
         className={inputCls}
@@ -430,6 +432,7 @@ function ScalarInput({ field, value, onChange, ariaLabel }) {
         value={value}
         onChange={onChange}
         options={optionValues?.[field.option_category] || []}
+        visibleRows={SUGGEST_ROWS}
         aria-label={label}
         placeholder={field.placeholder || field.label}
         className={inputCls}
@@ -754,30 +757,32 @@ function AmountPair({ collected, total, note, canMark, onMark }) {
 const stepCls =
   "border border-border-strong px-1 text-[9px] leading-[14px] text-text-muted hover:text-brand hover:border-brand disabled:opacity-40 disabled:pointer-events-none";
 
-// The personal values that are a button between two plain states, and what a
-// click flips each state to: a collect status, an enemy's, and an ending's. "status"
-// is a key many sections share (a quest's, a mod's), so an ending's is told by
-// the states it offers as well. `done` is the other states drawn in brand ink
-// like `on`; `unread` is one the read view draws nothing for.
+// The personal values the read view draws as a button on some of their states:
+// `flips` is {state: what a click makes it}. A collect status and an enemy's
+// flip both ways; a quest's and an ending's only forward. A state `flips` does
+// not name is a plain tag, changed in the edit form. `done` is the states drawn
+// in brand ink; `unread` is one the read view draws nothing for.
 const STATUS_TOGGLES = [
   {
-    off: "not collected",
-    on: "collected",
-    done: ["enough collected", "fully collected"],
+    flips: { "not collected": "collected", collected: "not collected" },
+    done: ["collected", "enough collected", "fully collected"],
     unread: "inapplicable",
     matches: (f) => f.key === "collected",
   },
   {
-    off: "to beat",
-    on: "beaten",
-    done: ["cheesed"],
+    flips: { "to beat": "beaten", beaten: "to beat" },
+    done: ["beaten", "cheesed"],
     matches: (f) => f.key === "beaten",
   },
   {
-    off: "not yet",
-    on: "reached",
-    matches: (f) =>
-      f.key === "status" && f.options?.includes("not yet") && f.options?.includes("reached"),
+    flips: { "to do": "done", "in progress": "done" },
+    done: ["done"],
+    matches: (f) => f.key === "done",
+  },
+  {
+    flips: { "not yet": "reached" },
+    done: ["reached"],
+    matches: (f) => f.key === "completion",
   },
 ];
 
@@ -796,21 +801,22 @@ const markSelectCls =
 function PersonalValue({ field, note, canMark, onMark }) {
   const value = readValue(field, note);
   const mark = (out) => onMark(note.system_id, { [field.key]: out });
-  // A collect status, an enemy's or an ending's is a button between its two
-  // plain states; any other state ("fully collected", "cheesed", "skip")
-  // reads as a tag and is changed in the edit form.
+  // A status of STATUS_TOGGLES is a button on the states it flips from; any
+  // other state ("fully collected", "cheesed", "skip") reads as a tag and is
+  // changed in the edit form.
   const toggle = toggleOf(field);
   if (toggle) {
     if (isBlank(value) || value === toggle.unread) return null;
-    const flip = value === toggle.off ? toggle.on : value === toggle.on ? toggle.off : null;
-    const done = value === toggle.on || Boolean(toggle.done?.includes(value));
+    const flip = toggle.flips[value];
+    const done = toggle.done.includes(value);
     if (!canMark || !flip) {
       return <span className={done ? brandTagCls : tagCls}>{value}</span>;
     }
     return (
       <button
         type="button"
-        aria-pressed={value === toggle.on}
+        // Only a status that flips back is a toggle to a screen reader.
+        aria-pressed={toggle.flips[flip] === value ? done : undefined}
         aria-label={`${field.label}: ${value}`}
         title={`Mark ${flip}`}
         onClick={() => mark(flip)}
@@ -1018,8 +1024,8 @@ function StructuredRow({
           )}
           {note.personal && <MineChip />}
           {tags.map((f) => (
-            <span key={f.key} className={tagCls}>
-              {readValue(f, note)}
+            <span key={f.key} className={f.view_accent ? brandTagCls : tagCls}>
+              {f.view_named ? `${f.label} ${readValue(f, note)}` : readValue(f, note)}
             </span>
           ))}
           {quick.map((f) => (

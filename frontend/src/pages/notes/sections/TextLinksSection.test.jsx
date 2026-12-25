@@ -246,9 +246,10 @@ it("suggests the common option's groups and the owner's own, and sends the group
   });
   await user.click(screen.getByRole("button", { name: /add/i }));
   const group = screen.getByPlaceholderText("Group (optional)");
-  const options = within(document.getElementById(group.getAttribute("list")))
-    .getAllByRole("option", { hidden: true })
-    .map((o) => o.value);
+  await user.click(group);
+  const options = within(screen.getByRole("listbox"))
+    .getAllByRole("option")
+    .map((o) => o.textContent);
   expect(options).toEqual(["Cameos", "Callbacks"]);
   await user.type(group, "  Callbacks ");
   await user.type(screen.getByPlaceholderText("Description (optional)"), "The mug");

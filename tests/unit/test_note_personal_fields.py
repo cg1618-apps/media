@@ -72,7 +72,7 @@ def test_where_each_value_lives_and_what_an_unmarked_viewer_reads():
     assert (_personal("enemies")["beaten"].column, _personal("enemies")["beaten"].default) == (
         "status", "to beat",
     )
-    assert _personal("endings")["completion"].default is None
+    assert _personal("endings")["completion"].default == "not yet"
     mine = _personal("stats_and_points")["my_value"]
     assert (mine.column, mine.default) == (None, None)
     # quick_edit stays: the inline stepper is still how it is edited.
@@ -313,6 +313,14 @@ def test_the_listing_serves_shown_when_and_view_hidden():
     assert by_key["amount_collected"].shown_when == {"field": "has_amount", "value": "yes"}
     assert by_key["name"].shown_when is None
     assert by_key["name"].view_hidden is False
+
+
+def test_the_listing_serves_view_named_and_view_accent():
+    stats = section_out(ns.section_by_key("stats_and_points"), "game", frozenset())
+    by_key = {f.key: f for f in stats.fields}
+    assert by_key["rec_value"].view_named and by_key["rec_value"].view_accent
+    assert by_key["min_value"].view_named and not by_key["min_value"].view_accent
+    assert not by_key["name"].view_named
 
 
 # --- view_labels ------------------------------------------------------------

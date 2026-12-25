@@ -1,6 +1,6 @@
 # Config catalog, theming and filters
 
-Last verified: 2026-12-16
+Last verified: 2026-12-25
 
 ## Theming: light and dark mode
 
@@ -288,6 +288,9 @@ Delete.
   or the box around it), at least as wide as the anchor and 240 px tall at most. So
   no modal or scroll box clips it. It sits over the modals and the expanded relation
   graph, under the toasts.
+- `visibleRows` caps it at that many rows instead, the rest reached by scrolling.
+  Every notes form input passes `SUGGEST_ROWS` (4, `pages/notes/sections/ui.jsx`),
+  so the list leaves the form's next inputs in reach.
 - It follows scroll and resize, and flips above when there is no room below.
 - **Room below is the visible area**: where the browser has a `visualViewport` it is
   measured against that, not `window.innerHeight`, because an iOS on-screen keyboard

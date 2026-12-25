@@ -10,7 +10,8 @@
 //
 // Replaces the browser's <datalist>, which opened only from its triangle and
 // drew a native popup that looked like no other part of the app. The list is
-// the shared SuggestList, so it looks like every other dropdown here.
+// the shared SuggestList, so it looks like every other dropdown here;
+// `visibleRows` is passed on to it.
 import { useId, useRef, useState } from "react";
 
 import { suggest } from "../../lib/suggest";
@@ -25,6 +26,7 @@ export default function SuggestInput({
   onFocus,
   onBlur,
   className,
+  visibleRows,
   ...rest
 }) {
   const input = useRef(null);
@@ -97,7 +99,7 @@ export default function SuggestInput({
         className={className}
       />
       {showing && (
-        <SuggestList anchorRef={input} id={listId}>
+        <SuggestList anchorRef={input} id={listId} visibleRows={visibleRows}>
           {matches.map((option, index) => (
             <SuggestItem
               key={option}

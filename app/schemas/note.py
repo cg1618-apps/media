@@ -172,6 +172,10 @@ class NoteFieldOut(BaseModel):
     # {value: label}: the read view draws the field only while it holds one
     # of these values, as that label, at the end of the row's line.
     view_labels: Optional[Dict[str, str]] = None
+    # The read view's tag starts with the field's label.
+    view_named: bool = False
+    # The read view's tag is in brand ink.
+    view_accent: bool = False
 
 
 class NoteMoveTarget(BaseModel):
@@ -366,6 +370,8 @@ def field_out(field: NoteField) -> NoteFieldOut:
         view_hidden=field.view_hidden,
         ng_resets=field.ng_resets,
         view_labels=dict(field.view_labels) if field.view_labels else None,
+        view_named=field.view_named,
+        view_accent=field.view_accent,
     )
 
 
