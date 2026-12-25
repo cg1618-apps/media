@@ -16,8 +16,8 @@ describe("timeToBeatFields", () => {
     expect(
       timeToBeatFields({ hltb_main: 10, hltb_main_extra: null, hltb_completionist: 30 }),
     ).toEqual([
-      { label: "Main", value: "10 h" },
-      { label: "Completionist", value: "30 h" },
+      { label: "Time to Beat (Main)", value: "10 h" },
+      { label: "Time to Beat (Completionist)", value: "30 h" },
     ]);
   });
 

@@ -1,6 +1,6 @@
 # Components: info slips
 
-Last verified: 2026-12-16
+Last verified: 2026-12-25
 
 `src/components/info`. The entity pages' slips are in
 [Entity components: display](entity-display.md), the cast slip and its cards in
@@ -11,7 +11,6 @@ Last verified: 2026-12-16
 | `InfoCard` (and `InfoRow`) | A slip of label/value fields on one column grid |
 | `NamingCard` | The names a record holds - see [NamingCard](#namingcard) |
 | `GenresCard` | Genre (Main), Genre (Sub) and Label ([GenresCard](entity-display.md)) |
-| `TimeToBeatCard` | The game and h-game pages' **Time to Beat** card: one row of the recorded figures from `timeToBeatFields` (`lib/gameHours.js`), nothing at all when none is recorded |
 | `ScoreBlock` | The display figures (scores, ranks) on hairlines |
 | `SourcesCard`, `SourceLink` | Where to watch, read or play, and where to look up - see [SourcesCard](#sourcescard) |
 | `RelatedRecords` | Related franchises, series or companies, read and edited - see [RelatedRecords](#relatedrecords) |
