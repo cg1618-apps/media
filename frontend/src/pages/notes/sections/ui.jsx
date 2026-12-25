@@ -43,8 +43,10 @@ export const SUGGEST_ROWS = 4;
 // encodes a category.
 export const tagCls =
   "inline-flex items-center border border-border-strong px-1.5 py-0.5 font-mono text-[10px] leading-none text-text-muted whitespace-nowrap";
+// The tag that stands out: filled in light, where a purple outline and small
+// purple text are hard to read on paper; outlined in dark, where they are not.
 export const brandTagCls =
-  "inline-flex items-center border border-brand px-1.5 py-0.5 font-mono text-[10px] leading-none text-brand whitespace-nowrap";
+  "inline-flex items-center border border-brand bg-brand px-1.5 py-0.5 font-mono text-[10px] leading-none text-on-brand whitespace-nowrap dark:bg-transparent dark:text-brand";
 
 // A row inside a section: a hairline above, no box.
 export const rowCls = "border-t border-border pt-2 first:border-t-0 first:pt-0";
@@ -207,7 +209,7 @@ export function NotNeededToggle({ label, marked, onToggle, busy = false }) {
       title={marked ? "Hidden on the detail page" : "Shown on the detail page"}
       disabled={busy}
       onClick={onToggle}
-      className={`${marked ? brandTagCls : tagCls} hover:border-brand hover:text-brand disabled:opacity-40`}
+      className={`${marked ? `${brandTagCls} hover:opacity-80` : `${tagCls} hover:border-brand hover:text-brand`} disabled:opacity-40`}
     >
       Not needed
     </button>

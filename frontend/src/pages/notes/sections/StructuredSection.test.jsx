@@ -1020,7 +1020,7 @@ it.each([
   const tag = screen.getByText(status);
   expect(tag.tagName).toBe("SPAN");
   expect(screen.queryByRole("combobox")).toBeNull();
-  expect(tag.classList.contains("text-brand")).toBe(brand);
+  expect(tag.classList.contains("bg-brand")).toBe(brand);
 });
 
 // 支線任務: a quest still open is made done by one click, and never back.
@@ -1062,8 +1062,8 @@ it("names a view_named value's tag and draws a view_accent one in brand ink", ()
       },
     ],
   });
-  expect(screen.getByText("Min 19").className).not.toContain("text-brand");
-  expect(screen.getByText("Rec 26 / 33").className).toContain("text-brand");
+  expect(screen.getByText("Min 19").classList).not.toContain("bg-brand");
+  expect(screen.getByText("Rec 26 / 33").classList).toContain("bg-brand");
   // The mirror: a field without the flag keeps its bare value.
   expect(screen.getByText("North")).toBeInTheDocument();
 });
