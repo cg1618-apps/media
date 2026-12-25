@@ -13,9 +13,8 @@
 // The Group field suggests the owner's own groups and, where the section
 // names a `kind_category`, that common option's values (彩蛋's "Easter Egg
 // Group"). Suggestions only: the group is stored as typed.
-import { useId } from "react";
-
-import { GroupName, inputCls } from "./ui";
+import SuggestInput from "../../../components/forms/SuggestInput";
+import { GroupName, SUGGEST_ROWS, inputCls } from "./ui";
 import { groupNotes } from "./groupedRows";
 
 const OTHER = "Other";
@@ -110,22 +109,15 @@ function KindGroupHeading({ name, onRename }) {
 
 /** The optional Group field, with its suggestions; nothing when `options` is null. */
 export function GroupInput({ value, onChange, options }) {
-  const listId = useId();
   if (!options) return null;
   return (
-    <>
-      <input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="Group (optional)"
-        list={listId}
-        className={inputCls}
-      />
-      <datalist id={listId}>
-        {options.map((g) => (
-          <option key={g} value={g} />
-        ))}
-      </datalist>
-    </>
+    <SuggestInput
+      value={value}
+      onChange={onChange}
+      options={options}
+      visibleRows={SUGGEST_ROWS}
+      placeholder="Group (optional)"
+      className={inputCls}
+    />
   );
 }

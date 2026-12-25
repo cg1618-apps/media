@@ -8,12 +8,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SuggestItem, SuggestList } from "./SuggestList";
 
-function Anchored() {
+function Anchored(props) {
   const anchor = useRef(null);
   return (
     <>
       <input ref={anchor} aria-label="Anchor" />
-      <SuggestList anchorRef={anchor} label="Suggestions">
+      <SuggestList anchorRef={anchor} label="Suggestions" {...props}>
         <SuggestItem>One</SuggestItem>
       </SuggestList>
     </>
@@ -55,5 +55,14 @@ describe("SuggestList placement", () => {
     const list = screen.getByRole("listbox", { name: "Suggestions" });
     expect(list.style.top).toBe("");
     expect(list.style.bottom).toBe(`${900 - 400 + 2}px`);
+  });
+
+  it("is 240px tall at most, and shorter under visibleRows", () => {
+    placeAnchor();
+    const { unmount } = render(<Anchored />);
+    expect(screen.getByRole("listbox").style.maxHeight).toBe("240px");
+    unmount();
+    render(<Anchored visibleRows={4} />);
+    expect(screen.getByRole("listbox").style.maxHeight).toBe("138px");
   });
 });

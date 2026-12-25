@@ -17,6 +17,7 @@ from app import models, schemas
 from app.dependencies import get_db
 from app.services.domain.aliases import alias_conflicts, sync_option_aliases
 from app.services.domain.credit_counts import entity_records
+from app.services.domain.option_move import move_option
 from app.services.rbac.resolver import (
     Viewer,
     get_viewer,
@@ -28,7 +29,7 @@ from app.services.rbac.shared_visibility import (
     hidden_scopes,
     require_visible_shared,
 )
-from app.utils.credit_roles import COMMON_OPTION_SCOPES
+from app.utils.credit_roles import COMMON_OPTION_SCOPES, tag_move_targets
 
 logger = logging.getLogger(__name__)
 
@@ -280,6 +281,14 @@ def update_system_option(
         db, admin, models.SystemOption, option_id, "System option not found."
     )
 
+    # A tag value's category names the field its media entries hold it in, so
+    # writing the category alone would strand them.
+    if payload.category != db_option.category and tag_move_targets(db_option.category):
+        raise HTTPException(
+            status_code=422,
+            detail="Move the value to change its category, so its media entries follow.",
+        )
+
     # Another value of the category spelled the same, ignoring case and
     # surrounding spaces. The option's own row is excluded, so respelling
     # "Action" as "ACTION" goes through.
@@ -352,6 +361,43 @@ def update_system_option(
     db.refresh(db_option)
 
     return _omit_hidden_scopes([db_option], db, admin)[0]
+
+
+@router.post(
+    "/{option_id}/move",
+    response_model=schemas.OptionMoveResult,
+    summary="Move a Tag Value to Another Category",
+)
+def move_system_option(
+    option_id: UUID,
+    payload: schemas.OptionMoveRequest,
+    db: Session = Depends(get_db),
+    admin: Viewer = Depends(require_manage_catalog),
+):
+    """
+    Move a value to another category of its group with every media entry
+    tagged with it (app/services/domain/option_move.py). `preview` answers the
+    same shape and writes nothing.
+    """
+    option = (
+        db.query(models.SystemOption)
+        .filter(models.SystemOption.system_id == option_id)
+        .first()
+    )
+    if not option:
+        raise HTTPException(status_code=404, detail="System option not found.")
+    require_visible_shared(
+        db, admin, models.SystemOption, option_id, "System option not found."
+    )
+    result = move_option(db, option, payload.category, payload.preview)
+    if not payload.preview:
+        db.commit()
+        logger.info(
+            "Moved a tag value to %s: %s media entries, merged=%s, stays=%s.",
+            payload.category, result["entries"], result["merged"], result["stays"],
+        )
+    result["option"] = _omit_hidden_scopes([result["option"]], db, admin)[0]
+    return result
 
 
 @router.delete("/{option_id}")

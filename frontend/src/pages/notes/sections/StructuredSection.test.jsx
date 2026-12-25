@@ -923,8 +923,8 @@ it("offers a tag field its category's values in the order served, and saves seve
   );
 });
 
-// 結局 Endings: the viewer's status on an ending is a button between "not yet"
-// and "reached" on the row; "skipped" is changed in the edit form.
+// 結局 Endings: the viewer's status on an ending is a button from "not yet" to
+// "reached" on the row; any other value is changed in the edit form.
 const ENDINGS = {
   key: "endings",
   shape: "structured",
@@ -935,7 +935,7 @@ const ENDINGS = {
   fields: [
     { key: "name", label: "Name", type: "text", column: "title", options: [] },
     {
-      key: "status",
+      key: "completion",
       label: "Status",
       type: "select",
       column: "status",
@@ -952,16 +952,13 @@ it("marks an ending reached with one click", async () => {
   renderSection({ section: ENDINGS, notes: ending("not yet"), canMark: true, onMark });
   expect(screen.queryByRole("combobox", { name: "Status" })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Status: not yet" }));
-  expect(onMark).toHaveBeenCalledWith("e1", { status: "reached" });
+  expect(onMark).toHaveBeenCalledWith("e1", { completion: "reached" });
 });
 
-it("marks a reached ending not yet with one click", async () => {
-  const onMark = vi.fn();
-  renderSection({ section: ENDINGS, notes: ending("reached"), canMark: true, onMark });
-  const button = screen.getByRole("button", { name: "Status: reached" });
-  expect(button).toHaveAttribute("aria-pressed", "true");
-  await userEvent.click(button);
-  expect(onMark).toHaveBeenCalledWith("e1", { status: "not yet" });
+it("reads a reached ending as a tag, not a button", () => {
+  renderSection({ section: ENDINGS, notes: ending("reached"), canMark: true, onMark: vi.fn() });
+  expect(screen.queryByRole("button", { name: /^Status:/ })).not.toBeInTheDocument();
+  expect(screen.getByText("reached")).toBeInTheDocument();
 });
 
 it("reads a skipped ending as a tag, not a button", () => {
@@ -1024,4 +1021,49 @@ it.each([
   expect(tag.tagName).toBe("SPAN");
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(tag.classList.contains("text-brand")).toBe(brand);
+});
+
+// 支線任務: a quest still open is made done by one click, and never back.
+const QUEST_ROWS = statusSection("done", "Status", [
+  "to do", "in progress", "done", "missed", "skip",
+]);
+
+it.each(["to do", "in progress"])("marks a %s quest done with one click", async (from) => {
+  const onMark = vi.fn();
+  renderSection({ section: QUEST_ROWS, notes: statusRow(from), canMark: true, onMark });
+  await userEvent.click(screen.getByRole("button", { name: `Status: ${from}` }));
+  expect(onMark).toHaveBeenCalledWith("r1", { done: "done" });
+});
+
+it.each(["done", "missed", "skip"])("reads a %s quest as a tag, not a button", (status) => {
+  renderSection({ section: QUEST_ROWS, notes: statusRow(status), canMark: true, onMark: vi.fn() });
+  expect(screen.queryByRole("button", { name: /^Status:/ })).not.toBeInTheDocument();
+  expect(screen.getByText(status)).toBeInTheDocument();
+});
+
+// 屬性&配點: three bare numbers say nothing, so each tag is named.
+it("names a view_named value's tag and draws a view_accent one in brand ink", () => {
+  const text = (key, label, extra) => ({ key, label, type: "text", options: [], ...extra });
+  renderSection({
+    section: {
+      ...ENDINGS,
+      fields: [
+        text("name", "Stat", { column: "title" }),
+        text("min_value", "Min", { view_named: true }),
+        text("rec_value", "Rec", { view_named: true, view_accent: true }),
+        text("region", "Region"),
+      ],
+    },
+    notes: [
+      {
+        system_id: "s1",
+        title: "活力",
+        fields: { min_value: "19", rec_value: "26 / 33", region: "North" },
+      },
+    ],
+  });
+  expect(screen.getByText("Min 19").className).not.toContain("text-brand");
+  expect(screen.getByText("Rec 26 / 33").className).toContain("text-brand");
+  // The mirror: a field without the flag keeps its bare value.
+  expect(screen.getByText("North")).toBeInTheDocument();
 });

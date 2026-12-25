@@ -183,7 +183,7 @@ def test_no_mark_reads_the_fields_default_or_null_never_the_row(
     assert rows[str(item.system_id)]["status"] == "not collected"
     assert rows[str(item.system_id)]["fields"] is None
     assert rows[str(enemy.system_id)]["status"] == "to beat"
-    assert rows[str(ending.system_id)]["status"] is None
+    assert rows[str(ending.system_id)]["status"] == "not yet"
     assert rows[str(stat.system_id)]["fields"] is None
 
 

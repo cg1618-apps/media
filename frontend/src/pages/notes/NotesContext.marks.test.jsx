@@ -301,7 +301,7 @@ describe("a personal value is a mark", () => {
   it("marks a song's status and the list's status under the key status", async () => {
     await renderAs(USER);
     const op = card("OP");
-    await userEvent.selectOptions(op.getByLabelText("紅蓮華 status"), "Done");
+    await userEvent.click(op.getByRole("button", { name: "紅蓮華 status: Need" }));
     expect(api.markNote).toHaveBeenCalledWith("song1", { status: "Done" });
 
     await userEvent.selectOptions(op.getByLabelText("OP status"), "All Done");
@@ -320,7 +320,7 @@ describe("who edits a personal value", () => {
     expect(screen.queryByRole("button", { name: /^Collected:/ })).toBeNull();
     expect(screen.queryByLabelText("Collected amount")).toBeNull();
     expect(screen.queryByLabelText("Mine")).toBeNull();
-    expect(screen.queryByLabelText("紅蓮華 status")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^紅蓮華 status/ })).toBeNull();
     expect(screen.queryByLabelText("OP status")).toBeNull();
     expect(screen.queryByRole("button", { name: "NG reset" })).toBeNull();
     // The rows are there and read: the refusal is the gate's.
@@ -335,7 +335,7 @@ describe("who edits a personal value", () => {
     expect(screen.getByRole("button", { name: "Collected: not collected" })).toBeInTheDocument();
     expect(screen.getByLabelText("Collected amount")).toBeInTheDocument();
     expect(screen.getByLabelText("Mine")).toHaveValue("20");
-    expect(screen.getByLabelText("紅蓮華 status")).toHaveValue("Need");
+    expect(screen.getByRole("button", { name: "紅蓮華 status: Need" })).toBeInTheDocument();
     expect(screen.getByLabelText("OP status")).toHaveValue("Not Done");
     expect(card("模組&工具 Mods").getByLabelText("Status")).toHaveValue("using");
     expect(screen.getByRole("button", { name: "NG reset" })).toBeInTheDocument();
@@ -358,7 +358,7 @@ describe("who edits a personal value", () => {
     features = new Set();
     await renderAs(USER);
 
-    expect(screen.queryByLabelText("紅蓮華 status")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^紅蓮華 status/ })).toBeNull();
     expect(screen.queryByLabelText("OP status")).toBeNull();
     expect(card("模組&工具 Mods").queryByLabelText("Status")).toBeNull();
     expect(screen.getByText("Need")).toBeInTheDocument();

@@ -272,6 +272,12 @@ class NoteField:
     # and whose exception is worth a flag. Only on a closed select, naming its
     # options; checked at import (`_check_view_labels`).
     view_labels: tuple[tuple[str, str], ...] | None = None
+    # The read view's tag for this field starts with the field's label
+    # ("Min 19"), for a value that does not say what it is on its own.
+    view_named: bool = False
+    # The read view's tag for this field is in brand ink: the one value of a
+    # row that is read first.
+    view_accent: bool = False
 
 
 @dataclass(frozen=True)
@@ -1474,9 +1480,13 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
             # Free text rather than numbers: a threshold is written "40",
             # "40/60" or "soft cap" depending on the game, and a numeric
             # column would refuse the last two.
-            NoteField(key="min_value", label="Min"),
-            NoteField(key="rec_value", label="Rec"),
-            NoteField(key="softmax_value", label="Soft cap"),
+            # Three bare numbers side by side say nothing, so each tag is
+            # named, and the recommended one stands out.
+            NoteField(key="min_value", label="Min", view_named=True),
+            NoteField(
+                key="rec_value", label="Rec", view_named=True, view_accent=True
+            ),
+            NoteField(key="softmax_value", label="Soft cap", view_named=True),
             NoteField(key="my_value", label="Mine", quick_edit=True, personal=True),
             NoteField(
                 key="description",
@@ -2009,6 +2019,9 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
                 type=FIELD_SELECT,
                 column="status",
                 options=ENDING_STATUSES,
+                # An ending written down is one still to reach, so that is
+                # where a viewer with no mark reads.
+                default="not yet",
                 personal=True,
             ),
             NoteField(

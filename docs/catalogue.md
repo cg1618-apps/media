@@ -1,6 +1,6 @@
 # The catalogue and your data
 
-Last verified: 2026-12-24
+Last verified: 2026-12-25
 
 ## What this is for
 
@@ -144,7 +144,7 @@ progress on it, which nobody else sees and which every account keeps
 separately: collected and the amount collected on 裝備 Gear, 武器 Weapons,
 飾品 Accessories, 道具 Items, 素材 Materials and 收集物 Collectibles, beaten on 敵人 Enemies, done on 支線任務 Side
 Quests, completion on 結局 Endings, and your value on 屬性&配點 Stats & Points. Until you set one it
-reads as its starting value — not collected, to beat, to do — or blank. The status
+reads as its starting value — not collected, to beat, to do, not yet — or blank. The status
 of each song on OP, ED, 插入曲 Insert Song and OST, of each song list on
 音樂狀態 Music Status, and the status on 模組&工具 Mods & Tools, are yours too, but only for accounts
 the music status or mod status feature is turned on for; an account without

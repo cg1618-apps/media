@@ -97,9 +97,10 @@ it("sends a trimmed group, suggested from the groups already used", async () => 
   });
   await user.click(screen.getByRole("button", { name: /add/i }));
   const group = screen.getByPlaceholderText("Group (optional)");
-  const options = within(document.getElementById(group.getAttribute("list")))
-    .getAllByRole("option", { hidden: true })
-    .map((o) => o.value);
+  await user.click(group);
+  const options = within(screen.getByRole("listbox"))
+    .getAllByRole("option")
+    .map((o) => o.textContent);
   expect(options).toEqual(["設定資料"]);
 
   await user.type(screen.getByPlaceholderText("Description (optional)"), "Guide");

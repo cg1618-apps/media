@@ -318,6 +318,37 @@ TAG_FIELDS: dict[str, TagField] = {
 
 TAG_FIELD_KEYS: tuple[str, ...] = tuple(TAG_FIELDS.keys())
 
+# The categories a tag value may be moved between, media entries and all
+# (app/services/domain/option_move.py). A value never crosses two groups. Label
+# is in both the mainstream and the game group because both carry it.
+TAG_MOVE_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("Genre Main", "Genre Sub", "Label"),
+    ("Game Genre", "Game Theme", "Label"),
+    ("H Game Genre", "H Game Theme"),
+    ("H Genre Plot", "H Genre Appearance", "H Genre Relation"),
+)
+
+# {category: tag field} for the movable categories, each of which backs exactly
+# one field.
+TAG_FIELD_FOR_CATEGORY: dict[str, str] = {
+    f.category: f.key
+    for f in TAG_FIELDS.values()
+    if any(f.category in group for group in TAG_MOVE_GROUPS)
+}
+
+
+def tag_move_targets(category: str) -> tuple[str, ...]:
+    """The categories a value of `category` may be moved to, in group order."""
+    return tuple(
+        dict.fromkeys(
+            other
+            for group in TAG_MOVE_GROUPS
+            if category in group
+            for other in group
+            if other != category
+        )
+    )
+
 
 @dataclass(frozen=True)
 class CharacterTagField:

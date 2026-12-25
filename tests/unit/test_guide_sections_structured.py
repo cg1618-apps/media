@@ -189,6 +189,19 @@ def test_stats_carry_four_values_and_only_mine_is_quick_editable():
     assert not _field("stats_and_points", "min_value").quick_edit
 
 
+def test_stat_thresholds_are_named_on_the_page_and_rec_stands_out():
+    named = [f.key for f in ns.section_by_key("stats_and_points").fields if f.view_named]
+    assert named == ["min_value", "rec_value", "softmax_value"]
+    accented = [
+        f.key for f in ns.section_by_key("stats_and_points").fields if f.view_accent
+    ]
+    assert accented == ["rec_value"]
+
+
+def test_an_unmarked_ending_reads_not_yet():
+    assert _field("endings", "completion").default == "not yet"
+
+
 def test_quick_edit_is_used_by_exactly_one_field_in_the_whole_registry():
     # It puts an editor in the READ view, so a section that grows one by
     # accident starts saving on blur where nobody expects it to.

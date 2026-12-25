@@ -1,6 +1,6 @@
 # API: constants, options and aliases
 
-Last verified: 2026-12-16
+Last verified: 2026-12-25
 
 ## Constants — `/api/constants`
 
@@ -112,6 +112,7 @@ Tier 2 open vocabularies (`system_option` / `system_option_scope` /
 | `GET` | `/entity-records` | `manage.options` | System Options' Entities table: one row per record kind, in page order - `[{record, table, role, scopes, count}]`. |
 | `POST`   | `/`            | `manage.catalog` | Add a new option. Body: `SystemOptionCreate` (`{category, value, sort_order, remark, scopes: [...], usages: [...], aliases: [{source, value, media_types}, ...]}`). 400 (`This option already exists.`) if the category already holds the value, ignoring case and surrounding spaces (`uq_system_option_value_normalised`). A value in a common option category (`COMMON_OPTION_SCOPES`, [options/kinds.md](../options/kinds.md#common-option-scopes)) takes its category's scope and the body's `scopes` are ignored. |
 | `PUT` | `/{option_id}` | `manage.catalog` | Update an existing option by UUID `system_id`. Body: `SystemOptionCreate`. |
+| `POST` | `/{option_id}/move` | `manage.catalog` | Move a tag value to another category with its media entries. Body: `{category, preview}`. |
 | `DELETE` | `/{option_id}` | `manage.catalog` | Delete an option by UUID. Cascades its `system_option_scope`, `system_option_alias`, `media_tag` and `character_tag` rows. Not recorded in Data History.                  |
 
 **`GET /entity-records`**
@@ -129,6 +130,13 @@ Tier 2 open vocabularies (`system_option` / `system_option_scope` /
 - A value in a common option category keeps the scope rows it has and the body's `scopes` are ignored; one moved into such a category from another takes the category's scope.
 - 400 (`This exact option already exists.`) when another value of the category is the same, ignoring case and surrounding spaces; the option's own value may be respelled (`Action` → `ACTION`).
 
+- 422 when `category` differs from a movable tag value's own: that is `/move`'s.
+
+**`POST /{option_id}/move`** ([the rules](../systems/credits-and-tags/moving-values.md))
+
+- `preview: true` writes nothing and answers the same shape: `{option, merged, stays, entries, entries_staying, aliases_lost: [{source, value, media_types}]}`. `option` is the one holding the value in the target afterwards; on a preview that merges with nothing, the one being moved.
+- 404 on a missing or hidden value. 422 on a category outside the value's group, on NSFW, 輕微色情 and 擦邊肉番 into or out of Label, and when nothing of the target's types has the value.
+
 **Hidden values.** An option is a shared record
 ([authorization/shared-and-gated.md](../authorization/shared-and-gated.md#shared-records)): both reads leave out a
 value every `media_tag` row of which is on a label-hidden entry, and a value
@@ -138,7 +146,7 @@ cannot see answers `[]`, and a visible value's `scopes` omit such types. `PUT`
 and `DELETE` on a hidden value answer 404, and `PUT` keeps the scope rows the
 editor cannot see.
 
-**Response model:** `SystemOptionResponse` (`{system_id, category, value, sort_order, remark, scopes: [str, ...], usages: [str, ...], aliases: [{source, value, media_types: [str, ...]}, ...], family}`). An alias's `media_types` are the types it is limited to, `[]` for every type; a block has no option and is not among any option's aliases (`GET /api/aliases/blocked` lists them). `family` is read-only and derived, never stored: on a `Game Platform` console it names the console's family (`Nintendo` on `Switch`), and it is null on a family and on every other category - see [Game Platform: families and consoles](../options/game-platforms.md#game-platform-families-and-consoles). A body sending it back is ignored.
+**Response model:** `SystemOptionResponse` (`{system_id, category, value, sort_order, remark, scopes: [str, ...], usages: [str, ...], aliases: [{source, value, media_types: [str, ...]}, ...], family, move_targets: [str, ...]}`). An alias's `media_types` are the types it is limited to, `[]` for every type; a block has no option and is not among any option's aliases (`GET /api/aliases/blocked` lists them). `family` is read-only and derived, never stored: on a `Game Platform` console it names the console's family (`Nintendo` on `Switch`), and it is null on a family and on every other category - see [Game Platform: families and consoles](../options/game-platforms.md#game-platform-families-and-consoles). A body sending it back is ignored. `move_targets`, derived too, is the categories `/move` takes for the value, `[]` when it does not move.
 
 **Validation.** An unknown value in any of the three lists is a 422 naming
 what was expected, and all three drop duplicates (aliases on the

@@ -4,9 +4,9 @@
 // only, episode, text-and-URL link pairs, remark); the not-empty rule the
 // server enforces, including that the prefilled Song Type cannot make a row
 // worth saving; and the two statuses - each song's and the list's own in the
-// header - which are the viewer's own: never in the song's form, marked
-// through `onMark` under the key "status" by a viewer who may mark, and read
-// as tags by anyone else.
+// header - which are the viewer's own: written as the mark "status" by a
+// viewer who may mark, never in the catalogue save, and read as tags by
+// anyone else.
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -21,7 +21,7 @@ const songList = (key, extra = {}) => ({
   kinds: [],
   default_kind: null,
   kind_category: null,
-  statuses: ["Need", "Pending", "Done"],
+  statuses: ["Need", "Pending", "No Full Version", "Done"],
   locator_placeholder: "Episode(s), e.g. ep 3",
   locator_required: false,
   desc_required: false,
@@ -159,12 +159,48 @@ it("offers no Song Type on a list without one, and sends no kind", async () => {
   });
 });
 
-it("asks no status in the song's form: the status is the viewer's own", async () => {
-  renderSection({ canMark: true, onMark: () => {} });
+it("asks no status in the form of a viewer who may not mark", async () => {
+  renderSection({ canMark: false });
 
   await openDraft();
   expect(screen.queryByLabelText("Song status")).not.toBeInTheDocument();
   expect(screen.getByLabelText("Episode")).toBeInTheDocument();
+});
+
+it("passes a new song's status as a mark beside the catalogue save", async () => {
+  const onCreate = vi.fn();
+  renderSection({ onCreate, canMark: true, onMark: () => {} });
+
+  await openDraft();
+  await userEvent.type(screen.getByLabelText("Episode"), "ep 7");
+  await userEvent.selectOptions(screen.getByLabelText("Song status"), "Pending");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(onCreate).toHaveBeenCalledWith(
+    expect.not.objectContaining({ status: expect.anything() }),
+    { status: "Pending" },
+  );
+});
+
+it("does not let a status alone make a song worth saving", async () => {
+  const onCreate = vi.fn();
+  renderSection({ onCreate, canMark: true, onMark: () => {} });
+
+  await openDraft();
+  await userEvent.selectOptions(screen.getByLabelText("Song status"), "Need");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(onCreate).not.toHaveBeenCalled();
+});
+
+it("draws no tag for the default Song Type, and one for any other", () => {
+  renderSection({
+    notes: [
+      { system_id: "n1", title: "A", kind: "normal", links: [] },
+      { system_id: "n2", title: "B", kind: "different version", links: [] },
+    ],
+  });
+  expect(screen.queryByText("normal")).not.toBeInTheDocument();
+  expect(screen.getByText("different version")).toBeInTheDocument();
 });
 
 it("saves a song that carries only an episode", async () => {
@@ -262,23 +298,52 @@ it("gives a catalogue writer who may not mark the list status as a tag", () => {
   expect(screen.getByText("Need")).toBeInTheDocument();
 });
 
-it("marks a song's own status, and clears it with the blank option", async () => {
+const song = (status) => [{ system_id: "n1", title: "紅蓮華", status, links: [] }];
+
+it.each(["Need", "Pending"])("marks a song on %s Done with one click", async (status) => {
   const onMark = vi.fn();
   const onUpdate = vi.fn();
-  renderSection({
-    canWrite: false,
-    canMark: true,
-    onMark,
-    onUpdate,
-    notes: [{ system_id: "n1", title: "紅蓮華", status: "Need", links: [] }],
-  });
+  renderSection({ canWrite: false, canMark: true, onMark, onUpdate, notes: song(status) });
 
-  const select = screen.getByLabelText("紅蓮華 status");
-  expect(select).toHaveValue("Need");
-  await userEvent.selectOptions(select, "Done");
-  expect(onMark).toHaveBeenLastCalledWith("n1", { status: "Done" });
-  await userEvent.selectOptions(select, "");
-  expect(onMark).toHaveBeenLastCalledWith("n1", { status: null });
+  await userEvent.click(screen.getByRole("button", { name: `紅蓮華 status: ${status}` }));
+  expect(onMark).toHaveBeenCalledWith("n1", { status: "Done" });
+  expect(onUpdate).not.toHaveBeenCalled();
+});
+
+it.each(["No Full Version", "Done"])("reads a song on %s as a tag, not a button", (status) => {
+  renderSection({ canMark: true, onMark: vi.fn(), notes: song(status) });
+  expect(screen.queryByRole("button", { name: /^紅蓮華 status/ })).not.toBeInTheDocument();
+  expect(screen.getAllByText(status).some((el) => el.tagName === "SPAN")).toBe(true);
+});
+
+it("draws nothing for a song with no status", () => {
+  renderSection({ canMark: true, onMark: vi.fn(), notes: song(null) });
+  expect(screen.queryByText("Status…")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^紅蓮華 status/ })).not.toBeInTheDocument();
+});
+
+it("passes an edited status as a mark, and null when it is cleared", async () => {
+  const onUpdate = vi.fn();
+  renderSection({ canMark: true, onMark: vi.fn(), onUpdate, notes: song("Done") });
+
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  expect(screen.getByLabelText("Song status")).toHaveValue("Done");
+  await userEvent.selectOptions(screen.getByLabelText("Song status"), "");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(onUpdate).toHaveBeenCalledWith("n1", expect.any(Object), { status: null });
+});
+
+it("lets a viewer who may only mark edit a song's status and nothing else", async () => {
+  const onMark = vi.fn();
+  const onUpdate = vi.fn();
+  renderSection({ canWrite: false, canMark: true, onMark, onUpdate, notes: song(null) });
+
+  expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  expect(screen.queryByLabelText("Episode")).not.toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByLabelText("Song status"), "No Full Version");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(onMark).toHaveBeenCalledWith("n1", { status: "No Full Version" });
   expect(onUpdate).not.toHaveBeenCalled();
 });
 
@@ -287,7 +352,7 @@ it("shows a song's status as a tag to a viewer who may not mark", () => {
     canMark: false,
     notes: [{ system_id: "n1", title: "紅蓮華", status: "Pending", links: [] }],
   });
-  expect(screen.queryByLabelText("紅蓮華 status")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^紅蓮華 status/ })).not.toBeInTheDocument();
   expect(screen.getByText("Pending")).toBeInTheDocument();
 });
 

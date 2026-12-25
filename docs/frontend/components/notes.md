@@ -1,6 +1,6 @@
 # Components: notes
 
-Last verified: 2026-12-24
+Last verified: 2026-12-25
 
 What each piece of the notes page is for, and what is surprising about using
 it. The sections, their rules and the page's behaviour are in
@@ -164,12 +164,18 @@ in `linkPairValues.js` - not `linkPairs.js`, which Windows would resolve for
 All four song lists (OP, ED, 插入曲, OST); the rows and both statuses are in
 [Music](../../systems/notes/section-components.md#music).
 
-- Song Type is on OP and ED only, starting on `default_kind`.
+- Song Type is on OP and ED only, starting on `default_kind`. A song on that
+  default draws no Song Type tag.
 - Save stays inert on a row carrying nothing but its prefilled type: the
   server's rule, mirrored.
-- The **song's status** is on the row and the **list's status** in the card
-  header (`SectionCard`'s `actions`), never in the form: a compact select for a
-  viewer who may mark, a tag for anyone else. A blank song status clears it.
+- The **song's status** is on the row. For a viewer who may mark, "Need" and
+  "Pending" are a button that makes the song "Done". Every other status, and
+  every status for anyone else, is a tag; a blank one draws nothing.
+- A viewer who may mark picks any song status in the song's form, where blank
+  clears it. It is passed as the mark beside the catalogue save. One who may
+  mark but not write the song gets an Edit that holds the status alone.
+- The **list's status** is in the card header (`SectionCard`'s `actions`): a
+  compact select for a viewer who may mark, a tag for anyone else.
 - The list's status is the mark on the `music_status` row whose `kind` is the
   section's key, handed in as `typeStatusNote`. A list with no such row reads
   `type_status_default` as a tag, since there is nothing to mark.
@@ -204,6 +210,8 @@ It serves every `structured` section: most of the game guide cards, the 劇情�
   (`shownFor`). A `view_hidden` field is never drawn on the read view.
 - A field with `view_labels` is read only while it holds one of the values
   named, as that label, at the right end of the row's line.
+- A tag draws its bare value. A field with `view_named` starts with its label
+  ("Min 19"), and one with `view_accent` is in brand ink (屬性&配點's Rec).
 - A free-text `select` naming an `option_category` is a `SuggestInput`.
 - A `names` field is a `NamesInput`, suggesting `nameSuggestions`, or the names
   of the owner's rows in a `suggest_from` section.
@@ -239,14 +247,15 @@ the owner's design:
 - For a viewer who may mark, a closed select (a blank option clears it) saving
   on change, or a short text input saving on blur, each sending only its own
   key. For anyone else, a tag.
-- Three statuses are buttons that flip instead (`STATUS_TOGGLES`): `collected`
-  between "not collected" and "collected", 敵人's `beaten` between "to beat" and
-  "beaten", and 結局 Endings' `status` between "not yet" and "reached". The last
-  is told from other sections' `status` by offering those two. Any other value
-  reads as a tag for everyone and is changed in the edit form.
-- Those three are in brand ink, button or tag, on "collected", "enough
-  collected", "fully collected", "beaten", "cheesed" and "reached", and muted
-  otherwise. An "inapplicable" `collected` draws nothing.
+- Four statuses are buttons instead (`STATUS_TOGGLES`). Two flip both ways:
+  `collected` between "not collected" and "collected", and 敵人's `beaten`
+  between "to beat" and "beaten". Two go forward only: 支線任務's `done` from "to
+  do" or "in progress" to "done", and 結局's `completion` from "not yet" to
+  "reached". Any other value reads as a tag for everyone and is changed in the
+  edit form.
+- Those four are in brand ink, button or tag, on "collected", "enough
+  collected", "fully collected", "beaten", "cheesed", "done" and "reached", and
+  muted otherwise. An "inapplicable" `collected` draws nothing.
 - A personal textarea (角色 and 敵人's My Remark) is drawn under the row's
   bodies by `PersonalRemark`, its line breaks kept, and nothing when blank. It
   is written in the edit form only.
