@@ -228,6 +228,7 @@ describe("HGame detail page", () => {
         studio: "Aitch Soft",
         release_status: "Released",
         sound_effect: ["Moans"],
+        price_original_jp: "2200",
         ownership: "Owned",
       },
       []
@@ -250,6 +251,10 @@ describe("HGame detail page", () => {
     expect(production.getByText("Aitch Soft")).toBeInTheDocument();
     expect(production.getByText("Released")).toBeInTheDocument();
 
+    expect(production.getByText("JPY 2200")).toBeInTheDocument();
+
+    const both = await card("Library & Copies");
+    expect(both.getByRole("heading", { name: "Library" })).toBeInTheDocument();
     expect((await card("Library")).getByText("Owned")).toBeInTheDocument();
   });
 
@@ -278,27 +283,27 @@ describe("HGame detail page", () => {
     ]);
   });
 
-  it("shows the recorded time-to-beat figures on a Time to Beat card", async () => {
+  it("shows the recorded time-to-beat figures on Information", async () => {
     mockFetch(
       { ...ENTRY, hltb_main: null, hltb_main_extra: 12, hltb_completionist: 20.5 },
       []
     );
     mount();
 
-    const ttb = within(
-      (await screen.findByRole("heading", { name: "Time to Beat" })).closest("section")
+    const info = within(
+      (await screen.findByRole("heading", { name: "Information" })).closest("section")
     );
-    expect(ttb.queryByText("Main")).toBeNull();
-    expect(ttb.getByText("Main + Extra")).toBeInTheDocument();
-    expect(ttb.getByText("12 h")).toBeInTheDocument();
-    expect(ttb.getByText("Completionist")).toBeInTheDocument();
-    expect(ttb.getByText("20.5 h")).toBeInTheDocument();
+    expect(info.queryByText("Time to Beat (Main)")).toBeNull();
+    expect(info.getByText("Time to Beat (Main + Extra)")).toBeInTheDocument();
+    expect(info.getByText("12 h")).toBeInTheDocument();
+    expect(info.getByText("Time to Beat (Completionist)")).toBeInTheDocument();
+    expect(info.getByText("20.5 h")).toBeInTheDocument();
   });
 
-  it("leaves the Time to Beat card out when no figure is recorded", async () => {
+  it("leaves the time-to-beat row out when no figure is recorded", async () => {
     mockFetch(ENTRY, []);
     mount();
     await screen.findByRole("heading", { name: "Aitch Game" });
-    expect(screen.queryByRole("heading", { name: "Time to Beat" })).toBeNull();
+    expect(screen.queryByText(/Time to Beat/)).toBeNull();
   });
 });

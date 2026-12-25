@@ -102,10 +102,7 @@ describe("H-Game detail page - table of contents", () => {
         "Genres",
         "Presentation",
         "Production & Release",
-        "Time to Beat",
-        "Prices",
-        "Library",
-        "Copies",
+        "Library & Copies",
       ]),
     );
   });

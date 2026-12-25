@@ -337,7 +337,7 @@ describe("Game detail page — Replace", () => {
   // The vocabularies are media_tag rows the API returns as comma-joined
   // strings. Genre, theme and label have a card of their own; the modes stay
   // in Information beside Platform, since they say what kind of game it is.
-  it("splits the game's facts across Information, Genres, Production & Release, Reception and Library", async () => {
+  it("splits the game's facts across Information, Genres, Production & Release and Library", async () => {
     mockFetch({
       isAdmin: false,
       game: {
@@ -352,6 +352,7 @@ describe("Game detail page — Replace", () => {
         release_status: "Released",
         current_patch: "1.12",
         metacritic_score: 96,
+        price_original_us: "59.99",
         ownership: "Owned",
         steam_progress_sync: true,
       },
@@ -387,7 +388,14 @@ describe("Game detail page — Replace", () => {
     expect(production.getByText("Released")).toBeInTheDocument();
     expect(production.getByText("1.12")).toBeInTheDocument();
 
-    expect((await card("Reception")).getByText("96 / 100")).toBeInTheDocument();
+    expect(production.getByText("USD 59.99")).toBeInTheDocument();
+    expect(info.getByText("96 / 100")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Reception" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Prices" })).toBeNull();
+
+    // Library and Copies are the two parts of one card.
+    const both = await card("Library & Copies");
+    expect(both.getByRole("heading", { name: "Library" })).toBeInTheDocument();
 
     const library = await card("Library");
     expect(library.getByText("Owned")).toBeInTheDocument();
@@ -412,31 +420,33 @@ describe("Game detail page — Replace", () => {
     expect(library.queryByText("Steam Progress Sync")).toBeNull();
   });
 
-  // The three IGDB time-to-beat figures, in hours. Only the ones recorded get
-  // a row; with none recorded the card is left out.
-  it("shows the recorded time-to-beat figures on a Time to Beat card", async () => {
+  // The three HowLongToBeat figures, in hours, above the Metacritic scores.
+  // Only the ones recorded get a field; with none recorded the row is left out.
+  it("shows the recorded time-to-beat figures on Information, above Metacritic", async () => {
     mockFetch({
       isAdmin: false,
       game: { ...GAME, hltb_main: 45, hltb_main_extra: 72.5, hltb_completionist: null },
     });
     mount();
 
-    const ttb = within(
-      (await screen.findByRole("heading", { name: "Time to Beat" })).closest("section"),
+    const section = (await screen.findByRole("heading", { name: "Information" })).closest("section");
+    const info = within(section);
+    expect(info.getByText("Time to Beat (Main)")).toBeInTheDocument();
+    expect(info.getByText("45 h")).toBeInTheDocument();
+    expect(info.getByText("Time to Beat (Main + Extra)")).toBeInTheDocument();
+    expect(info.getByText("72.5 h")).toBeInTheDocument();
+    expect(info.queryByText("Time to Beat (Completionist)")).toBeNull();
+    expect(section.textContent.indexOf("Time to Beat")).toBeLessThan(
+      section.textContent.indexOf("Metacritic"),
     );
-    expect(ttb.getByText("Main")).toBeInTheDocument();
-    expect(ttb.getByText("45 h")).toBeInTheDocument();
-    expect(ttb.getByText("Main + Extra")).toBeInTheDocument();
-    expect(ttb.getByText("72.5 h")).toBeInTheDocument();
-    expect(ttb.queryByText("Completionist")).toBeNull();
   });
 
-  it("leaves the Time to Beat card out when no figure is recorded", async () => {
+  it("leaves the time-to-beat row out when no figure is recorded", async () => {
     mockFetch({ isAdmin: false });
     mount();
 
     await screen.findByRole("heading", { name: "Test Game" });
-    expect(screen.queryByRole("heading", { name: "Time to Beat" })).toBeNull();
+    expect(screen.queryByText(/Time to Beat/)).toBeNull();
   });
 });
 

@@ -8,9 +8,9 @@ export function hours(value) {
 }
 
 const TIME_TO_BEAT = [
-  ["Main", "hltb_main"],
-  ["Main + Extra", "hltb_main_extra"],
-  ["Completionist", "hltb_completionist"],
+  ["Time to Beat (Main)", "hltb_main"],
+  ["Time to Beat (Main + Extra)", "hltb_main_extra"],
+  ["Time to Beat (Completionist)", "hltb_completionist"],
 ];
 
 /**

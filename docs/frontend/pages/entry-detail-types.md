@@ -1,6 +1,6 @@
 # Detail pages: per type
 
-Last verified: 2026-12-16
+Last verified: 2026-12-25
 
 What all twelve pages share is in [Detail pages: layout](entry-detail.md).
 
@@ -46,22 +46,26 @@ chapter rows with a key, a CN/EN name and, on an arc, a chapter count.
 
 `pages/detail/Game.jsx`. No `RelationsSection` and no `ScoreBlock`.
 
-- **Information** holds only what the game *is*: Type, Main / Remake
+- **Information** holds what the game *is*: Type, Main / Remake
   (`is_main`), Base Game (a link to `/game/{base_game_id}`, only when set),
-  Platform, Mode, Combat Mode. Exclusive Source is on the Sources card, in a
+  Platform, Mode, Combat Mode, then how long it is and how it was received:
+  - HowLongToBeat's Main, Main + Extra and Completionist (`hltb_main`,
+    `hltb_main_extra`, `hltb_completionist`) in hours. Only the recorded
+    figures get a field, and with none the row is left out.
+  - Metacritic and Metacritic User, each with its own denominator
+    (`96 / 100`, `8.6 / 10`); a missing score shows a dash, never a zero. It is
+    the public verdict; the viewer's own is the stamp on the cover.
+
+  Exclusive Source is on the Sources card, in a
   section above Where to Play.
 - **Production & Release**: Developer, 發行商, Director, Composer, Release
-  Status, Release Date, Current Patch. Always shown, with a dash for an empty
+  Status, Release Date, Current Patch, and the MSRP in USD / JPY / TWD. Always shown, with a dash for an empty
   field.
 - **Genres**: Genre, Theme and Label, a row each. Label is the vocabulary
   anime shows.
-- **Reception**: Metacritic and Metacritic User, each with its own
-  denominator (`96 / 100`, `8.6 / 10`); a missing score shows a dash, never a
-  zero. It is the public verdict; the viewer's own is the stamp on the cover.
-- **Time to Beat**: HowLongToBeat's Main, Main + Extra and Completionist
-  (`hltb_main`, `hltb_main_extra`, `hltb_completionist`) in hours. Only the
-  recorded figures get a field, and with none the card is left out.
-- **Library**: Ownership (server-derived), Copies (a count), and Steam
+- **Library & Copies**: one slip holding the **Library** card and, under it, the
+  [Copies slip](#the-copies-slip) (`GameLibrarySection`, shared with H-Game).
+  Library has Ownership (server-derived), Copies (a count), and Steam
   Progress Sync, only when set: whether Steam may write this entry's progress.
   That is a fact about the source rather than an answer about a playthrough,
   so it sits with the copies, while playing status and the four completion
@@ -73,8 +77,6 @@ chapter rows with a key, a CN/EN name and, on an arc, a chapter count.
   than "never measured". The cover carries a rule of `hours_played` over the
   same estimate.
 - **分歧 Choices** card: see [Choices](#the-分歧-choices-card).
-- **Prices**: MSRP in USD / JPY / TWD.
-- **Copies** slip: see [below](#the-copies-slip).
 - **Sources**: the IGDB link under Where to Look Up; the Steam link under Where
   to Play, since a Steam store page is a storefront rather than a reference
   database; the game's `guide` rows under Guides and Notes.
@@ -150,19 +152,18 @@ UI**: the ordinary group grips, pending the owner's design
 
 `pages/detail/HGame.jsx`, routed the same way. It is Game's page for what
 `h_game` holds: the tracker with Play Next, its platform group picker and To
-Replay, the Progress and Todo slip, the 分歧 Choices card, the Prices card and
-the Copies slip with its Edit. **Autofill & update** asks DLsite, then Game's
+Replay, the Progress and Todo slip, the 分歧 Choices card, and Library &
+Copies with its Edit. **Autofill & update** asks DLsite, then Game's
 IGDB and Steam. What differs:
 
 | | |
 |---|---|
 | Completion block | Completion Level, All Endings, **All CG** - the work's, an editor's through the catalogue PATCH - and **usefulness**, the viewer's own, drawn for `self.list`. No All Achievements or All Collected |
 | Progress | `HGameProgress`: the main-story estimate and achievements - there is no playtime, so the cover's progress rule is achievements earned against the total |
-| Information card | Type, Main / Remake (`is_main`), Base Game (an h-game), Series Number, Play Style, Platform, Language. A multi-choice list reads "None" when it is `[]` and a dash when it is `null` |
+| Information card | Type, Main / Remake (`is_main`), Base Game (an h-game), Series Number, Play Style, Platform, Language, and the time-to-beat row as on Game. A multi-choice list reads "None" when it is `[]` and a dash when it is `null` |
 | Genres card | Genre, Theme, Genre Plot, Genre Appearance and Genre Relation, a row each; no Label |
 | Presentation card | Art Style, H 演出 Art Style, H 演出形式, Dialogue Audio, Sound Effect — how it looks and sounds |
-| Production & Release card | Developer, Release Status / Date, Current Patch — always shown |
-| Time to Beat, Library cards | as on Game |
+| Production & Release card | Developer, Release Status / Date, Current Patch, the MSRP per region — always shown |
 | Sources | as Game's, with the two DLsite links under Where to Play too |
 | Notes | every game section, plus **亮點 Highlights** |
 

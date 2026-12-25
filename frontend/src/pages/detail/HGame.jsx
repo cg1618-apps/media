@@ -24,7 +24,6 @@ import MarkCompletedButton from "../../components/tracker/MarkCompletedButton";
 import AdminActions from "../../components/layout/AdminActions";
 import ContentLabelChips from "../../components/info/ContentLabelChips";
 import InfoCard from "../../components/info/InfoCard";
-import TimeToBeatCard from "../../components/info/TimeToBeatCard";
 import NamingCard from "../../components/info/NamingCard";
 import SourcesCard from "../../components/info/SourcesCard";
 import { studioValue } from "../../components/info/StudioLinks";
@@ -53,12 +52,12 @@ import { useMediaList } from "../../hooks/useMediaList";
 import { useToast } from "../../hooks/useToast";
 import { useOwnTrackerSave } from "../../hooks/useOwnTrackerSave";
 import { choicesPath, entityPath } from "../../lib/entityPath";
-import { hours } from "../../lib/gameHours";
+import { hours, timeToBeatFields } from "../../lib/gameHours";
 import { FALLBACK_SVG, getCoverUrl, getDisplayName } from "../../utils/media";
 import ChoiceGraphCard from "../../components/game-choices/ChoiceGraphCard";
 import { NotesProvider } from "../notes/NotesContext";
 import { NotesBlocks, NotesGroup } from "../notes/NotesTemplate";
-import { GameCopiesSection, yesNo } from "./Game";
+import { GameLibrarySection } from "./Game";
 import LazyImage from "../../components/ui/LazyImage";
 import { focusStyle } from "../../lib/covers";
 import { useViewScope } from "../../hooks/useViewScope";
@@ -257,7 +256,7 @@ export default function HGame() {
   // The cover rule shows achievements: with no playtime recorded, it is the
   // one progress figure an h-game has.
   const ach = achievements(hGame);
-
+  const timeToBeat = timeToBeatFields(hGame);
 
   const num = (v) => (v != null ? String(v) : null);
 
@@ -522,6 +521,8 @@ export default function HGame() {
                       { label: "Platform", value: choiceText(hGame.platform) },
                       { label: "Language", value: hGame.language_availability },
                     ],
+                    // Only the recorded figures, and no row when there are none.
+                    ...(timeToBeat.length ? [timeToBeat] : []),
                   ]}
                 />
               </TocSection>
@@ -563,16 +564,6 @@ export default function HGame() {
                       { label: "Release Date", value: hGame.release_date },
                       { label: "Current Patch", value: hGame.current_patch },
                     ],
-                  ]}
-                />
-              </TocSection>
-              <TocSection id="time-to-beat" label="Time to Beat">
-                <TimeToBeatCard entry={hGame} />
-              </TocSection>
-              <TocSection id="prices" label="Prices">
-                <InfoCard
-                  title="Prices"
-                  fields={[
                     [
                       { label: "MSRP (US)", value: money(hGame.price_original_us, "USD") },
                       { label: "MSRP (JP)", value: money(hGame.price_original_jp, "JPY") },
@@ -581,32 +572,10 @@ export default function HGame() {
                   ]}
                 />
               </TocSection>
-              <TocSection id="library" label="Library">
-                <InfoCard
-                  title="Library"
-                  fields={[
-                    [
-                      // Derived from the copy rows server-side, never stored.
-                      { label: "Ownership", value: hGame.ownership },
-                      {
-                        label: "Copies",
-                        value: hGame.copies?.length ? String(hGame.copies.length) : null,
-                      },
-                    ],
-                    { label: "Steam Progress Sync", value: yesNo(hGame.steam_progress_sync) },
-                  ]}
-                />
+              <TocSection id="library" label="Library & Copies">
+                <GameLibrarySection entry={hGame} canEdit={ownData} ownerType="h-game" />
               </TocSection>
             </div>
-
-            <TocSection id="copies" label="Copies">
-              <GameCopiesSection
-                copies={hGame.copies}
-                canEdit={ownData}
-                ownerType="h-game"
-                mediaId={hGame.system_id}
-              />
-            </TocSection>
 
             <NotesBlocks
               // Rendered in the Progress slip at the top instead.
