@@ -10,9 +10,12 @@
 // `typeStatusNote`; every anime is created with its four rows.
 //
 // Both statuses are the VIEWER's own (`personal_status`): the server reads the
-// viewer's mark into the row's `status`, and they are written through
-// `onMark` with the key "status" by a viewer who may mark (`canMark`), never
-// through the song's form or a catalogue write. A list with no status row
+// viewer's mark into the row's `status`, and they are written as the mark
+// "status" by a viewer who may mark (`canMark`), never as part of a catalogue
+// write. A song on Need or Pending is made Done by a button on its row; every
+// other status is chosen in the song's form, which passes it beside the
+// catalogue save. A viewer who may mark but not write the song edits its
+// status alone. A list with no status row
 // reads as the registry default and cannot be marked until it has one. A
 // viewer without the music_status feature is sent no vocabulary, so it sees
 // neither.
@@ -38,6 +41,7 @@ import {
   ShowAllToggle,
   brandTagCls,
   DraftPopup,
+  SUGGEST_ROWS,
   inputCls,
   rowCls,
   tagCls,
@@ -52,6 +56,7 @@ const empty = (section) => ({
   locator: "",
   links: [],
   content: "",
+  status: "",
 });
 
 const fromNote = (n, section) => ({
@@ -60,6 +65,7 @@ const fromNote = (n, section) => ({
   locator: n.locator || "",
   links: pairsFromLinks(n.links),
   content: n.content || "",
+  status: n.status || "",
 });
 
 // Blanks go out as null so a PATCH clears the column rather than storing "".
@@ -115,18 +121,39 @@ function TypeStatus({ section, note, canMark, onMark }) {
   );
 }
 
-// One song's status, the viewer's own, on its row: a select for a viewer who
-// may mark (blank clears it), a tag for anyone else. Provisional UI.
-function SongStatus({ section, note, canMark, onMark }) {
-  if (!canMark || !section.statuses?.length) {
-    return note.status ? <span className={brandTagCls}>{note.status}</span> : null;
+// The song statuses one click makes Done.
+const WAITING = ["Need", "Pending"];
+
+// One song's status, the viewer's own, on its row: a button to Done while it
+// is waiting, for a viewer who may mark; otherwise a tag, and nothing when
+// blank. Provisional UI.
+function SongStatus({ note, canMark, onMark }) {
+  const { status } = note;
+  if (!status) return null;
+  if (!canMark || !WAITING.includes(status)) {
+    return <span className={brandTagCls}>{status}</span>;
   }
   return (
+    <button
+      type="button"
+      aria-label={`${note.title || "Song"} status: ${status}`}
+      title="Mark Done"
+      onClick={() => onMark(note.system_id, { status: "Done" })}
+      className={`${tagCls} hover:text-brand hover:border-brand`}
+    >
+      {status}
+    </button>
+  );
+}
+
+// The viewer's own status, in the song's form; blank clears it.
+function SongStatusSelect({ section, val, setVal }) {
+  return (
     <select
-      value={note.status || ""}
-      onChange={(e) => onMark(note.system_id, { status: e.target.value || null })}
-      aria-label={`${note.title || "Song"} status`}
-      className={statusSelectCls}
+      value={val.status}
+      onChange={(e) => setVal({ ...val, status: e.target.value })}
+      aria-label="Song status"
+      className={inputCls}
     >
       <option value="">Status…</option>
       {section.statuses.map((s) => (
@@ -138,7 +165,7 @@ function SongStatus({ section, note, canMark, onMark }) {
   );
 }
 
-function MusicTrackForm({ val, setVal, section, optionValues }) {
+function MusicTrackForm({ val, setVal, section, optionValues, withStatus }) {
   const kindOptions = optionValues?.[section.kind_category] || [];
   const textOptions = section.link_text_category
     ? optionValues?.[section.link_text_category] || []
@@ -157,6 +184,7 @@ function MusicTrackForm({ val, setVal, section, optionValues }) {
             value={val.kind}
             onChange={(kind) => setVal({ ...val, kind })}
             options={kindOptions}
+            visibleRows={SUGGEST_ROWS}
             placeholder="Song type"
             aria-label="Song type"
             className={inputCls}
@@ -181,6 +209,7 @@ function MusicTrackForm({ val, setVal, section, optionValues }) {
         placeholder="Remark (optional)"
         className={inputCls}
       />
+      {withStatus && <SongStatusSelect section={section} val={val} setVal={setVal} />}
     </div>
   );
 }
@@ -210,16 +239,26 @@ export default function MusicTrackSection({
   // section (`music_status`) and is never one of these rows.
   const reorder = useRowReorder({ section, notes, canWrite, onReorder, reordering, cap });
 
+  const marksSongs = canMark && Boolean(section.statuses?.length);
+
   const commit = () => {
     if (invalid(draft)) return;
-    onCreate({ section: section.key, ...toFields(draft, section) });
+    const payload = { section: section.key, ...toFields(draft, section) };
+    if (marksSongs && draft.status) onCreate(payload, { status: draft.status });
+    else onCreate(payload);
     setDraft(empty(section));
     setAdding(false);
   };
 
   const saveEdit = () => {
-    if (invalid(editVal)) return;
-    onUpdate(editId, toFields(editVal, section));
+    if (canWrite && invalid(editVal)) return;
+    const was = notes.find((n) => n.system_id === editId)?.status || "";
+    const marks =
+      marksSongs && editVal.status !== was ? { status: editVal.status || null } : null;
+    if (!canWrite) {
+      if (marks) onMark(editId, marks);
+    } else if (marks) onUpdate(editId, toFields(editVal, section), marks);
+    else onUpdate(editId, toFields(editVal, section));
     setEditId(null);
   };
 
@@ -249,12 +288,17 @@ export default function MusicTrackSection({
           <ReorderRow key={n.system_id} reorder={reorder} id={n.system_id} className={rowCls}>
             {editId === n.system_id ? (
               <div>
-                <MusicTrackForm
-                  val={editVal}
-                  setVal={setEditVal}
-                  section={section}
-                  optionValues={optionValues}
-                />
+                {canWrite ? (
+                  <MusicTrackForm
+                    val={editVal}
+                    setVal={setEditVal}
+                    section={section}
+                    optionValues={optionValues}
+                    withStatus={marksSongs}
+                  />
+                ) : (
+                  <SongStatusSelect section={section} val={editVal} setVal={setEditVal} />
+                )}
                 <SaveCancel onSave={saveEdit} onCancel={() => setEditId(null)} />
               </div>
             ) : (
@@ -264,13 +308,11 @@ export default function MusicTrackSection({
                   <div className="flex items-center gap-2 flex-wrap">
                     {n.locator && <span className={tagCls}>{n.locator}</span>}
                     {n.title && <span className="text-sm font-semibold text-text">{n.title}</span>}
-                    {n.kind && <span className={tagCls}>{n.kind}</span>}
-                    <SongStatus
-                      section={section}
-                      note={n}
-                      canMark={canMark}
-                      onMark={onMark}
-                    />
+                    {/* The default Song Type is the usual cut and says nothing. */}
+                    {n.kind && n.kind !== section.default_kind && (
+                      <span className={tagCls}>{n.kind}</span>
+                    )}
+                    <SongStatus note={n} canMark={canMark} onMark={onMark} />
                   </div>
                   {n.content && (
                     <p className="text-sm text-text whitespace-pre-wrap">{n.content}</p>
@@ -279,6 +321,7 @@ export default function MusicTrackSection({
                 </div>
                 <ItemActions
                   canWrite={canWrite}
+                  canEdit={canWrite || marksSongs}
                   onEdit={() => {
                     setEditId(n.system_id);
                     setEditVal(fromNote(n, section));
@@ -304,6 +347,7 @@ export default function MusicTrackSection({
             setVal={setDraft}
             section={section}
             optionValues={optionValues}
+            withStatus={marksSongs}
           />
           <SaveCancel
             onSave={commit}

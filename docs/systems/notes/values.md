@@ -1,6 +1,6 @@
 # Notes: suggestions, marks, mixed sections and validation
 
-Last verified: 2026-12-24
+Last verified: 2026-12-25
 
 ## Suggestion categories
 
@@ -74,7 +74,7 @@ The registry says which (`personal_values(section)` in
 | 敵人 `enemies` | `beaten` | `status` | `to beat` | — | yes, every row |
 | 角色 `characters_guide`, 敵人 `enemies` | `my_remark` (multi-line) | `fields.my_remark` | absent | — | no |
 | 支線任務 `side_quests` | `done` | `status` | `to do` | — | yes, every row |
-| 結局 `endings` | `completion` | `status` | null | — | no |
+| 結局 `endings` | `completion` | `status` | `not yet` | — | no |
 | 屬性&配點 `stats_and_points` | `my_value` | `fields.my_value` | absent | — | no |
 | 模組&工具 `mods_and_tools` | `status` | `status` | null | `mod_status` | no |
 | `op`, `ed`, `insert_songs`, `ost` | `status` | `status` | null | `music_status` | no |

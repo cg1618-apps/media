@@ -3,7 +3,7 @@
 // op_ed_changes and every structured links field). The rules are in
 // linkPairValues.js.
 import SuggestInput from "../../../components/forms/SuggestInput";
-import { LinkPill, inputCls } from "./ui";
+import { LinkPill, SUGGEST_ROWS, inputCls } from "./ui";
 import { pairLabel, pairsFromLinks } from "./linkPairValues";
 
 // A repeatable row of optional title + URL. `textOptions` turns the title
@@ -26,6 +26,7 @@ export function LinkPairsEditor({ pairs, onChange, textOptions }) {
               value={pair.text}
               onChange={(v) => setPair(i, { text: v })}
               options={textOptions}
+              visibleRows={SUGGEST_ROWS}
               placeholder="Link Title (optional)"
               aria-label="Link text"
               className={inputCls}

@@ -1,6 +1,6 @@
 # Notes: shapes and structured sections
 
-Last verified: 2026-12-24
+Last verified: 2026-12-25
 
 ## Shapes
 
@@ -41,6 +41,7 @@ A shape names which columns a section uses. Declared as constants at the top of 
 | `shown_when` | `(field key, value)`: the field is drawn only while that field of the same row holds that value. See [What is drawn when](#what-is-drawn-when). |
 | `view_hidden` | The read view does not draw the field; it only steers others (the item and gear sections' `has_amount`). |
 | `view_labels` | `((value, label), ...)`: the read view draws the field only while it holds one of these values, as that label. See [What is drawn when](#what-is-drawn-when). |
+| `view_named`, `view_accent` | The read view's tag starts with the field's label; it is in brand ink. For 屬性&配點's thresholds, bare numbers otherwise. |
 | `personal`, `granted`, `ng_resets` | The value is each viewer's own. See [Personal values](values.md#personal-values-on-catalogue-rows-note-marks). |
 
 All are served on `NoteFieldOut` (`shown_when` as `{field, value}`, `view_labels` as `{value: label}`).

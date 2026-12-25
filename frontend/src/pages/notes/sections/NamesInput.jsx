@@ -20,7 +20,7 @@ import {
   stepActive,
 } from "../../../components/forms/SuggestList";
 import { isEnterKey, useEnterSubmitGuard } from "../../../hooks/useEnterToAdd";
-import { inputCls, tagCls } from "./ui";
+import { SUGGEST_ROWS, inputCls, tagCls } from "./ui";
 
 import { eyebrowCls } from "../../../components/ui/primitives";
 const MAX_SUGGESTIONS = 8;
@@ -138,7 +138,12 @@ export default function NamesInput({ label, value = [], onChange, suggestions = 
           className={inputCls}
         />
         {showing && (
-          <SuggestList anchorRef={inputRef} id={listId} label={`${label} suggestions`}>
+          <SuggestList
+            anchorRef={inputRef}
+            id={listId}
+            label={`${label} suggestions`}
+            visibleRows={SUGGEST_ROWS}
+          >
             {offered.map((name, index) => (
               <SuggestItem
                 key={name}
