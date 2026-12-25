@@ -1,6 +1,6 @@
 # Credits and tags (people, studios, vocabulary links)
 
-Last verified: 2026-12-16
+Last verified: 2026-12-25
 
 Rules: [R11](../business-logic/R11-people-characters-credits.md), [R8](../business-logic/R08-fixed-choices-and-options.md).
 
@@ -9,6 +9,7 @@ Rules: [R11](../business-logic/R11-people-characters-credits.md), [R8](../busine
 | Page | Holds |
 |---|---|
 | [Credit roles and tag fields](credits-and-tags/vocabulary.md) | `credit_roles.py` |
+| [Moving a tag value](credits-and-tags/moving-values.md) | a value and its media entries go to another category |
 | [Characters and casting](credits-and-tags/characters.md) | castings, character tags, identities, a row and its original |
 | [MAL: a character's link and a cast import](credits-and-tags/mal-import.md) | how a cast is imported |
 | [Entity remarks, photos and logos](credits-and-tags/images-and-remarks.md) | the fallback photo and logo |

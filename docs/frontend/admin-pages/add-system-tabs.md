@@ -1,6 +1,6 @@
 # Add page: system option and alias tabs
 
-Last verified: 2026-12-16
+Last verified: 2026-12-25
 
 The vocabulary itself is in [options.md](../../options.md) and
 [options/system-options.md](../../options/system-options.md); aliases are in
@@ -85,6 +85,17 @@ types the alias is limited to - none chosen reads *every type*.
   aliases means *nothing maps to this*.
 - A row's types are sent as `media_types` only when it is limited
   (`cleanAliases`).
+
+### Moving a tag value
+
+`forms/OptionMove.jsx`, on the Modify editor only, under the read-only
+category: **Move to category** for a value whose option serves `move_targets`,
+nothing for any other. Picking one asks the server for a preview and shows how
+many media entries move, whether the value merges with one already there, what
+stays behind and which aliases are dropped; **Move** does it. The editor then
+reopens on the option in its new category. It moves the saved value, so edits
+not saved yet are not part of it. The rules are in
+[Moving a tag value](../../systems/credits-and-tags/moving-values.md).
 
 ### A category's values on Modify and Delete
 

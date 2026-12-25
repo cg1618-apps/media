@@ -1709,6 +1709,17 @@ export default function Modify() {
     }
   }
 
+  // A value moved to another category (OptionMove): its media entries hold it
+  // in another field now, and it may be another option's row, so every cached
+  // list is stale and the editor reopens on the option that holds it.
+  async function optionMoved(option) {
+    queryClient.invalidateQueries();
+    setSources(await fetchAllSources());
+    setOptCatFilter(option.category);
+    openEditor(option, "options");
+    showToast("success", `Moved to ${option.category}.`);
+  }
+
   async function saveAnimeMovie({ replace }) {
     let franchiseId = amf.franchise_id;
     const groups = await createMissingGroups({
@@ -3200,6 +3211,7 @@ export default function Modify() {
                 setOptUsages={setOptUsages}
                 optAliases={optAliases}
                 setOptAliases={setOptAliases}
+                onMoved={optionMoved}
               />
             )}
           </div>

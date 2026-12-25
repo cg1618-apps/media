@@ -3,6 +3,7 @@ import AliasPicker, {
   categoryHasAliases,
 } from "../../components/forms/AliasPicker";
 import { Field, SectionHeader, inputCls } from "../../components/forms/FormField";
+import OptionMove from "../../components/forms/OptionMove";
 import ScopePicker from "../../components/forms/ScopePicker";
 import UsagePicker, {
   categoryHasUsages,
@@ -20,6 +21,7 @@ export default function OptionsModifyTab({
   setOptUsages,
   optAliases,
   setOptAliases,
+  onMoved,
 }) {
   return (
     <>
@@ -31,6 +33,7 @@ export default function OptionsModifyTab({
           readOnly
         />
       </Field>
+      <OptionMove key={editingItem.system_id} option={editingItem} onMoved={onMoved} />
       <Field label="Option Value" required>
         <input
           className={inputCls}
