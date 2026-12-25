@@ -569,13 +569,31 @@ export function NotesProvider({
     return map;
   }, [bySection]);
 
+  // Every write of a note. The reader is usually far from the top of the page
+  // and a value typed in place has no form to close, so each write says how it
+  // went: `work` runs, then a toast says `done` (a string, or a function of
+  // what `work` answered) or the reason it failed. The rows are re-read either
+  // way: a write of two requests may have saved the first.
+  const save = useCallback(
+    async (work, done) => {
+      try {
+        const result = await work();
+        showToast?.("success", typeof done === "function" ? done(result) : done);
+      } catch (e) {
+        showToast?.("error", String(e.message || e));
+      }
+      await reloadNotes();
+    },
+    [reloadNotes, showToast],
+  );
+
   const handlers = useMemo(
     () => ({
       // `marks` are the viewer's own personal values chosen in the create
       // form (an item's collect status). The row has to exist before a mark
       // can name it, so they follow the create as a second write.
-      onCreate: async (payload, marks) => {
-        try {
+      onCreate: (payload, marks) =>
+        save(async () => {
           const created = await api.createNote({
             owner_type: ownerType,
             owner_id: ownerId,
@@ -584,79 +602,45 @@ export function NotesProvider({
           if (marks && Object.keys(marks).length && created?.system_id) {
             await api.markNote(created.system_id, marks);
           }
-          await reloadNotes();
-        } catch (e) {
-          setError(String(e.message || e));
-        }
-      },
+        }, "Added"),
       // `marks` are the viewer's own personal values an edit form changed;
       // they go through the mark endpoint, never the catalogue PATCH.
-      onUpdate: async (id, payload, marks) => {
-        try {
+      onUpdate: (id, payload, marks) =>
+        save(async () => {
           await api.updateNote(id, payload);
           if (marks && Object.keys(marks).length) await api.markNote(id, marks);
-          await reloadNotes();
-        } catch (e) {
-          setError(String(e.message || e));
-        }
-      },
+        }, "Saved"),
       // A row of a `kind_choice` section switched between personal and
       // public. `payload` is the content the same edit changed, if any,
       // written first so the one reload that follows shows both - the switch
       // moves the row to the end of its new kind, which only the server's
       // order says.
-      onSwitchKind: async (id, personal, payload) => {
-        try {
+      onSwitchKind: (id, personal, payload) =>
+        save(async () => {
           if (payload) await api.updateNote(id, payload);
           await api.switchNoteKind(id, personal);
-          await reloadNotes();
-        } catch (e) {
-          setError(String(e.message || e));
-        }
-      },
+        }, "Saved"),
       // The viewer's own personal values on one catalogue row, through the
       // mark endpoint - never the catalogue PATCH, which ignores them.
-      onMark: async (id, values) => {
-        try {
-          await api.markNote(id, values);
-          await reloadNotes();
-        } catch (e) {
-          setError(String(e.message || e));
-        }
-      },
+      onMark: (id, values) => save(() => api.markNote(id, values), "Saved"),
       // A new cycle of this owner for the viewer: its own collected values on
       // the rows that reset, and every beaten, are cleared.
-      onNgReset: async () => {
-        try {
-          const { cleared } = await api.ngReset(ownerType, ownerId);
-          await reloadNotes();
-          showToast?.("success", `NG reset: ${cleared} cleared`);
-        } catch (e) {
-          showToast?.("error", String(e.message || e));
-        }
-      },
+      onNgReset: () =>
+        save(
+          () => api.ngReset(ownerType, ownerId),
+          ({ cleared }) => `NG reset: ${cleared} cleared`,
+        ),
       // One group of one section renamed, `from` to `to`, in one write - the
       // server renames every row of it the viewer could edit (and, in a
       // `group_by` section, the name in the viewer's own group order).
-      onRenameGroup: async (sectionKey, from, to) => {
-        try {
+      onRenameGroup: (sectionKey, from, to) =>
+        save(async () => {
           await api.renameGroup(ownerType, ownerId, sectionKey, from, to);
-          await reloadNotes();
           if (allSections.find((s) => s.key === sectionKey)?.group_by) {
             queryClient?.invalidateQueries({ queryKey: ["media-item", ownerType] });
           }
-        } catch (e) {
-          setError(String(e.message || e));
-        }
-      },
-      onDelete: async (id) => {
-        try {
-          await api.deleteNote(id);
-          await reloadNotes();
-        } catch (e) {
-          setError(String(e.message || e));
-        }
-      },
+        }, "Group renamed"),
+      onDelete: (id) => save(() => api.deleteNote(id), "Deleted"),
       // Takes every id of the section in its new order - the endpoint refuses
       // anything else. A hierarchical section flattens its tree depth-first,
       // so sort_index ascends in the order the page draws.
@@ -679,19 +663,15 @@ export function NotesProvider({
         setReordering(new Set(reorderingRef.current));
         setNotes((prev) => withSectionOrder(prev, section, orderedIds));
         const kind = personal === undefined ? [] : [personal];
-        try {
-          await api.reorderNotes(ownerType, ownerId, section, orderedIds, ...kind);
-          await reloadNotes();
-        } catch (e) {
-          await reloadNotes();
-          setError(String(e.message || e));
-        } finally {
-          reorderingRef.current.delete(section);
-          setReordering(new Set(reorderingRef.current));
-        }
+        await save(
+          () => api.reorderNotes(ownerType, ownerId, section, orderedIds, ...kind),
+          "Order saved",
+        );
+        reorderingRef.current.delete(section);
+        setReordering(new Set(reorderingRef.current));
       },
     }),
-    [ownerType, ownerId, reloadNotes, showToast, allSections, queryClient],
+    [ownerType, ownerId, save, allSections, queryClient],
   );
 
   // `own`, the section's own card, with the rows its entry's series and
