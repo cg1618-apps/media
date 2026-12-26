@@ -776,7 +776,7 @@ const STATUS_TOGGLES = [
     matches: (f) => f.key === "beaten",
   },
   {
-    flips: { "to do": "done", "in progress": "done" },
+    flips: { "to do": "in progress", "in progress": "done" },
     done: ["done"],
     matches: (f) => f.key === "done",
   },
