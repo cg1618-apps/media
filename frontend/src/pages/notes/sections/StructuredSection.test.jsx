@@ -1023,16 +1023,19 @@ it.each([
   expect(tag.classList.contains("bg-brand")).toBe(brand);
 });
 
-// 支線任務: a quest still open is made done by one click, and never back.
+// 支線任務: a click moves a quest one step on, and never back.
 const QUEST_ROWS = statusSection("done", "Status", [
   "to do", "in progress", "done", "missed", "skip",
 ]);
 
-it.each(["to do", "in progress"])("marks a %s quest done with one click", async (from) => {
+it.each([
+  ["to do", "in progress"],
+  ["in progress", "done"],
+])("moves a quest from %s to %s with one click", async (from, to) => {
   const onMark = vi.fn();
   renderSection({ section: QUEST_ROWS, notes: statusRow(from), canMark: true, onMark });
   await userEvent.click(screen.getByRole("button", { name: `Status: ${from}` }));
-  expect(onMark).toHaveBeenCalledWith("r1", { done: "done" });
+  expect(onMark).toHaveBeenCalledWith("r1", { done: to });
 });
 
 it.each(["done", "missed", "skip"])("reads a %s quest as a tag, not a button", (status) => {

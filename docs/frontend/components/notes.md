@@ -1,6 +1,6 @@
 # Components: notes
 
-Last verified: 2026-12-25
+Last verified: 2026-12-26
 
 What each piece of the notes page is for, and what is surprising about using
 it. The sections, their rules and the page's behaviour are in
@@ -252,9 +252,9 @@ the owner's design:
   key. For anyone else, a tag.
 - Four statuses are buttons instead (`STATUS_TOGGLES`). Two flip both ways:
   `collected` between "not collected" and "collected", and 敵人's `beaten`
-  between "to beat" and "beaten". Two go forward only: 支線任務's `done` from "to
-  do" or "in progress" to "done", and 結局's `completion` from "not yet" to
-  "reached". Any other value reads as a tag for everyone and is changed in the
+  between "to beat" and "beaten". Two go forward only: 支線任務's `done` one step
+  at a time, "to do" to "in progress" to "done", and 結局's `completion` from
+  "not yet" to "reached". Any other value reads as a tag for everyone and is changed in the
   edit form.
 - Those four are brand tags, button or tag, on "collected", "enough
   collected", "fully collected", "beaten", "cheesed", "done" and "reached", and
