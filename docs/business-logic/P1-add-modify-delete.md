@@ -38,6 +38,9 @@
 
 1. Cast check (types with a cast): a cast row with no identity picked → refused
 2. Exclusive-source check (Anime, Anime Movie): platform must be a Main Source marked Available
+    - Picking the exclusive source adds that Main Source marked Available, or marks the one there Available (its link kept); a Does not exist mark on Main Sources is cleared
+    - So refused only when that Main Source is then removed or marked otherwise by hand
+    - Changing or clearing the exclusive source leaves the Main Sources as they are
 3. Type's required fields checked (per-type table below)
 4. Content labels added → the confirm, as Modify; then new characters in the cast (Quick create or Fill in details); then the duplicate warning (above); Cancel at any of them stops the save
 5. Franchise / series creation dialogs when the typed name is new (above); Cancel stops the save

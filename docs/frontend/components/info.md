@@ -1,6 +1,6 @@
 # Components: info slips
 
-Last verified: 2026-12-25
+Last verified: 2026-12-29
 
 `src/components/info`. The entity pages' slips are in
 [Entity components: display](entity-display.md), the cast slip and its cards in
@@ -88,7 +88,7 @@ displayed is a row ([`media_source`](../../data-model/credits-tags-sources.md#me
    text, so they have no icon.
 
 Rows keep the server's order and are never re-sorted. An `available === false`
-row still shows, muted and without a link: it means "known not to be there", not
+row still shows, muted, its icon greyed, and without a link: it means "known not to be there", not
 "hide this row".
 
 **Storefront links sit with the access rows**, because a storefront is not a

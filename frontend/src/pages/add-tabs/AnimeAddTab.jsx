@@ -40,6 +40,7 @@ import {
 import StatusOptions from "../../components/ui/StatusOptions";
 import { endpoints } from "../../api/endpoints";
 import ExclusiveSourceHint from "../../components/forms/ExclusiveSourceHint";
+import { useSetExclusiveSource } from "../../hooks/useSetExclusiveSource";
 import { FLOAT_PROGRESS_FIELDS } from "../../lib/progressStep";
 import OffListOption from "../../components/ui/OffListOption";
 
@@ -55,6 +56,7 @@ const ROW4 = "grid grid-cols-1 md:grid-cols-4 gap-4";
  * the only difference between the two pages inside the body.
  */
 export function AnimeFormBody({ f, u, sources, ownerId }) {
+  const setExclusiveSource = useSetExclusiveSource(f, u);
   // Season and Part are one field of the completeness table, season_part;
   // its Does not exist mark sits on Season.
   const select = (key, label, options, text = (v) => v) => (
@@ -288,7 +290,7 @@ export function AnimeFormBody({ f, u, sources, ownerId }) {
           "Exclusive Source",
           { kind: "option", category: "Platform", scope: "anime", usage: "origin" },
           "Select exclusive platform...",
-          { max: 1 },
+          { max: 1, onChange: setExclusiveSource },
         )}
       </div>
       <ExclusiveSourceHint form={f} />

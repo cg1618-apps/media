@@ -25,7 +25,7 @@ from app.services.domain.label_tags import LABEL_FIELD, apply_tag_write
 from app.services.domain.sources import (
     EXCLUSIVE_SOURCE_FIELD,
     EXCLUSIVE_SOURCE_TYPES,
-    exclusive_source_problem,
+    ensure_exclusive_source_row,
 )
 from app.services.domain.user_rating import EXPECTATION_FIELDS, write_rating
 from app.services.rbac.permissions import (
@@ -219,13 +219,6 @@ def write_credits_and_tags(
         credits_service.replace_tags(db, entry_id, field, values)
     db.flush()
 
-    # The exclusive source is checked against the sources the save stored.
-    # Only a write that names the field is checked, so a row stored before
-    # the rule does not block an edit of its genres.
+    # Naming the exclusive source also gives it its available main source.
     if media_type in EXCLUSIVE_SOURCE_TYPES and EXCLUSIVE_SOURCE_FIELD in tags:
-        problem = exclusive_source_problem(db, entry_id)
-        if problem:
-            # Rolled back before raising: the whole save goes, even on a
-            # session that outlives the request.
-            db.rollback()
-            raise HTTPException(status_code=422, detail=problem)
+        ensure_exclusive_source_row(db, entry_id)
