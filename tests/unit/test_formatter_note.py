@@ -180,6 +180,32 @@ def test_a_structured_section_keeps_its_fields():
     assert parsed["fields"] == {"stats": []}
 
 
+def test_a_build_of_an_older_sheet_pulls_into_the_loadout_lists():
+    old = {
+        "stats": [{"name": "Vigor", "min_value": "20"}],
+        "armor": [{"body_part": "Head", "name": "Helm", "special": "heavy"}],
+        "weapons": [{"range_type": "melee", "type": "刀", "name": "Katana"}],
+        "items": [{"type": "buff", "name": "Grease", "amount": "3"}, {"amount": "2"}],
+        "skills": [{"type": "parry", "name": "Guard"}],
+    }
+    new = {
+        "stats": [{"name": "Vigor", "min_value": "20"}],
+        "armor": [{"type": "Head", "name": "Helm", "remark": "heavy"}],
+        "weapons": [{"type": "刀", "name": "Katana"}],
+        "consumables": [{"type": "buff", "name": "Grease"}],
+        "skills": [{"type": "parry", "name": "Guard"}],
+    }
+
+    def pulled(fields):
+        return parse_note_from_sheet(
+            {"section": "builds_and_styles", "fields": json.dumps(fields)}
+        )["fields"]
+
+    assert pulled(old) == new
+    # A sheet written since passes through untouched.
+    assert pulled(new) == new
+
+
 def test_a_reviews_and_comments_row_pulls_as_public_reviews():
     # The section left the registry; an older sheet still names it, and its
     # rows land where the migration put the local ones.

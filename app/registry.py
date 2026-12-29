@@ -231,7 +231,7 @@ MEDIA_REGISTRY: dict[str, MediaTypeSpec] = {
         extra_filters=_anime_airing_season,
         nested_collections={
             "sources": media_sources_writer("anime"),
-            # After sources: write_check reads the state both leave behind.
+            # After sources: it adds its own row to them.
             "exclusive_source": exclusive_source_writer(),
         },
         write_check=check_exclusive_source_write,

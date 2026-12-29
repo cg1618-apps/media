@@ -1,6 +1,6 @@
 # The vocabulary: `app/utils/credit_roles.py`
 
-Last verified: 2026-12-16
+Last verified: 2026-12-29
 
 Shaped like `relation_kinds.py` — a frozen dataclass per entry, a dict keyed by
 the stored value, tuple of keys for validation.
@@ -64,8 +64,10 @@ the code is `app/services/domain/label_tags.py`. 很多福利 and the rest are
 ordinary tags.
 
 **`exclusive_source` and `exclusive_platform` are single-valued.** The first
-needs an available `main` access row on the same Platform option, matched by
-`option_id` (`exclusive_source_problem` in `sources.py`); the second is the one
+goes with an available `main` access row on the same Platform option, matched by
+`option_id`: writing the tag writes the row (`ensure_exclusive_source_row` in
+`sources.py`), and writing the sources alone may not take it away
+(`exclusive_source_problem`). The second is the one
 platform family a game is exclusive to.
 
 **Gated and ungated genre vocabularies are separate.** No h-game ever shares a

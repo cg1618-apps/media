@@ -101,6 +101,8 @@ What each component is for, and what is surprising about using it, is in
 | `LinkPairs.jsx` (+ `linkPairValues.js`) | — | the one link editor and read view of every section |
 | `NamesInput.jsx` | — | the `names` input: chosen names as removable tags, and suggestions filtered by what is typed. Any other text is accepted on Enter, a comma, blur, or the `Add "<name>"` row while the text is not a suggestion |
 | `groupedRows.js` | — | the pure rules of grouping and moving |
+| `groupPaths.js` | — | the same for groups that nest, and the types one section suggests to another |
+| `Loadout.jsx` | — | the read view of a `loadout` section's lists |
 | `ui.jsx` | — | the cards, the fold, the draft popup, the badges and the [Not needed](groups.md#not-needed-sections) toggle every section shares |
 
 **Groups by `kind`** (Resources and 彩蛋, `kindGroups.jsx`):

@@ -1,6 +1,6 @@
 # Notes: suggestions, marks, mixed sections and validation
 
-Last verified: 2026-12-25
+Last verified: 2026-12-29
 
 ## Suggestion categories
 
@@ -49,6 +49,21 @@ A field may instead suggest the names of the owner's rows in another section
 `other_npcs` both name `characters_guide`, so a quest's NPCs are offered from
 the game's 角色 Characters rows.
 
+A field may suggest the section's **types** instead (`suggest_kind_from`). Each
+list of a 配裝&流派 build names one section for both its Type and its Name:
+
+| List of a build | Section |
+| --- | --- |
+| Stats (names only) | `stats_and_points` |
+| Armor | `equipment` |
+| Accessories, Weapons, Consumables, 天賦, Skills | `accessories`, `weapons`, `consumables`, `talents`, `skills` |
+
+- Picking a suggested name fills the row's Type with that row's own; a name
+  typed by hand, or one whose row has no type, leaves Type alone.
+- Of a talent's group path a build is offered each level by its bare name, and
+  a picked talent brings its innermost group (a nested talent, its top
+  talent's). 天賦's own Group field is offered whole paths.
+- A build's Style is offered the styles of the game's other builds.
 - The named section must have a `title`-backed field and serve every owner this
   one does (`_check_suggest_from`, at import).
 - Nothing is fetched for it: the page already holds every row of the owner, the

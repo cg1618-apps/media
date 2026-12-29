@@ -1,6 +1,6 @@
 # API: what every media entry route shares
 
-Last verified: 2026-12-16
+Last verified: 2026-12-29
 
 All twelve media types — `anime`, `anime-movie`, `movies`, `tv-shows`,
 `cartoon`, `manga`, `book`, `comic`, `game`, `h-comic`, `h-game`, `hentai` —
@@ -114,9 +114,11 @@ names are free text). Refused with **422** before anything is written:
 - a `guide` row on any type but `game` and `h-game`: "Guides and Notes are kept on a game or an h-game only, not on anime."
 
 **`exclusive_source`**, on `anime` and `anime-movie` only: one Platform value,
-written to its `media_tag` row; `null` or blank clears it. A body carrying
-this key or `sources` is checked against the exclusive-source rule: **422**
-naming the platform when the tag has no available `main` access row on it
+written to its `media_tag` row; `null` or blank clears it and leaves the
+sources alone. A value also gives the entry that platform's `main` access row,
+after `sources` is written: the row there is marked available, or one is added
+with no url. A body carrying `sources` alone is **422**, naming the platform,
+when it leaves the stored tag with no available `main` access row
 ([P1](../business-logic/P1-add-modify-delete.md#pressing-append-entry-media-entries)).
 
 **`cover_image_focus`**: `"X% Y%"`, optionally zoomed (`"X% Y% 1.5"`) or

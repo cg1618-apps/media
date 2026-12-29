@@ -40,7 +40,7 @@
 | Type | Release status before → button → after |
 |---|---|
 | Anime, TV Show, Cartoon | Not Yet Aired → Mark airing → Airing; Airing → Mark finished airing → Finished Airing |
-| Anime, Cartoon with airing type Movie | Not Yet Aired → Mark released → Finished Airing |
+| Anime, Cartoon with airing type Movie | Not Yet Aired → Mark released → Finished Airing; Airing → Mark finished airing → Finished Airing |
 | Anime Movie, Movie | Not Released → Mark released → Released |
 | Manga, Book | 未出 → Mark serializing → 連載中; 連載中 (also 不穩定, 有生之年) → Mark finished serializing → 完結 |
 | Comic | 連載中 → Mark finished serializing → 完結 |

@@ -148,6 +148,9 @@ class NoteFieldOut(BaseModel):
     # this free-text field - the owner's rows, which the page already holds.
     # Suggestions only, like `option_category`.
     suggest_from: Optional[str] = None
+    # The section whose rows' types (their `kind`) the editor suggests for
+    # this free-text field; its own section's key offers its other rows'.
+    suggest_kind_from: Optional[str] = None
     # The system_option category a `names` field's values are tags of: the
     # picker reads GET /api/notes/tag-values, and a value the category does
     # not hold is created by the save.
@@ -227,6 +230,10 @@ class NoteSectionOut(BaseModel):
     groupable_by: Optional[str] = None
     # The groupable_by view is the only one: no toggle, always grouped.
     always_grouped: bool = False
+    # The groupable_by value is a path ("A > B") and the groups nest by it.
+    nested_groups: bool = False
+    # The lists read as one loadout: a line of stats over one table.
+    loadout: bool = False
     # A free-text field the reader may group by instead of groupable_by (a
     # weapon's 套裝 Set): the rows without one first, grouped as usual, then
     # one group per value, then the rows carrying neither.
@@ -358,6 +365,7 @@ def field_out(field: NoteField) -> NoteFieldOut:
         placeholder=field.placeholder,
         option_category=field.option_category,
         suggest_from=field.suggest_from,
+        suggest_kind_from=field.suggest_kind_from,
         tag_category=field.tag_category,
         item_fields=[field_out(f) for f in field.item_fields],
         personal=field.personal,
@@ -443,6 +451,8 @@ def section_out(
         group_by=section.group_by,
         groupable_by=section.groupable_by,
         always_grouped=section.always_grouped,
+        nested_groups=section.nested_groups,
+        loadout=section.loadout,
         set_groupable_by=section.set_groupable_by,
         owner_where={k: list(v) for k, v in section.owner_where.items()},
         link_text_category=section.link_text_category,

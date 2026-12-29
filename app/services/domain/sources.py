@@ -286,9 +286,11 @@ def media_sources_writer(media_type: str):
     return write
 
 
-# The media types whose exclusive_source must be backed by a source row: the
+# The media types whose exclusive_source is backed by a source row: the
 # platform an entry is exclusive to is a platform it can be watched on, so the
-# tag needs a `main` access row for that same platform, marked available.
+# tag goes with a `main` access row for that same platform, marked available.
+# Writing the tag writes the row (ensure_exclusive_source_row); writing the
+# sources alone may not take it away (exclusive_source_problem).
 # Every type that carries the tag (TAG_FIELDS["exclusive_source"]).
 EXCLUSIVE_SOURCE_TYPES: tuple[str, ...] = ("anime", "anime-movie")
 EXCLUSIVE_SOURCE_FIELD = "exclusive_source"
@@ -336,13 +338,56 @@ def exclusive_source_problem(db: Session, media_id: UUID) -> str | None:
     return None
 
 
+def ensure_exclusive_source_row(db: Session, media_id: UUID) -> None:
+    """
+    Give the entry's stored exclusive_source its available `main` access row.
+
+    An existing row for the platform is marked available, its url kept; with
+    none, a row is added after the others. Matched by option_id, as
+    exclusive_source_problem matches. Does not commit.
+    """
+    db.flush()
+    option_ids = [
+        option_id
+        for (option_id,) in db.query(models.MediaTag.option_id).filter_by(
+            media_id=media_id, field=EXCLUSIVE_SOURCE_FIELD
+        )
+    ]
+    for option_id in option_ids:
+        rows = (
+            db.query(models.MediaSource)
+            .filter_by(
+                media_id=media_id, kind="access", bucket="main", option_id=option_id
+            )
+            .order_by(models.MediaSource.position)
+            .all()
+        )
+        if any(row.available for row in rows):
+            continue
+        if rows:
+            rows[0].available = True
+            continue
+        count = db.query(models.MediaSource).filter_by(media_id=media_id).count()
+        db.add(
+            models.MediaSource(
+                media_id=media_id,
+                kind="access",
+                bucket="main",
+                option_id=option_id,
+                available=True,
+                position=count,
+            )
+        )
+    db.flush()
+
+
 def exclusive_source_writer():
     """
     The `nested_collections` adapter for an entry payload's exclusive_source.
 
-    Lets one entry write carry both halves of the rule - the sources and the
-    tag - so a save that swaps the platform and its row together is checked
-    once, on the state it leaves behind. A blank value clears the tag.
+    Lets one entry write carry both the sources and the tag. It runs after the
+    sources are written, so the platform's row is added or marked available on
+    top of them. A blank value clears the tag and leaves the sources alone.
     """
 
     def write(db: Session, entry, value, viewer=None) -> None:
@@ -352,6 +397,7 @@ def exclusive_source_writer():
         replace_tags(
             db, entry.system_id, EXCLUSIVE_SOURCE_FIELD, [value] if value else []
         )
+        ensure_exclusive_source_row(db, entry.system_id)
 
     return write
 

@@ -1,6 +1,6 @@
 # Notes sections (`app/utils/note_sections.py`)
 
-Last verified: 2026-12-24
+Last verified: 2026-12-29
 
 Which sections each type has. Every section's label, shape, group and kinds:
 [options/note-sections.md](../options/note-sections.md#note-sections-apputilsnote_sectionspy).
@@ -43,7 +43,7 @@ how it plays, with game's labels, placeholders and groups:
 |---|---|---|
 | 介紹 | `gameplay_systems` | `beginner` |
 | 攻略 | `controls`, `guide_notes` | `trivia` |
-| 養成&流派 | `stats_and_points`, `classes`, `skills`, `builds_and_styles`, `team_composition` | |
+| 養成&流派 | `stats_and_points`, `classes`, `talents`, `skills`, `builds_and_styles`, `team_composition` | |
 | 物品 | `items`, `consumables`, `materials`, `collectibles` | |
 | 裝備&武器 | `equipment`, `weapons`, `accessories` | |
 | 圖鑑&名詞 | `characters_guide`, `enemies`, `game_terms`; for an h-game `geography` too | `player_terms` |

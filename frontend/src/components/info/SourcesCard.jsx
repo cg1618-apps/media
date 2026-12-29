@@ -73,8 +73,9 @@ const GAME_EXCLUSIVE_ICONS = {
 // A fixed 16px slot, empty when the source has no icon. The white tile keeps
 // the dark-on-transparent favicons (Wikipedia, FX) legible in dark
 // mode. A cover fills the slot instead: it is a photo, not a transparent mark,
-// so it is cropped to the square rather than letterboxed on white.
-function SourceIcon({ src, cover = false }) {
+// so it is cropped to the square rather than letterboxed on white. `grey` is a
+// source known not to be available, faded as the cards fade theirs.
+function SourceIcon({ src, cover = false, grey = false }) {
   if (!src) return <span className="w-4 h-4 shrink-0" aria-hidden="true" />;
   const fit = cover ? "object-cover" : "bg-white object-contain";
   return (
@@ -83,8 +84,7 @@ function SourceIcon({ src, cover = false }) {
       alt=""
       aria-hidden="true"
       data-testid="source-icon"
-      className={`w-4 h-4 shrink-0 rounded-sm ${fit}`}
-
+      className={`w-4 h-4 shrink-0 rounded-sm ${fit} ${grey ? "opacity-50 grayscale" : ""}`}
     />
   );
 }
@@ -112,11 +112,11 @@ export function SourceLink({ href, icon, cover, children, title }) {
   );
 }
 
-function SourceRow({ icon, cover, children, muted = false }) {
+function SourceRow({ icon, cover, children, muted = false, greyIcon = false }) {
   return (
     <div className={`${PLAIN_CLS} ${muted ? "text-text-faint" : ""}`}>
       <span className="flex items-center gap-2 min-w-0">
-        <SourceIcon src={icon} cover={cover} />
+        <SourceIcon src={icon} cover={cover} grey={greyIcon} />
         <span className="truncate">{children}</span>
       </span>
     </div>
@@ -140,8 +140,8 @@ export function accessHeading(mediaType) {
 // A single `sources` row. `available` is a tristate:
 //  - true + url     -> a real link
 //  - true + no url  -> a plain row (known available, nothing to link to yet)
-//  - false          -> a muted row marked "not available" (a known absence
-//                      is information, not something to hide)
+//  - false          -> a muted row, its icon greyed, marked "not available"
+//                      (a known absence is information, not something to hide)
 //  - null/undefined -> a muted row with no claim either way
 //
 // Only `main` rows are looked up for an icon: their names come from a
@@ -172,7 +172,7 @@ function SourceEntry({ row, coverUrl, mark = null }) {
 
   if (row.available === false) {
     return (
-      <SourceRow icon={icon} cover={cover} muted>
+      <SourceRow icon={icon} cover={cover} muted greyIcon>
         {name}
         <span className="ml-2 text-[10px]">
           (not available)

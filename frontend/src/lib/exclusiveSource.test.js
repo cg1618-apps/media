@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { exclusiveSourceProblem } from "./exclusiveSource";
+import { exclusiveSourceProblem, withExclusiveSource } from "./exclusiveSource";
 import { buildAnimeMoviePayload, buildAnimePayload } from "./payloads";
 
 const netflix = (patch = {}) => ({
@@ -36,6 +36,27 @@ describe("exclusiveSourceProblem", () => {
     const problem = exclusiveSourceProblem({ exclusive_source: "Netflix", sources });
     expect(problem).toMatch(/Netflix/);
     expect(problem).toMatch(/Main Sources/);
+  });
+});
+
+describe("withExclusiveSource", () => {
+  it("adds an available main row after the others", () => {
+    const other = netflix({ bucket: "other", available: null });
+    expect(withExclusiveSource([other], "Netflix")).toEqual([other, netflix()]);
+    expect(withExclusiveSource(undefined, "Netflix")).toEqual([netflix()]);
+  });
+
+  it.each([false, null])("marks a main row whose availability is %s, keeping its url", (available) => {
+    const crunchyroll = netflix({ name: "Crunchyroll", available: false });
+    expect(
+      withExclusiveSource([crunchyroll, netflix({ available, url: "https://n.test" })], "Netflix"),
+    ).toEqual([crunchyroll, netflix({ url: "https://n.test" })]);
+  });
+
+  it("changes nothing when the row is already available, or with no name", () => {
+    const rows = [netflix()];
+    expect(withExclusiveSource(rows, "Netflix")).toBe(rows);
+    expect(withExclusiveSource(rows, "")).toBe(rows);
   });
 });
 

@@ -1,6 +1,6 @@
 # /add (`Add.jsx`)
 
-Last verified: 2026-12-16
+Last verified: 2026-12-29
 
 Behaviour: [the Add page](../../business-logic/P1-add-modify-delete.md#add-page) and
 [both pages](../../business-logic/P1-add-modify-delete.md#add-and-modify-pages) in P1.
@@ -228,7 +228,8 @@ every type; a type leaves out what it lacks:
    (comic), **Units** (book). The game form is the one exception to 7 before
    8: its **Cast** comes after **Copies**, by the owner's choice.
 9. **Links & Sources** (`fa-external-link-alt`) — each external id beside its
-   link, the official or exclusive source, then the Sources editor.
+   link, the official or exclusive source, then the Sources editor. Picking an
+   exclusive source fills its row there (`hooks/useSetExclusiveSource.js`).
 10. **Cover** (`fa-image`).
 11. **Structured Notes** — Modify only.
 

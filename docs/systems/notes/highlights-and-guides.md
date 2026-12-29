@@ -1,6 +1,6 @@
 # Notes: highlights and guides
 
-Last verified: 2026-12-24
+Last verified: 2026-12-29
 
 ## The gated types' notes
 
@@ -128,7 +128,8 @@ column a field claims; a field with no arrow lives in `fields`.
 | `trivia` | title → `title`, description → `content`, links → `links` |
 | `stats_and_points` | name → `title`, min_value, rec_value, softmax_value, **my_value** *(quick-edit; personal)*, description → `content` |
 | `classes` | type → `kind` (free-text select), name → `title`, role, unlock, key_stats, description → `content`; `groupable_by = "type"` |
-| `builds_and_styles` | name → `title`, **stats** *(list: name, min_value, rec_value)*, **armor** *(list: body_part, name, special)*, **weapons** *(list: range_type, type, name, special)*, **items** *(list: type, name, amount)*, **skills** *(list: type, name)*, description → `content`, links → `links` |
+| `talents` | group → `kind` (free-text select; a path; top-level rows only), name → `title`, remark → `content`; `hierarchical`, `groupable_by = "group"`, `nested_groups`, `require_any = (("name",),)` |
+| `builds_and_styles` | style → `kind` (free-text select), name → `title`, **stats** *(list: name, min_value, rec_value)*, then six lists of type, name, remark: **armor**, **accessories**, **weapons**, **consumables**, **talents**, **skills**; description → `content`, links → `links`; `groupable_by = "style"`, `loadout`; [suggestions](values.md#suggestions-from-another-section) |
 | `team_composition` | name → `title`, **members** *(list: name, role 定位, build, description)*, description → `content`, links → `links` |
 | `skills` | type → `kind`, name → `title`, description → `content`, links → `links` |
 | `items` / `materials` / `collectibles` / `equipment` / `weapons` / `accessories` | see [The item and gear sections](#the-item-and-gear-sections); `groupable_by = "type"`, and on the last three `set_groupable_by = "set"` |

@@ -1,6 +1,6 @@
 # Tier 2: system options
 
-Last verified: 2026-12-24
+Last verified: 2026-12-29
 
 An open vocabulary: values only humans read. The tables are in
 [data-model/vocabulary.md](../data-model/vocabulary.md#vocabulary-and-configuration);
@@ -48,8 +48,8 @@ comic.
   without `Browser` (`EXCLUSIVE_PLATFORMS`, seeded by
   `seed_exclusive_platforms`), and the Game form offers them in that order.
   Single-valued - the form offers one or none. It is not anime's
-  `exclusive_source`, which draws from `Platform` and must match a main access
-  row.
+  `exclusive_source`, which draws from `Platform` and brings its main access
+  row with it.
 - **`Game Platform`** offers the six families first - `PC`, `PlayStation`,
   `Xbox`, `Nintendo`, `Mobile`, `Browser` - then every console under its short
   name (`PS5`, `Switch`, …), grouped by family in the same order. Brand names,

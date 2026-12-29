@@ -1,6 +1,6 @@
 # Notes: shapes and structured sections
 
-Last verified: 2026-12-25
+Last verified: 2026-12-29
 
 ## Shapes
 
@@ -38,6 +38,7 @@ A shape names which columns a section uses. Declared as constants at the top of 
 | `placeholder` | Overrides the label in the input. |
 | `option_category` | The `system_option` category whose values the editor suggests. Only on a `select` declaring no `options`; the value stays free text. See [Suggestion categories](values.md#suggestion-categories). |
 | `suggest_from` | The key of another section whose rows' names (their `title`) the editor suggests. Only on a `text` field or a `names` field stored in `fields`. See [Suggestions from another section](values.md#suggestions-from-another-section). |
+| `suggest_kind_from` | The key of a section whose rows' types (their `kind`) the editor suggests; its own section's key offers what its other rows carry. On a free-text `select` or `text`. See [Suggestions from another section](values.md#suggestions-from-another-section). |
 | `shown_when` | `(field key, value)`: the field is drawn only while that field of the same row holds that value. See [What is drawn when](#what-is-drawn-when). |
 | `view_hidden` | The read view does not draw the field; it only steers others (the item and gear sections' `has_amount`). |
 | `view_labels` | `((value, label), ...)`: the read view draws the field only while it holds one of these values, as that label. See [What is drawn when](#what-is-drawn-when). |
@@ -67,6 +68,8 @@ These sit on the section rather than on a field, and are published on `NoteSecti
 - **`group_by`**: names one of the section's `names` fields. The read view draws one group per name, and a row naming two appears under both. Display-only; naming anything but a `names` field of the same section fails the import.
 - **`groupable_by`**: names one of the section's `select` fields. The read view draws one group per value, in the order each value first appears, with the rows carrying none in a trailing group. Checked at import (`_check_groupable_by`); on a `hierarchical` section the field must also be column-backed.
 - **`always_grouped`**: a `groupable_by` section with no toggle and no flat view - always drawn grouped, whatever the browser remembered, its rows moved within their groups. Without a `groupable_by` it fails the import (`_check_always_grouped`).
+- **`nested_groups`**: the `groupable_by` value is a path, `攻擊系 > 蓄力系`, and the grouped view draws each group inside the one above it: a group's own rows, then its groups. A group exists only while a row is filed in it or under it. The router stores a path one way however it was typed (`canonical_group_path`: `>` or `＞`, any spacing, blank levels dropped). A group moves among the groups of its own level only, taking its groups along, and renaming it renames the paths inside it. Needs a `hierarchical` section with a `groupable_by` (`_check_nested_groups`, at import). 天賦 Talents is the one.
+- **`loadout`**: the section's lists read as one build rather than a table each (配裝&流派). Display-only.
 - **`set_groupable_by`**: names a free-text `text` field stored in `fields` (the 套裝 Set of 裝備, 武器 and 飾品) the reader may group by instead of `groupable_by`. That view draws the rows with no value first, grouped by `groupable_by`; then one group per value, in the order each first appears; then the rows carrying neither. A way of reading only: nothing is stored and nothing moves there. It needs a flat, toggled `groupable_by` section (`_check_set_groupable_by`, at import).
 - **`owner_where`**: limits a section to some owners of its types, as `{owner column: allowed values}`. The router refuses a row on any other owner (422, `_require_owner_where` in `app/routers/note.py`, after the owner is known to be visible) and the page renders no card for it.
 
@@ -75,6 +78,8 @@ These sit on the section rather than on a field, and are published on `NoteSecti
 | Grouped by | Sections |
 | --- | --- |
 | `type` | 玩法系統 Gameplay Systems, 操作 Controls, 職業 Classes, 技能 Skills, the item and gear sections but 消耗品, the two typed NG 多周目 sections, 支線任務 Side Quests, 模組&工具 Mods & Tools |
+| `group` | 天賦 Talents |
+| `style` | 配裝&流派 Builds & Styles |
 | `group`, always grouped | 角色 Characters, 消耗品 Consumables, 地理 Geography, 攻略資源 Guide Resources |
 | `tier` | 敵人 Enemies |
 
@@ -84,7 +89,7 @@ These sit on the section rather than on a field, and are published on `NoteSecti
 
 **Where the group order is kept.** A `group_by` section's is the viewer's own ([H-Comic highlights](highlights-and-guides.md#h-comic-highlights-h_comic_highlights)). A `groupable_by` section's is stored nowhere: the groups follow the rows' `sort_index`, so moving a group, or a row within one, saves the whole section's row order through `PATCH /api/notes/reorder`.
 
-**A section both `hierarchical` and `groupable_by`** (地理 Geography, 支線任務 Side Quests) groups its **top-level rows** and draws each one's subtree beneath it. Only a top-level row carries a value: one on a row with a `parent_id` is refused (422 "Only a top-level row carries a group."). It is checked on the row as it will be, so a PATCH that reparents a grouped row must clear its group in the same request.
+**A section both `hierarchical` and `groupable_by`** (地理 Geography, 支線任務 Side Quests, 天賦 Talents) groups its **top-level rows** and draws each one's subtree beneath it. Only a top-level row carries a value: one on a row with a `parent_id` is refused (422 "Only a top-level row carries a group."). It is checked on the row as it will be, so a PATCH that reparents a grouped row must clear its group in the same request.
 
 ### Renaming a group
 

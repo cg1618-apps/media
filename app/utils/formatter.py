@@ -2618,6 +2618,32 @@ def _link_line(link: dict) -> str:
     return f"{title}: {url}" if url and title else url or title
 
 
+# A build's lists before they took one shape: {old list: (list, {old key: key,
+# or None to drop it})}, as revision b1l2oadout3 converted the local rows.
+_OLD_BUILD_LISTS = {
+    "armor": ("armor", {"body_part": "type", "special": "remark"}),
+    "weapons": ("weapons", {"range_type": None, "special": "remark"}),
+    "items": ("consumables", {"amount": None}),
+}
+
+
+def _build_fields(fields: dict) -> dict:
+    out = {}
+    for key, value in fields.items():
+        target, keys = _OLD_BUILD_LISTS.get(key, (key, None))
+        if keys is None or not isinstance(value, list):
+            out[target] = value
+            continue
+        rows = [
+            {keys.get(k, k): v for k, v in item.items() if keys.get(k, k)}
+            for item in value
+        ]
+        rows = [item for item in rows if any(item.values())]
+        if rows:
+            out[target] = rows
+    return out
+
+
 def _reshape_pulled_note(row: dict) -> dict:
     section = row.get("section")
     links = row.get("links")
@@ -2668,6 +2694,8 @@ def _reshape_pulled_note(row: dict) -> dict:
         fields["label"] = labels
         row["fields"] = fields
         row["kind"] = None
+    elif section == "builds_and_styles" and row.get("fields"):
+        row["fields"] = _build_fields(row["fields"]) or None
     elif section == "trivia" and _blank_to_none(row.get("locator")):
         if not _blank_to_none(row.get("title")):
             row["title"] = row["locator"]

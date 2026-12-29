@@ -24,7 +24,10 @@ GROUPABLE = {
     "gameplay_systems": "type",
     "controls": "type",
     "classes": "type",
+    # Groups its roots, and its groups nest.
+    "talents": "group",
     "skills": "type",
+    "builds_and_styles": "style",
     "equipment": "type",
     "weapons": "type",
     "accessories": "type",
@@ -167,7 +170,7 @@ def test_classes_fields_in_order():
 
 def test_classes_sits_between_stats_and_skills():
     builds = [s.key for s in sections_out("game") if s.group == "builds"]
-    assert builds[:3] == ["stats_and_points", "classes", "skills"]
+    assert builds[:4] == ["stats_and_points", "classes", "talents", "skills"]
 
 
 # --- always_grouped ---------------------------------------------------------

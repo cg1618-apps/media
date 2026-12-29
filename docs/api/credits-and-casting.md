@@ -1,6 +1,6 @@
 # API: credits and casting
 
-Last verified: 2026-12-16
+Last verified: 2026-12-29
 
 ## Credits — `/api/credits`
 
@@ -31,7 +31,7 @@ field's values at once.
 - A name several people, studios or publishers answer to is a **422** naming the name and every record it matches (`AmbiguousNameError`), and nothing in the body is written.
 - **422** for a role/field not valid on this `media_type`.
 - `tags.label` also rewrites the entry's content labels to match its NSFW, 輕微色情 and 擦邊肉番 tags (`nsfw`, `ecchi`, `erotica`), applying the `nsfw` rule - so the stored tags may gain NSFW - and **422** when NSFW is dropped while 輕微色情 or 擦邊肉番 stays, before anything is written ([authorization.md](../authorization.md), "A label and its Label tag").
-- `tags.exclusive_source` on `anime` and `anime-movie` is checked against the sources already stored - **422** naming the platform when it has no available `main` access row there, and nothing in the body is written ([P1](../business-logic/P1-add-modify-delete.md#pressing-append-entry-media-entries)).
+- `tags.exclusive_source` on `anime` and `anime-movie` also gives the entry that platform's `main` access row: the row there is marked available, or one is added with no url ([P1](../business-logic/P1-add-modify-delete.md#pressing-append-entry-media-entries)).
 - 404 when the entry is hidden from the caller.
 
 `media_type` is one of the hyphenated `MEDIA_TABLES` keys (`anime`,
