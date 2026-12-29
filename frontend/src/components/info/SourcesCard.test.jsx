@@ -22,6 +22,20 @@ describe("SourcesCard", () => {
     expect(within(watch).queryByText("Wikipedia")).not.toBeInTheDocument();
   });
 
+  it("greys the icon of a source that is not available, and no other", () => {
+    const main = (name, available) => ({
+      system_id: name, kind: "access", bucket: "main", name, url: null, available,
+    });
+    render(
+      <SourcesCard
+        sources={[main("Netflix", false), main("Crunchyroll", true), main("動畫瘋", null)]}
+        mediaType="anime"
+      />,
+    );
+    const greyed = screen.getAllByTestId("source-icon").map((i) => i.classList.contains("grayscale"));
+    expect(greyed).toEqual([true, false, false]);
+  });
+
   it("says Where to Read for a reading type", () => {
     render(<SourcesCard sources={rows} mediaType="manga" />);
     expect(screen.getByRole("region", { name: /where to read/i })).toBeInTheDocument();

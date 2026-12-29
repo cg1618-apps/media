@@ -36,6 +36,7 @@ import {
 import StatusOptions from "../../components/ui/StatusOptions";
 import { endpoints } from "../../api/endpoints";
 import ExclusiveSourceHint from "../../components/forms/ExclusiveSourceHint";
+import { useSetExclusiveSource } from "../../hooks/useSetExclusiveSource";
 import OffListOption from "../../components/ui/OffListOption";
 
 export { defaultAnimeMovie } from "../../config/formFactories";
@@ -62,6 +63,7 @@ export function setReleaseType(f, u, value) {
  * difference between the two pages inside the body.
  */
 export function AnimeMovieFormBody({ f, u, sources, ownerId }) {
+  const setExclusiveSource = useSetExclusiveSource(f, u);
   const select = (key, label, options) => (
     <Field markKey={key} label={label}>
       <select
@@ -260,7 +262,7 @@ export function AnimeMovieFormBody({ f, u, sources, ownerId }) {
             usage: "origin",
           },
           "Select exclusive platform...",
-          { limit: null, max: 1 },
+          { limit: null, max: 1, onChange: setExclusiveSource },
         )}
       </div>
       <ExclusiveSourceHint form={f} />

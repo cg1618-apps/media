@@ -25,7 +25,7 @@ vi.mock("../detail/AnimeMovieNotes", () => ({
 // A director under each scope, so the Director picker can only offer the
 // anime-movie one by reading its own scope.
 const SOURCES = {
-  options: [],
+  options: [{ category: "Platform", value: "Netflix", scopes: [], usages: [] }],
   studios: [],
   publishers: {},
   people: {
@@ -108,6 +108,21 @@ beforeEach(() => {
 });
 
 describe("Anime movie form", () => {
+  it.each(["add", "modify"])(
+    "%s: picking an exclusive source marks it available under Main Sources",
+    async (mode) => {
+      const user = userEvent.setup();
+      renderTab(mode, { exclusive_source: "", sources: [] });
+      await user.click(screen.getByPlaceholderText("Select exclusive platform..."));
+      await user.click(await screen.findByRole("option", { name: "Netflix" }));
+      expect(state().exclusive_source).toBe("Netflix");
+      expect(state().sources).toEqual([
+        { kind: "access", bucket: "main", name: "Netflix", url: "", available: true },
+      ]);
+      expect(screen.queryByRole("alert")).toBeNull();
+    },
+  );
+
   it("Add renders the canonical sections in order", () => {
     const { container } = renderTab("add");
     expect(sections(container)).toEqual(SECTIONS);
