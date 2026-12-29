@@ -82,10 +82,11 @@ def test_the_order_number_is_free_text_on_the_locator_column():
     assert field.column == "locator"
 
 
-def test_the_hierarchical_sections_are_the_strands_side_quests_and_geography():
+def test_the_hierarchical_sections_are_talents_the_strands_side_quests_and_geography():
     # 地理 Geography nests too - a region holding areas holding rooms - and is
     # declared with 世界觀 Worldbuilding, after this card.
     assert [s.key for s in ns.NOTE_SECTIONS if s.hierarchical] == [
+        "talents",
         *STORY_LIST_KEYS,
         "side_quests",
         "geography",

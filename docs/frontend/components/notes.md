@@ -1,6 +1,6 @@
 # Components: notes
 
-Last verified: 2026-12-26
+Last verified: 2026-12-29
 
 What each piece of the notes page is for, and what is surprising about using
 it. The sections, their rules and the page's behaviour are in
@@ -216,6 +216,11 @@ It serves every `structured` section: most of the game guide cards, the 劇情�
 - A tag draws its bare value. A field with `view_named` starts with its label
   ("Min 19"), and one with `view_accent` is in brand ink (屬性&配點's Rec).
 - A free-text `select` naming an `option_category` is a `SuggestInput`.
+- A `suggest_kind_from` field is one too, over `sectionKinds`
+  (`kindSuggestions` in `groupPaths.js`).
+- A `loadout` section's lists are drawn by `Loadout.jsx`: a stats line over one
+  table from `sm` up, a stats panel and a block per list on a phone. Its form
+  keeps a list with no rows to a `+ <list>` button.
 - A `names` field is a `NamesInput`, suggesting `nameSuggestions`, or the names
   of the owner's rows in a `suggest_from` section.
 - A `choice_node` field is `ChoiceNodeSelect` in the form and a "{label}: {item
@@ -298,7 +303,8 @@ groups rather than a flat list. The pure rules are in `groupedRows.js`.
   off and goes back to the type view.
 - A section both `hierarchical` and `groupable_by` groups its top-level rows,
   each with its whole subtree, and leaves the group field out for a child row,
-  since only a top-level row carries one.
+  since only a top-level row carries one. With `nested_groups` the groups nest
+  (`groupTree`), each level its own sortable list.
 - In a mixed section a row takes a grip only when `canMoveRow` passes it, and
   the rows it steps over keep their places (`movedAmong`). A group's grip shows
   only when every row of the section is the viewer's to move, since a group

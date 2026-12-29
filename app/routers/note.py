@@ -83,9 +83,11 @@ from app.utils.media_resolver import (
 )
 from app.utils.note_sections import (
     FIELD_CHOICE_NODE,
+    GROUP_PATH_SEPARATOR,
     NOTE_SECTIONS,
     PERSONAL_SECTIONS,
     SCOPE_PERSONAL,
+    canonical_group_path,
     field_by_key,
     personal_values,
     section_by_key,
@@ -674,6 +676,8 @@ def create_note(
     _require_owner_where(db, payload)
     if payload.fields is not None:
         payload.fields = _canonical_fields(payload.section, payload.fields)
+    if payload.kind is not None:
+        payload.kind = _canonical_kind(payload.section, payload.kind)
     _require_choice_nodes(db, payload)
     _reject_second_singleton(db, payload, author_id=viewer.user_id)
     _validate_parent(db, payload, viewer=viewer, personal=personal)
@@ -764,6 +768,27 @@ def reorder_notes(
     return {"status": "success", "reordered": len(payload.ordered_ids)}
 
 
+def _canonical_kind(section_key: str, kind: str) -> Optional[str]:
+    """`kind` as it is stored: a section whose groups nest keeps its group as
+    a path written one way; every other section keeps what was typed."""
+    section = section_by_key(section_key)
+    if section is None or not section.nested_groups:
+        return kind
+    return canonical_group_path(kind)
+
+
+def _renamed_group(section, value: str, old: str, new: str) -> Optional[str]:
+    """What a row filed under `value` is filed under once group `old` is
+    `new`, or None if the rename does not reach it. Where groups nest, a row
+    in a group inside `old` keeps the rest of its path."""
+    if value == old:
+        return new
+    inside = old + GROUP_PATH_SEPARATOR
+    if section.nested_groups and value.startswith(inside):
+        return new + GROUP_PATH_SEPARATOR + value[len(inside) :]
+    return None
+
+
 def _group_field(section) -> tuple[Optional[str], Optional[str], tuple[str, ...]]:
     """
     Where a section's group name is stored: (column, names-field key, closed
@@ -816,7 +841,8 @@ def rename_group(
     rows if the caller holds manage.catalog, plus the caller's own personal
     rows; in a personal section the caller's own rows. On a hierarchical
     section only a top-level row carries the group, so only roots are
-    renamed. A `group_by` section's group is one name of a names list:
+    renamed. Where groups nest, `from` and `to` are whole paths, and the
+    groups inside `from` move with it. A `group_by` section's group is one name of a names list:
     it is replaced in each row's list (a repeat dropped), and in the caller's
     own stored group order (user_highlight_group_order).
 
@@ -840,6 +866,9 @@ def rename_group(
         )
     old = payload.from_.strip()
     new = payload.to.strip()
+    if section.nested_groups:
+        old = canonical_group_path(old) or ""
+        new = canonical_group_path(new) or ""
     if not old:
         raise HTTPException(
             status_code=422, detail="The group with no name cannot be renamed."
@@ -877,9 +906,10 @@ def rename_group(
     now = get_taipei_now()
     for row in query.all():
         if column is not None:
-            if (getattr(row, column) or "").strip() != old:
+            value = _renamed_group(section, (getattr(row, column) or "").strip(), old, new)
+            if value is None:
                 continue
-            setattr(row, column, new)
+            setattr(row, column, value)
         else:
             fields = row.fields or {}
             names = _renamed_names(fields.get(names_key), old, new)
@@ -1023,6 +1053,8 @@ def update_note(
         _authorize_write(viewer, merged.section)
     _require_visible_owner(db, viewer, merged.owner_id, merged.owner_type)
     _require_owner_where(db, merged)
+    if data.get("kind") is not None:
+        data["kind"] = _canonical_kind(merged.section, data["kind"])
     # Only a PATCH that sends `fields` can change a link, and only a value
     # that differs from the stored one is checked - unless the owner moved,
     # when every link has to name a node of the new game.

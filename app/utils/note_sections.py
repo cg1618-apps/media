@@ -232,6 +232,14 @@ class NoteField:
     # Only on a free-text `text` field or a `names` field; checked at import
     # (`_check_suggest_from`).
     suggest_from: str | None = None
+    # The key of a section whose rows' types - the value of their `kind`
+    # column, whatever the section calls it - this field suggests: a build's
+    # weapon type, offered from the owner's 武器 Weapons rows. Naming its own
+    # section offers the values its other rows carry. Suggests only, like
+    # `suggest_from`, and checked with it. In a row of a `list`, picking a
+    # name `suggest_from` offers also fills the field whose
+    # `suggest_kind_from` names the same section.
+    suggest_kind_from: str | None = None
     # The system_option category a `names` field's values are TAGS of: unlike
     # `option_category`, which only suggests, every value saved is a value of
     # the category - one the category does not hold is created inside the
@@ -478,6 +486,17 @@ class NoteSection:
     # grouped and offers no toggle. Rows are still moved within their group.
     # Only beside a `groupable_by`; checked at import.
     always_grouped: bool = False
+    # The groups nest: the `groupable_by` value is a path, its levels joined by
+    # GROUP_PATH_SEPARATOR ("攻擊系 > 蓄力系"), and the grouped view draws each
+    # group inside the one above it. A group exists only while a row is filed
+    # in it or under it. The router stores every path one way
+    # (canonical_group_path), and renaming a group renames those inside it.
+    # Only on a `hierarchical` section with a `groupable_by`; checked at import.
+    nested_groups: bool = False
+    # The section's lists are one loadout (a build's gear): the read view draws
+    # its type / name / remark lists as one table under a line of stats, and
+    # the form keeps an unused list to a button. Display-only.
+    loadout: bool = False
     # The key of a free-text `text` field (stored in `fields`) the reader may
     # group by INSTEAD of `groupable_by` - 裝備 Gear's 套裝 Set. Turned on, the
     # rows carrying no value are drawn first, grouped by `groupable_by` as
@@ -689,6 +708,18 @@ NG_RESET_FLAG_FIELD = NoteField(
     view_labels=NG_RESET_VIEW_LABELS,
 )
 
+# What joins the levels of a `nested_groups` path. Typed with or without the
+# spaces, or full-width from a Chinese input method; stored as written here.
+GROUP_PATH_SEPARATOR = " > "
+
+
+def canonical_group_path(value: str | None) -> str | None:
+    """`value` as a group path is stored: levels trimmed, blank ones dropped,
+    joined by GROUP_PATH_SEPARATOR. None when no level is left."""
+    levels = (level.strip() for level in (value or "").replace("＞", ">").split(">"))
+    return GROUP_PATH_SEPARATOR.join(level for level in levels if level) or None
+
+
 # The armour set, weapon series or matching pieces a row belongs to. Optional
 # and free text: a set is the game's name for it, and most pieces belong to
 # none.
@@ -791,6 +822,21 @@ def _named_thing_fields(
             )
             if collected
             else ()
+        ),
+    )
+
+
+def _loadout_list(key: str, label: str, source: str) -> NoteField:
+    """One list of a build: rows of type, name and remark, the first two
+    suggested from the owner's rows of the section `source`."""
+    return NoteField(
+        key=key,
+        label=label,
+        type=FIELD_LIST,
+        item_fields=(
+            NoteField(key="type", label="Type", suggest_kind_from=source),
+            NoteField(key="name", label="Name", suggest_from=source),
+            NoteField(key="remark", label="Remark"),
         ),
     )
 
@@ -1526,6 +1572,36 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         groupable_by="type",
     ),
     NoteSection(
+        # What is unlocked on a tree, above the 技能 used in play. A talent
+        # nests under the one it needs, and a group (a branch) inside another.
+        # Three fields only: a level or a cost is one game's idea of a talent,
+        # and fits in the remark.
+        key="talents",
+        shape=SHAPE_STRUCTURED,
+        label="天賦 Talents",
+        owners=GAME_OWNERS,
+        scope=SCOPE_CATALOG,
+        group="builds",
+        fields=(
+            NoteField(
+                key="group",
+                label="Group",
+                type=FIELD_SELECT,
+                column="kind",
+                suggest_kind_from="talents",
+                placeholder="Group > Subgroup",
+            ),
+            NoteField(key="name", label="Name", column="title"),
+            NoteField(
+                key="remark", label="Remark", type=FIELD_TEXTAREA, column="content"
+            ),
+        ),
+        require_any=(("name",),),
+        hierarchical=True,
+        groupable_by="group",
+        nested_groups=True,
+    ),
+    NoteSection(
         key="skills",
         shape=SHAPE_STRUCTURED,
         label="技能 Skills",
@@ -1536,10 +1612,11 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         groupable_by="type",
     ),
     NoteSection(
-        # One row is one whole build, and the five lists inside it are what
-        # make it one: a build is its stats AND its armour AND its weapons,
-        # not five rows that happen to share a name. Those lists are the
-        # reason the `fields` blob exists - no column can hold a list of rows.
+        # One row is one whole build, and the lists inside it are what make it
+        # one: a build is its stats AND its armour AND its weapons, not rows
+        # that happen to share a name. Those lists are the reason the `fields`
+        # blob exists - no column can hold a list of rows. Every list but the
+        # stats is type / name / remark, so they read as one loadout.
         key="builds_and_styles",
         shape=SHAPE_STRUCTURED,
         label="配裝&流派 Builds & Styles",
@@ -1547,60 +1624,36 @@ NOTE_SECTIONS: tuple[NoteSection, ...] = (
         scope=SCOPE_CATALOG,
         mixed=True,
         group="builds",
+        loadout=True,
+        groupable_by="style",
         fields=(
-            # Not in the request, and kept anyway: every existing row has one,
-            # and a list of builds with nothing to call them cannot be read.
+            NoteField(
+                key="style",
+                label="Style",
+                type=FIELD_SELECT,
+                column="kind",
+                suggest_kind_from="builds_and_styles",
+            ),
+            # A list of builds with nothing to call them cannot be read.
             NoteField(key="name", label="Build", column="title"),
             NoteField(
                 key="stats",
                 label="Stats",
                 type=FIELD_LIST,
                 item_fields=(
-                    NoteField(key="name", label="Stat"),
+                    NoteField(
+                        key="name", label="Stat", suggest_from="stats_and_points"
+                    ),
                     NoteField(key="min_value", label="Min"),
                     NoteField(key="rec_value", label="Rec"),
                 ),
             ),
-            NoteField(
-                key="armor",
-                label="Armor",
-                type=FIELD_LIST,
-                item_fields=(
-                    NoteField(key="body_part", label="Slot"),
-                    NoteField(key="name", label="Name"),
-                    NoteField(key="special", label="Special"),
-                ),
-            ),
-            NoteField(
-                key="weapons",
-                label="Weapons",
-                type=FIELD_LIST,
-                item_fields=(
-                    NoteField(key="range_type", label="Range"),
-                    NoteField(key="type", label="Type"),
-                    NoteField(key="name", label="Name"),
-                    NoteField(key="special", label="Special"),
-                ),
-            ),
-            NoteField(
-                key="items",
-                label="Items",
-                type=FIELD_LIST,
-                item_fields=(
-                    NoteField(key="type", label="Type"),
-                    NoteField(key="name", label="Name"),
-                    NoteField(key="amount", label="Amount"),
-                ),
-            ),
-            NoteField(
-                key="skills",
-                label="Skills",
-                type=FIELD_LIST,
-                item_fields=(
-                    NoteField(key="type", label="Type"),
-                    NoteField(key="name", label="Name"),
-                ),
-            ),
+            _loadout_list("armor", "Armor", "equipment"),
+            _loadout_list("accessories", "Accessories", "accessories"),
+            _loadout_list("weapons", "Weapons", "weapons"),
+            _loadout_list("consumables", "Consumables", "consumables"),
+            _loadout_list("talents", "天賦", "talents"),
+            _loadout_list("skills", "Skills", "skills"),
             NoteField(
                 key="description",
                 label="Description",
@@ -2589,6 +2642,15 @@ def _check_groupable_by(section: NoteSection) -> None:
         )
 
 
+def _check_nested_groups(section: NoteSection) -> None:
+    """Nested groups group a tree's roots by a path, so they need both."""
+    if section.nested_groups and not (section.hierarchical and section.groupable_by):
+        raise ValueError(
+            f"Section '{section.key}' has nested groups but is not both "
+            "hierarchical and groupable."
+        )
+
+
 def _check_option_categories(section: NoteSection) -> None:
     """A field's `option_category` suggests over free text, so it sits only on
     a `select` that declares no closed `options`."""
@@ -2619,8 +2681,32 @@ def _check_suggest_from(section: NoteSection) -> None:
     every owner this section is, so the suggestions exist wherever the field
     does; and the field itself is free text - a `text` field or a `names`
     list - since a closed select has nothing to suggest over.
+
+    `suggest_kind_from` is held to the same, over the section's types: its
+    source needs a `kind`-backed field, and the field itself may also be a
+    free-text select, which is what a type usually is. Both may sit on a
+    field of a nested list.
     """
-    for f in section.fields:
+    nested = [item for f in section.fields for item in f.item_fields]
+    for f in (*section.fields, *nested):
+        if f.suggest_kind_from is None:
+            continue
+        source = _BY_KEY.get(f.suggest_kind_from)
+        if f.type not in (FIELD_TEXT, FIELD_SELECT) or f.options or f.option_category:
+            raise ValueError(
+                f"Section '{section.key}' field '{f.key}' suggests from a "
+                "section's types but is not a free-text field."
+            )
+        if (
+            source is None
+            or not any(g.column == "kind" for g in source.fields)
+            or not set(section.owners) <= set(source.owners)
+        ):
+            raise ValueError(
+                f"Section '{section.key}' field '{f.key}' suggests from "
+                f"'{f.suggest_kind_from}', which holds no types for its owners."
+            )
+    for f in (*section.fields, *nested):
         if f.suggest_from is None:
             continue
         source = _BY_KEY.get(f.suggest_from)
@@ -2805,6 +2891,7 @@ for _section in NOTE_SECTIONS:
     _check_groupable_by(_section)
     _check_always_grouped(_section)
     _check_set_groupable_by(_section)
+    _check_nested_groups(_section)
     _check_option_categories(_section)
     _check_suggest_from(_section)
     _check_tag_category(_section)

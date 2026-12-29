@@ -8,6 +8,8 @@ list cannot check by eye, and the thing a stray edit to the registry would
 change silently.
 """
 
+import dataclasses
+
 import pytest
 
 from app.utils import note_sections as ns
@@ -25,6 +27,7 @@ GUIDE_CARDS = {
     "builds": [
         "stats_and_points",
         "classes",
+        "talents",
         "skills",
         "builds_and_styles",
         "team_composition",
@@ -211,28 +214,109 @@ def test_quick_edit_is_used_by_exactly_one_field_in_the_whole_registry():
     assert quick == [("stats_and_points", "my_value")]
 
 
-def test_a_build_holds_five_nested_lists():
+LOADOUT = {
+    "armor": "equipment",
+    "accessories": "accessories",
+    "weapons": "weapons",
+    "consumables": "consumables",
+    "talents": "talents",
+    "skills": "skills",
+}
+
+
+def test_a_build_holds_its_style_stats_and_six_loadout_lists():
     assert _keys("builds_and_styles") == [
+        "style",
         "name",
         "stats",
-        "armor",
-        "weapons",
-        "items",
-        "skills",
+        *LOADOUT,
         "description",
         "links",
     ]
-    rows = {
-        "stats": ["name", "min_value", "rec_value"],
-        "armor": ["body_part", "name", "special"],
-        "weapons": ["range_type", "type", "name", "special"],
-        "items": ["type", "name", "amount"],
-        "skills": ["type", "name"],
-    }
-    for key, item_keys in rows.items():
-        field = _field("builds_and_styles", key)
-        assert field.type == ns.FIELD_LIST, key
-        assert [f.key for f in field.item_fields] == item_keys, key
+    assert ns.section_by_key("builds_and_styles").loadout
+    stats = _field("builds_and_styles", "stats")
+    assert [f.key for f in stats.item_fields] == ["name", "min_value", "rec_value"]
+    assert stats.item_fields[0].suggest_from == "stats_and_points"
+
+
+@pytest.mark.parametrize("key,source", LOADOUT.items())
+def test_a_loadout_row_suggests_from_the_matching_notes(key, source):
+    field = _field("builds_and_styles", key)
+    assert field.type == ns.FIELD_LIST
+    type_, name, remark = field.item_fields
+    assert (type_.key, type_.suggest_kind_from) == ("type", source)
+    assert (name.key, name.suggest_from) == ("name", source)
+    assert (remark.key, remark.suggest_from) == ("remark", None)
+
+
+def test_a_build_is_groupable_by_its_optional_style():
+    section = ns.section_by_key("builds_and_styles")
+    assert section.groupable_by == "style"
+    style = _field("builds_and_styles", "style")
+    assert style.column == "kind" and not style.required
+    # The styles the game's other builds already carry.
+    assert style.suggest_kind_from == "builds_and_styles"
+
+
+def test_talents_are_nestable_rows_in_nestable_groups():
+    section = ns.section_by_key("talents")
+    assert section.label == "天賦 Talents"
+    assert _keys("talents") == ["group", "name", "remark"]
+    assert section.hierarchical and section.nested_groups
+    assert section.groupable_by == "group"
+    assert section.require_any == (("name",),)
+    assert _field("talents", "group").suggest_kind_from == "talents"
+    assert [s.key for s in ns.NOTE_SECTIONS if s.nested_groups] == ["talents"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"nested_groups": True, "hierarchical": False},
+        {"nested_groups": True, "groupable_by": None},
+    ],
+)
+def test_nested_groups_need_a_nesting_grouped_section(change):
+    talents = ns.section_by_key("talents")
+    ns._check_nested_groups(talents)
+    with pytest.raises(ValueError, match="nested groups"):
+        ns._check_nested_groups(dataclasses.replace(talents, **change))
+
+
+def test_a_suggestion_source_must_hold_types_for_every_owner():
+    builds = ns.section_by_key("builds_and_styles")
+    ns._check_suggest_from(builds)
+    for source in ("guide_notes", "nowhere", "trivia"):
+        bad = dataclasses.replace(
+            builds,
+            fields=(
+                ns.NoteField(
+                    key="gear",
+                    label="Gear",
+                    type=ns.FIELD_LIST,
+                    item_fields=(
+                        ns.NoteField(key="type", label="Type", suggest_kind_from=source),
+                    ),
+                ),
+            ),
+        )
+        with pytest.raises(ValueError, match="suggests from"):
+            ns._check_suggest_from(bad)
+
+
+@pytest.mark.parametrize(
+    "typed,stored",
+    [
+        ("攻擊系", "攻擊系"),
+        ("攻擊系>蓄力系", "攻擊系 > 蓄力系"),
+        (" 攻擊系 ＞  蓄力系 > ", "攻擊系 > 蓄力系"),
+        (" > ", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_a_group_path_is_stored_one_way(typed, stored):
+    assert ns.canonical_group_path(typed) == stored
 
 
 def test_a_team_is_a_list_of_members():

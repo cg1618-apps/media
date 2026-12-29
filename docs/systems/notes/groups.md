@@ -1,6 +1,6 @@
 # Notes: groups and nesting
 
-Last verified: 2026-12-16
+Last verified: 2026-12-29
 
 ## Groups
 
@@ -12,7 +12,7 @@ Display-only. A grouped section is still an ordinary registry entry; `group` onl
 | `reviews` | 評論&細節 Reviews & Details | opinions; for a game and an h-game it does not hold 介紹 |
 | `analysis_group` | 解析/解惑/討論 Analysis/Discussion | keyed `analysis_group` because a section already owns `analysis` |
 | `guides` | 攻略 Guides | the way in, not the content: controls, guide notes, and for game trivia. It names a group and no section, so it needs no suffix |
-| `builds` | 養成&流派 Builds & Growth | how to build: stats, classes, skills, builds, team composition |
+| `builds` | 養成&流派 Builds & Growth | how to build: stats, classes, talents, skills, builds, team composition |
 | `items_group` | 物品 Items | what to get: items, consumables, materials, collectibles. **Not** keyed `items`: a section owns that key |
 | `gear` | 裝備&武器 Gear & Weapons | what is worn and wielded: gear, weapons, accessories. Its first section is keyed `equipment`, not `gear`, for the same reason |
 | `compendium` | 圖鑑&名詞 Compendium & Terms | who you meet, and the glossaries read while playing |
@@ -67,7 +67,7 @@ single section could not order entries *within* a strand. They are built from
 `STORY_LIST_STRANDS` by `_story_list_sections()` because they differ only in
 key and label — four copies of one spec is four places for them to drift.
 
-**They, 支線任務 Side Quests and 地理 Geography (below) are the `hierarchical` sections.** An entry
+**They, 支線任務 Side Quests, 天賦 Talents and 地理 Geography (below) are the `hierarchical` sections.** An entry
 nests under another to any depth via `note.parent_id`; two or three levels is the expected shape, and
 nothing enforces a limit because the limit would be arbitrary and the router
 already refuses a cycle. The rules a schema cannot check live in
