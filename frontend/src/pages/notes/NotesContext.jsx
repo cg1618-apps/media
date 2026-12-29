@@ -37,6 +37,7 @@ import MusicTrackSection from "./sections/MusicTrackSection";
 import QuoteSection from "./sections/QuoteSection";
 import MemeSection, { GroupMemeRows } from "./sections/MemeSection";
 import { SectionCardProvider } from "./sections/ui";
+import { kindSuggestions } from "./sections/groupPaths";
 
 const SHAPES = {
   text: TextSection,
@@ -569,6 +570,18 @@ export function NotesProvider({
     return map;
   }, [bySection]);
 
+  // {section key: what its rows suggest to a field naming it as
+  // `suggest_kind_from`} - a build's weapon type, from 武器 Weapons' types.
+  const sectionKinds = useMemo(
+    () =>
+      Object.fromEntries(
+        allSections
+          .filter((s) => bySection[s.key])
+          .map((s) => [s.key, kindSuggestions(s, bySection[s.key])]),
+      ),
+    [allSections, bySection],
+  );
+
   // Every write of a note. The reader is usually far from the top of the page
   // and a value typed in place has no form to close, so each write says how it
   // went: `work` runs, then a toast says `done` (a string, or a function of
@@ -744,6 +757,7 @@ export function NotesProvider({
         notes={bySection[section.key] || []}
         optionValues={optionValues}
         sectionTitles={sectionTitles}
+        sectionKinds={sectionKinds}
         typeStatusNote={typeStatusNote}
         {...accessFor(section)}
         canMark={canMark(section)}

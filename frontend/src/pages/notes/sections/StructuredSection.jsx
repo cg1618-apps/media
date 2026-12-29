@@ -40,6 +40,13 @@
 //     holds, so a side quest's NPCs are offered from its 角色 Characters. It
 //     stays free text too, and a `names` field suggests these rather than the
 //     cast;
+//   - a field naming `suggest_kind_from` suggests the types of that section's
+//     rows (`sectionKinds`), its own section's for a group or a style. In a
+//     list row, picking a name also fills the type that goes with it;
+//   - a `nested_groups` section's group is a path, and its grouped view draws
+//     groups inside groups (groupPaths.js);
+//   - a `loadout` section's lists read as one build (Loadout.jsx), and its
+//     form keeps a list with no rows to a button;
 //   - a field naming `shown_when` ({field, value}) is drawn - in the form and
 //     on the read view - only while that field of the same row holds that
 //     value, a missing value reading as its default (`shownFor`). Display
@@ -81,7 +88,7 @@
 // components/game-choices/ChoiceNodeField. The game's id is the owner id the
 // provider hands in, held in a context here so it does not have to be threaded
 // through every form and row.
-import { createContext, useContext, useState } from "react";
+import { Fragment, createContext, useContext, useMemo, useState } from "react";
 
 import {
   DragHandle,
@@ -108,6 +115,14 @@ import {
 } from "./groupedRows";
 
 import { Button, eyebrowCls } from "../../../components/ui/primitives";
+import {
+  flatGroups,
+  groupSize,
+  groupTree,
+  movedGroups,
+  renamedPath,
+} from "./groupPaths";
+import Loadout, { isLoadoutList } from "./Loadout";
 import {
   EmptyHint,
   GroupName,
@@ -146,6 +161,9 @@ const OptionValuesContext = createContext({});
 // {section key: [names]} - the owner's rows' titles per section, for a field
 // naming `suggest_from`.
 const SectionTitlesContext = createContext({});
+// `{ own, kinds }`: this section's key, and {section key: kindSuggestions} for
+// a field naming `suggest_kind_from`.
+const SectionKindsContext = createContext({ own: null, kinds: {} });
 
 const isBlank = (v) =>
   v == null ||
@@ -336,7 +354,20 @@ const invalid = (section, val) => {
 let listRowSeq = 0;
 const mintListKey = () => `list-row-${listRowSeq++}`;
 
-function ListEditor({ field, rows, onChange }) {
+// How a list row's inputs are laid out: `[grid, last cell]`. `inline` is the
+// loadout's, one line per row on a desktop.
+const listCells = (field, inline) => {
+  if (inline && isLoadoutList(field)) {
+    return [
+      "grid-cols-[7rem_1fr] sm:grid-cols-[7rem_1fr_1.2fr]",
+      "col-span-2 sm:col-span-1",
+    ];
+  }
+  if (inline) return ["grid-cols-[1fr_4.5rem_4.5rem]", ""];
+  return [field.item_fields.length > 1 ? "grid-cols-2" : "grid-cols-1", ""];
+};
+
+function ListEditor({ field, rows, onChange, inline = false }) {
   const list = rows?.length ? rows : [];
   const [keys, setKeys] = useState(() => list.map(mintListKey));
   // A value that changed length from outside (not through this editor) gets
@@ -351,6 +382,20 @@ function ListEditor({ field, rows, onChange }) {
   const move = (from, to) =>
     update(arrayMove(list, from, to), arrayMove(ids, from, to));
   const blank = Object.fromEntries(field.item_fields.map((f) => [f.key, ""]));
+  const { kinds } = useContext(SectionKindsContext);
+  // A picked name brings the type its own row has. The patch repeats the name:
+  // the pick's onChange was built from the same rows, and this one lands last.
+  const pickFor = (i, item) => {
+    const source = item.suggest_from;
+    const typeField =
+      source && field.item_fields.find((f) => f.suggest_kind_from === source);
+    if (!typeField) return undefined;
+    return (name) => {
+      const kind = kinds[source]?.byTitle[name];
+      if (kind) setRow(i, { [item.key]: name, [typeField.key]: kind });
+    };
+  };
+  const cells = listCells(field, inline);
 
   return (
     <div className="space-y-1.5">
@@ -365,18 +410,21 @@ function ListEditor({ field, rows, onChange }) {
             )}
             {/* A one-column list is a list of texts; half a row would clip it. */}
             <div
-              className={`flex-1 min-w-0 grid gap-1 ${
-                field.item_fields.length > 1 ? "grid-cols-2" : "grid-cols-1"
-              }`}
+              className={`flex-1 min-w-0 grid gap-1 ${cells[0]}`}
             >
-              {field.item_fields.map((item) => (
-                <ScalarInput
+              {field.item_fields.map((item, j) => (
+                <div
                   key={item.key}
-                  field={item}
-                  value={row[item.key] || ""}
-                  onChange={(v) => setRow(i, { [item.key]: v })}
-                  ariaLabel={`${field.label} row ${i + 1} ${item.label}`}
-                />
+                  className={`min-w-0 ${j === field.item_fields.length - 1 ? cells[1] : ""}`}
+                >
+                  <ScalarInput
+                    field={item}
+                    value={row[item.key] || ""}
+                    onChange={(v) => setRow(i, { [item.key]: v })}
+                    onPick={pickFor(i, item)}
+                    ariaLabel={`${field.label} row ${i + 1} ${item.label}`}
+                  />
+                </div>
               ))}
             </div>
             <button
@@ -410,15 +458,31 @@ function ListEditor({ field, rows, onChange }) {
 // One text, textarea or select input. A select with no options is free text:
 // the guide sections' type, group and tier are open vocabularies stored in
 // the same columns a closed one would use.
-function ScalarInput({ field, value, onChange, ariaLabel }) {
+function ScalarInput({ field, value, onChange, onPick, ariaLabel }) {
   const label = ariaLabel || field.label;
   const optionValues = useContext(OptionValuesContext);
   const sectionTitles = useContext(SectionTitlesContext);
+  const { own, kinds } = useContext(SectionKindsContext);
+  if (field.suggest_kind_from) {
+    const from = kinds[field.suggest_kind_from];
+    return (
+      <SuggestInput
+        value={value}
+        onChange={onChange}
+        options={(field.suggest_kind_from === own ? from?.own : from?.others) || []}
+        visibleRows={SUGGEST_ROWS}
+        aria-label={label}
+        placeholder={field.placeholder || field.label}
+        className={inputCls}
+      />
+    );
+  }
   if (field.type === "text" && field.suggest_from) {
     return (
       <SuggestInput
         value={value}
         onChange={onChange}
+        onPick={onPick}
         options={sectionTitles?.[field.suggest_from] || []}
         visibleRows={SUGGEST_ROWS}
         aria-label={label}
@@ -503,6 +567,29 @@ function StructuredForm({ section, val, setVal, nameSuggestions, withPersonal = 
   const shown = (withPersonal ? section.fields : catalogueFields(section)).filter(
     (f) => shownFor(section, f, (key) => val[key]),
   );
+  // A loadout's lists with no rows are one line of buttons, where the last of
+  // its lists would be, rather than an empty heading each.
+  const lists = shown.filter((f) => f.type === "list");
+  const unused = section.loadout ? lists.filter((f) => !val[f.key]?.length) : [];
+  const unusedButtons = unused.length > 0 && (
+    <div key="unused-lists" className="flex flex-wrap gap-1.5">
+      {unused.map((f) => (
+        <button
+          key={f.key}
+          type="button"
+          onClick={() =>
+            setVal({
+              ...val,
+              [f.key]: [Object.fromEntries(f.item_fields.map((i) => [i.key, ""]))],
+            })
+          }
+          className={`${tagButtonCls} cursor-pointer`}
+        >
+          {`+ ${f.label}`}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <div className="space-y-2">
       {shown.map((field) => {
@@ -540,13 +627,19 @@ function StructuredForm({ section, val, setVal, nameSuggestions, withPersonal = 
           );
         }
         if (field.type === "list") {
+          const last = field === lists.at(-1);
           return (
-            <ListEditor
-              key={field.key}
-              field={field}
-              rows={val[field.key]}
-              onChange={set}
-            />
+            <Fragment key={field.key}>
+              {!unused.includes(field) && (
+                <ListEditor
+                  field={field}
+                  rows={val[field.key]}
+                  onChange={set}
+                  inline={Boolean(section.loadout)}
+                />
+              )}
+              {last && unusedButtons}
+            </Fragment>
           );
         }
         const input = (
@@ -1004,6 +1097,9 @@ function StructuredRow({
   const choiceNodes = section.fields.filter(
     (f) => f.type === "choice_node" && !isBlank(readValue(f, note)),
   );
+  const lists = section.fields
+    .filter((f) => f.type === "list" && (readValue(f, note) || []).length)
+    .map((field) => ({ field, rows: readValue(field, note) }));
   const ownerId = useContext(OwnerIdContext);
 
   return (
@@ -1092,11 +1188,13 @@ function StructuredRow({
       {remarks.map((f) => (
         <PersonalRemark key={f.key} field={f} note={note} />
       ))}
-      {section.fields
-        .filter((f) => f.type === "list" && (readValue(f, note) || []).length)
-        .map((f) => (
-          <ListView key={f.key} field={f} rows={readValue(f, note)} />
-        ))}
+      {section.loadout && lists.length > 0 ? (
+        <Loadout lists={lists} />
+      ) : (
+        lists.map(({ field, rows }) => (
+          <ListView key={field.key} field={field} rows={rows} />
+        ))
+      )}
       <div className="flex flex-wrap gap-1">
         {section.fields
           .filter((f) => f.type === "links")
@@ -1142,7 +1240,9 @@ function buildTree(notes, hierarchical) {
 // the handle is what makes it draggable, and only a movable group draws one.
 // Given `onRename`, a named group's name is renamable in place (GroupName).
 // The caller sets the `key`.
-function GroupBlock({ name, noName, count, movable, onRename, eyebrow, children }) {
+// `id` is what the sortable list knows it by, where the name alone is not
+// unique (a nested group's is its path).
+function GroupBlock({ id, name, noName, count, movable, onRename, eyebrow, children }) {
   const body = (
     <>
       <div data-testid="group-header" className="flex items-center gap-2 mb-1.5">
@@ -1174,7 +1274,7 @@ function GroupBlock({ name, noName, count, movable, onRename, eyebrow, children 
     className: "border-t border-border pt-2 first:border-t-0 first:pt-0",
   };
   return name !== null ? (
-    <SortableItem id={name} as="section" {...sectionProps}>
+    <SortableItem id={id ?? name} as="section" {...sectionProps}>
       {body}
     </SortableItem>
   ) : (
@@ -1499,21 +1599,28 @@ function useGroupToggle(sectionKey, view = "grouped", byDefault = true) {
 
 const EMPTY_OPTION_VALUES = {};
 const EMPTY_SECTION_TITLES = {};
+const EMPTY_SECTION_KINDS = {};
 
 // `ownerId` is the owner row's id, which only a `choice_node` field reads;
 // `optionValues` is what a field naming an `option_category` suggests, and
-// `sectionTitles` what a field naming `suggest_from` does.
+// `sectionTitles` what a field naming `suggest_from` does, and `sectionKinds`
+// what one naming `suggest_kind_from` does.
 export default function StructuredSection({
   ownerId = null,
   optionValues = EMPTY_OPTION_VALUES,
   sectionTitles = EMPTY_SECTION_TITLES,
+  sectionKinds = EMPTY_SECTION_KINDS,
   ...props
 }) {
+  const own = props.section.key;
+  const kinds = useMemo(() => ({ own, kinds: sectionKinds }), [own, sectionKinds]);
   return (
     <OwnerIdContext.Provider value={ownerId}>
       <OptionValuesContext.Provider value={optionValues}>
         <SectionTitlesContext.Provider value={sectionTitles}>
-          <StructuredSectionBody {...props} />
+          <SectionKindsContext.Provider value={kinds}>
+            <StructuredSectionBody {...props} />
+          </SectionKindsContext.Provider>
         </SectionTitlesContext.Provider>
       </OptionValuesContext.Provider>
     </OwnerIdContext.Provider>
@@ -1622,9 +1729,18 @@ function StructuredSectionBody({
   // toggle on. Otherwise the whole tree is one group, which is what a move
   // flattens.
   const groupedTree = Boolean(treeGroupField) && groupedByField;
-  const rootGroups = groupedTree
-    ? groupRoots(tree, treeGroupField.column)
-    : [{ name: null, nodes: tree }];
+  // Nested groups are drawn from `nestedGroups`; `rootGroups` is then the same
+  // groups in drawn order, each with only its own roots, which is what a move
+  // flattens.
+  const nestedGroups =
+    groupedTree && section.nested_groups
+      ? groupTree(tree, treeGroupField.column)
+      : null;
+  const rootGroups = nestedGroups
+    ? flatGroups(nestedGroups)
+    : groupedTree
+      ? groupRoots(tree, treeGroupField.column)
+      : [{ name: null, nodes: tree }];
 
   // The entry cap counts top-level rows only; a shown row shows all of its
   // children. A row stays on screen while it, or anything under it, is being
@@ -1665,7 +1781,7 @@ function StructuredSectionBody({
     if (to >= VISIBLE_ENTRIES) {
       if (siblings === tree) cap.expand();
       const group = groupedTree && rootGroups.find((g) => g.nodes === siblings);
-      if (group) unfold(group.name ?? "");
+      if (group) unfold(group.path ?? group.name ?? "");
     }
     sendOrder(movedTreeIds(rootGroups, siblings, from, to, canMoveRow));
   };
@@ -1679,6 +1795,15 @@ function StructuredSectionBody({
     const unnamed = rootGroups.filter((g) => g.name === null);
     const next = movedGroupOrder(rootGroups, from, to).map((n) => byName.get(n));
     sendOrder([...next, ...unnamed].flatMap((g) => treeIds(g.nodes)));
+  };
+
+  // The same for nested groups: `siblings` is the level being reordered, and a
+  // group stays inside the one it is in, taking its own groups along.
+  const moveNestedGroup = (siblings, from, to) => {
+    if (from === to || !onReorder) return;
+    if (siblings === nestedGroups && to >= VISIBLE_ENTRIES) setGroupsExpanded(true);
+    const next = flatGroups(movedGroups(nestedGroups, siblings, from, to));
+    sendOrder(next.flatMap((g) => treeIds(g.nodes)));
   };
 
   // The draft opens in a popup (DraftPopup in ./ui), whether it is a root or a
@@ -1875,21 +2000,26 @@ function StructuredSectionBody({
   // roots, each root drawn with its subtree. The cap applies per group, to its
   // roots, as GroupedRows caps each of its groups.
   const renderGroupedTree = () => {
-    const named = rootGroups.filter((g) => g.name !== null);
-    const unnamed = rootGroups.filter((g) => g.name === null);
-    const canMove =
-      canWrite && Boolean(onReorder) && named.length > 1 && notes.every(canMoveRow);
+    const topGroups = nestedGroups || rootGroups;
+    const named = topGroups.filter((g) => g.name !== null);
+    const unnamed = topGroups.filter((g) => g.name === null);
+    const mayMove = canWrite && Boolean(onReorder) && notes.every(canMoveRow);
     const noName = `No ${(treeGroupField.label || "group").toLowerCase()}`;
     const keep = (node) =>
       (editId !== null && holds(node, editId)) ||
       (addingUnder && holds(node, addingUnder));
     // The groups drawn, folded like GroupedRows': the first VISIBLE_ENTRIES
     // plus any group holding the row being edited or added under.
+    const nodesIn = (g) => flatGroups([{ groups: [], ...g }]).flatMap((x) => x.nodes);
     const shown = new Set(
-      capEntries(rootGroups, groupsExpanded, (g) => g.nodes.some(keep)),
+      capEntries(topGroups, groupsExpanded, (g) => nodesIn(g).some(keep)),
     );
-    const renderGroup = (group) => {
-      const foldKey = group.name ?? "";
+    // `siblings` is how many named groups share this one's level: a lone one
+    // has nowhere to move.
+    const renderGroup = (group, siblings = named.length) => {
+      const inner = group.groups || [];
+      const id = group.path ?? group.name;
+      const foldKey = id ?? "";
       const expanded = unfolded.has(foldKey);
       const toggleFold = () =>
         setUnfolded((prev) => {
@@ -1899,16 +2029,17 @@ function StructuredSectionBody({
         });
       return (
         <GroupBlock
-          key={group.name ?? "__unnamed__"}
+          key={id ?? "__unnamed__"}
+          id={id}
           name={group.name}
           noName={noName}
-          count={group.nodes.length}
-          movable={canMove && group.name !== null}
+          count={nestedGroups ? groupSize(group) : group.nodes.length}
+          movable={mayMove && siblings > 1 && group.name !== null}
           onRename={
             renameGroup &&
             group.name !== null &&
-            group.nodes.some((node) => canEditRow(node.note))
-              ? (to) => renameGroup(group.name, to)
+            nodesIn(group).some((node) => canEditRow(node.note))
+              ? (to) => renameGroup(id, nestedGroups ? renamedPath(id, to) : to)
               : undefined
           }
         >
@@ -1918,22 +2049,35 @@ function StructuredSectionBody({
             expanded={expanded}
             onToggle={toggleFold}
           />
+          {inner.length > 0 && (
+            <SortableList
+              ids={inner.map((g) => g.path)}
+              onMove={(from, to) => moveNestedGroup(inner, from, to)}
+              disabled={reordering}
+            >
+              {inner.map((g) => renderGroup(g, inner.length))}
+            </SortableList>
+          )}
         </GroupBlock>
       );
     };
     return (
       <div className="space-y-3">
         <SortableList
-          ids={named.map((g) => g.name)}
-          onMove={moveGroup}
+          ids={named.map((g) => g.path ?? g.name)}
+          onMove={
+            nestedGroups
+              ? (from, to) => moveNestedGroup(nestedGroups, from, to)
+              : moveGroup
+          }
           disabled={reordering}
         >
           {named.map((g) => (shown.has(g) ? renderGroup(g) : null))}
         </SortableList>
-        {unnamed.filter((g) => shown.has(g)).map(renderGroup)}
+        {unnamed.filter((g) => shown.has(g)).map((g) => renderGroup(g))}
         <ShowAllToggle
           noun="groups"
-          total={rootGroups.length}
+          total={topGroups.length}
           expanded={groupsExpanded}
           onToggle={() => setGroupsExpanded(!groupsExpanded)}
         />

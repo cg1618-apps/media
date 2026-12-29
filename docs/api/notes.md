@@ -1,6 +1,6 @@
 # API: notes
 
-Last verified: 2026-12-24
+Last verified: 2026-12-29
 
 ## Note — `/api/notes`
 
@@ -83,6 +83,7 @@ write.
 - Body `{"owner_type", "owner_id", "section", "from", "to"}`; both names are trimmed.
 - Every row filed under `from` is filed under `to`, in one transaction, and renaming onto an existing group merges the two.
 - The group is `kind` on Resources, the `groupable_by` field's column on a section with one (on a hierarchical section, top-level rows only), and one name of the `group_by` names list on a section with one - replaced in each row's list, a repeat dropped, and in the caller's own stored group order.
+- On a `nested_groups` section both names are whole paths, and the groups inside `from` keep the rest of theirs.
 - Only rows the caller could edit one by one change: every row of a catalogue section; in a mixed section the catalogue rows for a `manage.catalog` holder plus the caller's own personal rows; in a personal section the caller's own rows.
 - `from` equal to `to` changes nothing.
 - Returns `{"renamed": n}`, the rows changed.
@@ -136,12 +137,14 @@ A structured section adds:
 - `fields`, `require_any`, `hierarchical`
 - `group_by` — the `names` field the read view groups by, or `null`
 - `groupable_by` — the `select` field the reader may toggle a one-group-per-value view on, or `null`. On a `hierarchical` section only a top-level row may carry it, and a child carrying one is a 422 "Only a top-level row carries a group."
+- `nested_groups` — the `groupable_by` value is a group path (`A > B`), stored in that one form whatever spacing or `＞` a POST or PATCH sends
+- `loadout` — the section's lists read as one build
 - `set_groupable_by` — a free-text field the reader may group by instead (裝備, 武器 and 飾品's `set`), or `null`
 
 On a field:
 
 - `type` may be `names`, a list of strings stored under `fields[key]`, or `choice_node`, the uuid of an item of the owner game's choice graph - of any type, in any group - also under `fields[key]`. A value naming another game's item, or none, is a 422 on POST and PATCH.
-- `option_category`, on a free-text `select`, is the option category suggesting its values; `suggest_from`, on a `text` or `names` field, the key of a section whose rows' names (`title`) the page suggests. Suggestions only: the value stays free text.
+- `option_category`, on a free-text `select`, is the option category suggesting its values; `suggest_from`, on a `text` or `names` field, the key of a section whose rows' names (`title`) the page suggests; `suggest_kind_from`, the key of a section whose rows' types (`kind`) it suggests, also on a field of a list. Suggestions only: the value stays free text.
 - `personal` — the value is the viewer's own; `granted` — the feature it is behind, or `null`; `ng_resets` — the NG reset clears it
 
 The music-group fields:

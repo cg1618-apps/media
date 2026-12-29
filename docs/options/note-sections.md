@@ -1,6 +1,6 @@
 # Note sections (`app/utils/note_sections.py`)
 
-Last verified: 2026-12-24
+Last verified: 2026-12-29
 
 The registry of what a `note` row may be. Full behaviour is in
 [systems/notes.md](../systems/notes.md); this lists only the vocabularies.
@@ -85,8 +85,9 @@ collected`; personal), total, collected amount (personal), NG reset (`yes` /
 | `trivia` | structured | 小知識&技巧 Trivia & Tips | game | guides | title (`title`), description (`content`), titled links; any one makes a row |
 | `stats_and_points` | structured | 屬性&配點 Stats & Points | game, h-game | builds | name, min/rec/soft-cap, my value (quick-edit; personal), description |
 | `classes` | structured | 職業 Classes | game, h-game | builds | type, name, 定位 role, 解鎖條件 unlock, 核心屬性 key stats, description; no links; groupable by type |
+| `talents` | structured | 天賦 Talents | game, h-game | builds | group (free text, a path: `A > B`), name (required), remark; no links; nestable; groupable by group, and groups nest |
 | `skills` | structured | 技能 Skills | game, h-game | builds | type, name, description, links; groupable by type |
-| `builds_and_styles` | structured | 配裝&流派 Builds & Styles | game, h-game | builds | name, five nested lists, description, links |
+| `builds_and_styles` | structured | 配裝&流派 Builds & Styles | game, h-game | builds | style (free text), name, stats and six lists of type, name, remark (armor, accessories, weapons, consumables, 天賦, skills), description, links; groupable by style |
 | `team_composition` | structured | 隊伍組成 Team Composition | game, h-game | builds | name, members list (name, 定位, build, notes), description, links |
 | `items` | structured | 道具 Items | game, h-game | items_group | type (suggested from `Item Type`); the gear fields above |
 | `consumables` | structured | 消耗品 Consumables | game, h-game | items_group | group (suggested from `Consumable Group`), name, description, links, NG reset (`yes` / `no`, default `no`); always grouped by group |
