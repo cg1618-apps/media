@@ -205,7 +205,7 @@ describe("MediaCard - the future variant on a game", () => {
     mockAuthFetch(["self.list"]);
     mount(game, "game", false, "future");
     await screen.findByText("Test Game");
-    const select = screen.getByRole("combobox");
+    const select = await screen.findByRole("combobox");
     expect(
       [...select.options].map((o) => o.value),
     ).toEqual(["Might Play", "Plan to Play", "Play When Released"]);
@@ -392,7 +392,7 @@ describe("MediaCard - the future variant on a film", () => {
     mockAuthFetch(["self.list"]);
     mount({ ...movie, anime_movie_name_en: "Test Film" }, type, false, "future");
     await screen.findByText("Test Film");
-    expect([...screen.getByRole("combobox").options].map((o) => o.value)).toEqual([
+    expect([...(await screen.findByRole("combobox")).options].map((o) => o.value)).toEqual([
       "Might Watch",
       "Plan to Watch",
       "Watch When Released",
@@ -408,7 +408,7 @@ describe("MediaCard - the future variant on a film", () => {
       "future",
     );
     await screen.findByText("Test Show");
-    expect([...screen.getByRole("combobox").options].map((o) => o.value)).toContain(
+    expect([...(await screen.findByRole("combobox")).options].map((o) => o.value)).toContain(
       "Watch When Airs",
     );
   });
