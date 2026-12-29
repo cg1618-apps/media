@@ -70,7 +70,21 @@ describe("releaseAction", () => {
       expect(a.label).toBe("Mark released");
       expect(a.payload).toEqual({ airing_status: "Finished Airing" });
     });
+
+    it.each(["anime", "cartoon"])("%s Movie: airing -> Mark finished airing", (type) => {
+      const a = releaseAction(type, { airing_status: "Airing", airing_type: "Movie" });
+      expect(a.label).toBe("Mark finished airing");
+      expect(a.payload).toEqual({ airing_status: "Finished Airing" });
+    });
   });
+
+  it.each(["TV", "ONA", "OVA", "OAD", "Special", "Movie", "Other", null])(
+    "anime with airing type %s can finish airing",
+    (airing_type) => {
+      const a = releaseAction("anime", { airing_status: "Airing", airing_type });
+      expect(a.label).toBe("Mark finished airing");
+    },
+  );
 
   describe("films", () => {
     it.each(["movie", "anime-movie"])("%s: Not Released -> Mark released", (type) => {

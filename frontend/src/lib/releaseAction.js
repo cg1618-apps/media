@@ -4,7 +4,8 @@
 // release axis. Types that run over time take two steps (Not Yet Aired ->
 // Airing -> Finished Airing; 未出 -> 連載中 -> 完結); types released all at
 // once take one (a film's Not Released -> Released; a movie-format anime's
-// Not Yet Aired -> Finished Airing; a game's Unreleased -> Released).
+// Not Yet Aired -> Finished Airing; a game's Unreleased -> Released). A
+// movie-format anime or cartoon that is already Airing can still finish.
 // `releaseAction` returns null whenever there is no next step - already
 // released, cancelled, on hiatus, or no status recorded at all - and the
 // page then renders no button.
@@ -66,7 +67,7 @@ function airing(entry, { oneShot, canTrack }) {
       ? step("airing_status", "Mark released", "Finished Airing", "Marked as released", true)
       : markAiring(entry, canTrack);
   }
-  if (status === "Airing" && !oneShot) {
+  if (status === "Airing") {
     return step(
       "airing_status",
       "Mark finished airing",
