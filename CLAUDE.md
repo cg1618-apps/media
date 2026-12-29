@@ -60,11 +60,8 @@ python scripts/check_docs.py                     # doc sizes and links
 
 1. Write the code, then the fast checks: `npm run build`, `npm run test:run`,
    `npm run lint`, `ruff`.
-2. **After any frontend change, build, and send me a push notification that it
-   is viewable.** I review on :8000 while CI runs. It is a signal, not a
-   question: do not wait for a reply. If the order does not suit the task (no
-   frontend half, or the backend decides whether the UI is right), say so and
-   ask.
+2. **Do not start the dev server or send a "viewable" notification after a
+   task.** I ask when I want to view a change.
 3. Run the test files for **every module you edited**, not only the test you
    wrote. The full suite is CI's job.
 4. Commit and open the PR. `gh pr merge <n> --auto` queues it for `dev`. CI
