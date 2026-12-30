@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.utils.media_resolver import NOTE_OWNER_TABLES
 from app.utils.note_sections import (
+    CUSTOM_SECTION_PREFIX,
     FIELD_CHOICE_NODE,
     FIELD_LINKS,
     FIELD_LIST,
@@ -281,6 +282,9 @@ class NoteSectionOut(BaseModel):
     # A manage.catalog holder picks each row's kind here, personal by
     # default (NoteSection.kind_choice).
     kind_choice: bool = False
+    # One of the sections this game defines for itself (專屬系統 Unique
+    # Systems), edited through /api/game-note-sections.
+    custom: bool = False
 
 
 class NoteReorder(BaseModel):
@@ -469,6 +473,7 @@ def section_out(
         status_granted=section.status_granted,
         mixed=section.mixed,
         kind_choice=section.kind_choice,
+        custom=section.key.startswith(CUSTOM_SECTION_PREFIX),
     )
 
 
@@ -648,14 +653,16 @@ def _music_track_empty(payload: NoteBase) -> bool:
     )
 
 
-def catalogue_empty(payload: NoteBase) -> bool:
+def catalogue_empty(
+    payload: NoteBase, section: Optional[NoteSection] = None
+) -> bool:
     """
     Whether a row of one of the two shapes a personal value can be the only
     content of - structured and music_track - says nothing once its personal
     values are set aside. False for every other shape and unknown section.
-    Leaves `payload` untouched.
+    Leaves `payload` untouched. `section` as in validate_note_payload.
     """
-    section = section_by_key(payload.section or "")
+    section = section or section_by_key(payload.section or "")
     if section is None:
         return False
     copy = payload.model_copy(deep=True)
@@ -745,7 +752,10 @@ def _check_root_only_group(section: NoteSection, payload: NoteBase) -> None:
 
 
 def validate_note_payload(
-    payload: NoteBase, allow_empty: bool = False, kept: frozenset = frozenset()
+    payload: NoteBase,
+    allow_empty: bool = False,
+    kept: frozenset = frozenset(),
+    section: Optional[NoteSection] = None,
 ) -> None:
     """
     Check one note against the registry.
@@ -765,12 +775,15 @@ def validate_note_payload(
     PATCH leaves as it is: those are not checked against their list, so a
     value no list offers any more - restored by a Pull - never blocks a save
     that does not change it (fixed_choices.py's rule).
+
+    `section` is the section already looked up, which a game's own section
+    has to be: the registry this module reads does not hold it.
     """
     owner_type = payload.owner_type
     if owner_type not in NOTE_OWNER_TABLES:
         raise ValueError(f"Unknown owner_type '{owner_type}'.")
 
-    section = section_by_key(payload.section or "")
+    section = section or section_by_key(payload.section or "")
     if section is None:
         raise ValueError(f"Unknown note section '{payload.section}'.")
 

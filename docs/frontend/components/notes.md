@@ -15,6 +15,7 @@ it. The sections, their rules and the page's behaviour are in
 | `useOptionalNotes()` | `useNotes()` that answers null outside a provider, for a component that may sit on a notes page or off it |
 | `NotesTemplate.jsx`: `NotesBlocks` | Every card, minus `hideGroups` |
 | `NotesTemplate.jsx`: `NotesGroup` | One group's sections with no card, for a screen placing it elsewhere |
+| `UniqueSectionEditor.jsx` | [A game's own sections](../../systems/notes/custom-sections.md) |
 | `NotesTemplate.jsx`: default export | A provider wrapped around the blocks |
 | `useNoteSectionMarks.js`, `MarkEmptySectionsButton.jsx` | A game's [Not needed marks](../../systems/notes/groups.md#not-needed-sections) on the Modify tabs (`GameNotes`, `HGameNotes`). The marks reach the page as props, not from the registry; the detail pages pass them as `hiddenSections` |
 

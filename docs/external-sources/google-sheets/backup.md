@@ -1,6 +1,6 @@
 # Backup
 
-Last verified: 2026-12-16
+Last verified: 2026-12-30
 
 Steps: [D6](../../business-logic/D6-google-sheet.md#backup-database--google-sheet).
 
@@ -27,7 +27,7 @@ it started and did not complete, and Pull refuses that sheet
 ([Pull](pull.md#pull-restore-from-google-sheets)). The tab is not in `SHEET_TABS`:
 Pull never restores it and Backup never deletes it.
 
-**The manual route streams, and the Backup outlives it.** Production sits behind a Cloudflare Tunnel, which answers 524 to a request that sends nothing for about 100 seconds, and a full Backup (68 tabs at a few seconds each, longer through a Sheets 429 pause) takes longer than that. So `POST /backup` claims the lock, starts the Backup on a thread with its own session, and relays its progress as SSE (`_relay` in `data_control.py`, which Pull uses too):
+**The manual route streams, and the Backup outlives it.** Production sits behind a Cloudflare Tunnel, which answers 524 to a request that sends nothing for about 100 seconds, and a full Backup (69 tabs at a few seconds each, longer through a Sheets 429 pause) takes longer than that. So `POST /backup` claims the lock, starts the Backup on a thread with its own session, and relays its progress as SSE (`_relay` in `data_control.py`, which Pull uses too):
 
 - one `processing` event per tab (`current_entry` = tab name, `processed` / `total`), then `success`, `warning` or `error`;
 - a `: keepalive` comment every 15 seconds (`STREAM_KEEPALIVE_SECONDS`) while a tab is slow.

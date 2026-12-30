@@ -19,8 +19,38 @@ const fetchNoContent = async (url, options = {}) => {
   return null;
 };
 
-export const fetchSections = (ownerType) =>
-  fetchJson(buildUrl(`${BASE}/sections`, { owner_type: ownerType }));
+// `ownerId` is given for a game alone: it adds the sections that game defines
+// for itself (`custom`).
+export const fetchSections = (ownerType, ownerId) =>
+  fetchJson(
+    buildUrl(`${BASE}/sections`, {
+      owner_type: ownerType,
+      ...(ownerId ? { owner_id: ownerId } : {}),
+    }),
+  );
+
+// The definitions of a game's own sections (專屬系統 Unique Systems), removed
+// fields included, for the editor. The page draws from fetchSections.
+const UNIQUE = "/api/game-note-sections";
+
+export const fetchUniqueSections = (gameId) =>
+  fetchJson(buildUrl(UNIQUE, { game_id: gameId }));
+
+export const createUniqueSection = (gameId, definition) =>
+  fetchJson(UNIQUE, { method: "POST", ...jsonBody({ game_id: gameId, ...definition }) });
+
+export const updateUniqueSection = (id, definition) =>
+  fetchJson(`${UNIQUE}/${id}`, { method: "PATCH", ...jsonBody(definition) });
+
+export const reorderUniqueSections = (gameId, orderedIds) =>
+  fetchJson(`${UNIQUE}/reorder`, {
+    method: "PATCH",
+    ...jsonBody({ game_id: gameId, ordered_ids: orderedIds }),
+  });
+
+// Takes the section's rows with it.
+export const deleteUniqueSection = (id) =>
+  fetchNoContent(`${UNIQUE}/${id}`, { method: "DELETE" });
 
 // The values of one system_option category offered on this owner type, as
 // strings in their sort order - the suggestions behind a section's

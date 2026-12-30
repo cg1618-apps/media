@@ -1,6 +1,6 @@
 # Notes: groups and nesting
 
-Last verified: 2026-12-29
+Last verified: 2026-12-30
 
 ## Groups
 
@@ -15,6 +15,7 @@ Display-only. A grouped section is still an ordinary registry entry; `group` onl
 | `builds` | 養成&流派 Builds & Growth | how to build: stats, classes, talents, skills, builds, team composition |
 | `items_group` | 物品 Items | what to get: items, consumables, materials, collectibles. **Not** keyed `items`: a section owns that key |
 | `gear` | 裝備&武器 Gear & Weapons | what is worn and wielded: gear, weapons, accessories. Its first section is keyed `equipment`, not `gear`, for the same reason |
+| `unique_systems` | 專屬系統 Unique Systems | game only: the sections the game [defines for itself](custom-sections.md). None is in the registry |
 | `compendium` | 圖鑑&名詞 Compendium & Terms | who you meet, and the glossaries read while playing |
 | `story_list` | 劇情列表&任務 Story & Quests | the four **hierarchical** story strands, then 支線任務 Side Quests (hierarchical too), then 結局 Endings. Keyed `story_list` though it holds quests and endings too: keys are what code and tests name, the label is what a reader sees |
 | `worldbuilding` | 世界觀 Worldbuilding | game only: the world it happens in |
@@ -50,9 +51,9 @@ All four share one spec, `_term_fields`: Chinese name (`title`), alternative nam
 
 ### Card order
 
-Card order is registry position. `splitBlocks` walks `NOTE_SECTIONS` and emits one card per group in first-appearance order, so where a group's *first* section sits is the only thing deciding where its card lands:
+Card order is registry position, with a game's own sections placed after 裝備&武器. `splitBlocks` walks `NOTE_SECTIONS` and emits one card per group in first-appearance order, so where a group's *first* section sits is the only thing deciding where its card lands:
 
-Notes → 介紹 (game and h-game) → 評論 → 解析 → 攻略 → 養成&流派 → 物品 → 裝備&武器 → 圖鑑&名詞 → 劇情列表&任務 → 世界觀 → NG 多周目 → 待辦 → 音樂 → 資源&工具 (game and h-game) → 名言&梗, and then the standalone sections, 資源 Resources and 問題 Questions.
+Notes → 介紹 (game and h-game) → 評論 → 解析 → 攻略 → 養成&流派 → 物品 → 裝備&武器 → 專屬系統 (game) → 圖鑑&名詞 → 劇情列表&任務 → 世界觀 → NG 多周目 → 待辦 → 音樂 → 資源&工具 (game and h-game) → 名言&梗, and then the standalone sections, 資源 Resources and 問題 Questions.
 
 ## 劇情列表&任務 Story & Quests, and nesting
 

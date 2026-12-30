@@ -1,6 +1,6 @@
 # Notes
 
-Last verified: 2026-12-16
+Last verified: 2026-12-30
 
 Rules: [R17](../business-logic/R17-notes-quotes-memes.md#notes-which-sections-and-what-a-write-must-pass); the editing UI: [P2](../business-logic/P2-editors.md#notes-editing-ui).
 
@@ -11,6 +11,7 @@ Rules: [R17](../business-logic/R17-notes-quotes-memes.md#notes-which-sections-an
 | [Notes: shapes and structured sections](notes/structure.md) | the shapes a section takes and how structured rows work |
 | [Notes: groups and nesting](notes/groups.md) | grouped sections, story and quests, geography, not needed sections |
 | [Notes: the section registry](notes/registry.md) | every section, and which owner each is offered to |
+| [Notes: a game's own sections](notes/custom-sections.md) | 專屬系統: sections one game defines for itself |
 | [Notes: highlights and guides](notes/highlights-and-guides.md) | the gated types' notes and the guides fields |
 | [Notes: suggestions, marks, mixed sections and validation](notes/values.md) | suggested values, personal marks, the kind picker, what a write refuses |
 | [Notes: the pages](notes/ui.md) | remark, personal notes, the template, group notes on an entry |

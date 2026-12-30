@@ -27,6 +27,7 @@ import { useToast } from "../../hooks/useToast";
 import { getDisplayName } from "../../lib/naming";
 import * as api from "./api";
 import GroupNotes from "./GroupNotes";
+import UniqueSectionEditor from "./UniqueSectionEditor";
 import TextSection from "./sections/TextSection";
 import TextLinksSection from "./sections/TextLinksSection";
 import EpisodeTextSection from "./sections/EpisodeTextSection";
@@ -38,6 +39,13 @@ import QuoteSection from "./sections/QuoteSection";
 import MemeSection, { GroupMemeRows } from "./sections/MemeSection";
 import { SectionCardProvider } from "./sections/ui";
 import { kindSuggestions } from "./sections/groupPaths";
+
+// The owner types that define sections of their own (專屬系統 Unique Systems),
+// as CUSTOM_SECTION_OWNERS on the server.
+const UNIQUE_SECTION_OWNERS = ["game"];
+const uniqueIdOf = (section) => section.key.slice("custom:".length);
+const manageCls =
+  "text-text-faint hover:text-brand text-xs px-1 disabled:opacity-40 disabled:pointer-events-none";
 
 const SHAPES = {
   text: TextSection,
@@ -333,8 +341,18 @@ export function NotesProvider({
   const reorderingRef = useRef(new Set());
   const [reordering, setReordering] = useState(() => new Set());
 
-  // Only the rows change while the page is open, so a mutation refetches them
-  // alone; the registry is static for the session.
+  // The game whose own sections are listed with the registry's, if any.
+  const uniqueOwnerId = UNIQUE_SECTION_OWNERS.includes(ownerType) ? ownerId : null;
+  const fetchSections = useCallback(
+    () =>
+      uniqueOwnerId
+        ? api.fetchSections(ownerType, uniqueOwnerId)
+        : api.fetchSections(ownerType),
+    [ownerType, uniqueOwnerId],
+  );
+
+  // A note's write refetches the rows alone: the sections change only when a
+  // game's own are edited (`changeUnique`).
   const reloadNotes = useCallback(async () => {
     if (!ownerType || !ownerId) return;
     try {
@@ -355,7 +373,7 @@ export function NotesProvider({
     let cancelled = false;
     setLoading(true);
     Promise.all([
-      api.fetchSections(ownerType),
+      fetchSections(),
       api.fetchNotes(ownerType, ownerId),
     ])
       .then(([secs, rows]) => {
@@ -373,7 +391,7 @@ export function NotesProvider({
     return () => {
       cancelled = true;
     };
-  }, [ownerType, ownerId]);
+  }, [ownerType, ownerId, fetchSections]);
 
   // The series' and franchise's rows, fetched through the same notes endpoint
   // their own pages use, so the visibility rules are theirs exactly: a
@@ -687,13 +705,77 @@ export function NotesProvider({
     [ownerType, ownerId, save, allSections, queryClient],
   );
 
+  // A game's own sections: `editing` is the one whose definition is open - its
+  // id, "new", or null for none.
+  const [editing, setEditing] = useState(null);
+  const canManageUnique = Boolean(uniqueOwnerId) && Boolean(auth?.has?.("manage.catalog"));
+  // One write of a definition, then the sections and their rows re-read.
+  // Answers whether it landed, which is when the editor closes.
+  const changeUnique = async (work, done) => {
+    try {
+      await work();
+    } catch (e) {
+      showToast?.("error", String(e.message || e));
+      return false;
+    }
+    showToast?.("success", done);
+    try {
+      setSections(await fetchSections());
+    } catch (e) {
+      setError(String(e.message || e));
+    }
+    await reloadNotes();
+    return true;
+  };
+  const uniqueIds = allSections.filter((s) => s.custom).map(uniqueIdOf);
+  const manageControls = (section) => {
+    if (!section.custom || !canManageUnique) return null;
+    const id = uniqueIdOf(section);
+    const at = uniqueIds.indexOf(id);
+    const move = (to) => {
+      const ordered = [...uniqueIds];
+      ordered.splice(to, 0, ...ordered.splice(at, 1));
+      changeUnique(() => api.reorderUniqueSections(ownerId, ordered), "Order saved");
+    };
+    const button = (label, icon, onClick, disabled = false) => (
+      <button
+        type="button"
+        aria-label={`${label} ${section.label}`}
+        title={label}
+        disabled={disabled}
+        onClick={onClick}
+        className={manageCls}
+      >
+        <i className={`fas ${icon}`}></i>
+      </button>
+    );
+    return (
+      <>
+        {uniqueIds.length > 1 && (
+          <>
+            {button("Move up", "fa-arrow-up", () => move(at - 1), at === 0)}
+            {button(
+              "Move down",
+              "fa-arrow-down",
+              () => move(at + 1),
+              at === uniqueIds.length - 1,
+            )}
+          </>
+        )}
+        {button("Edit section", "fa-sliders-h", () => setEditing(id))}
+      </>
+    );
+  };
+
   // `own`, the section's own card, with the rows its entry's series and
   // franchise hold in it plugged in after its own rows (see SectionCard), drawn
   // by `Component` in its read view, and the section's Not needed toggle where
   // the page edits the marks. Unchanged when there is neither.
   const withGroupRows = (section, Component, own) => {
     const groups = groupNotesFor(section);
-    const mark = onNotNeededChange
+    // A section the game made for itself is deleted, not marked Not needed.
+    const manage = manageControls(section);
+    const mark = onNotNeededChange && !section.custom
       ? {
           marked: notNeededSet.has(section.key),
           onToggle: () =>
@@ -701,13 +783,14 @@ export function NotesProvider({
           busy: notNeededBusy,
         }
       : null;
-    if (!groups.length && !mark) return own;
+    if (!groups.length && !mark && !manage) return own;
     return (
       <SectionCardProvider
         key={section.key}
         value={{
           bare: false,
           notNeeded: mark,
+          manage,
           appendixCount: groups.length ? groupCount(section) : 0,
           appendix: groups.length ? (
             <GroupNotes
@@ -805,6 +888,33 @@ export function NotesProvider({
     ownerType,
     ownerId,
     reloadNotes,
+    // Opens the form for a new section of the game's own; null for a viewer
+    // who may not, or an owner that has none.
+    addUniqueSection: canManageUnique ? () => setEditing("new") : null,
   };
-  return <NotesContext.Provider value={value}>{children}</NotesContext.Provider>;
+  return (
+    <NotesContext.Provider value={value}>
+      {children}
+      {editing !== null && canManageUnique && (
+        <UniqueSectionEditor
+          key={editing}
+          gameId={ownerId}
+          sectionId={editing === "new" ? null : editing}
+          onSave={(definition) =>
+            changeUnique(
+              () =>
+                editing === "new"
+                  ? api.createUniqueSection(ownerId, definition)
+                  : api.updateUniqueSection(editing, definition),
+              editing === "new" ? "Section added" : "Saved",
+            )
+          }
+          onDelete={() =>
+            changeUnique(() => api.deleteUniqueSection(editing), "Section deleted")
+          }
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </NotesContext.Provider>
+  );
 }

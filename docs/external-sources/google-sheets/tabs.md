@@ -1,6 +1,6 @@
 # The tab list
 
-Last verified: 2026-12-16
+Last verified: 2026-12-30
 
 | # | Tab name | Model | `media_type` key |
 |---|---|---|---|
@@ -44,34 +44,35 @@ Last verified: 2026-12-16
 | 38 | `Game Choice Node` | `GameChoiceNode` |  |
 | 39 | `Game Choice Edge` | `GameChoiceEdge` |  |
 | 40 | `Game Choice Mark` | `GameChoiceMark` |  |
-| 41 | `H-Comic` | `HComic` | `h-comic` |
-| 42 | `Hentai` | `Hentai` | `hentai` |
-| 43 | `H-Game` | `HGame` | `h-game` |
-| 44 | `User Media List` | `UserMediaList` |  |
-| 45 | `User Highlight Group Order` | `UserHighlightGroupOrder` |  |
-| 46 | `Order List` | `OrderList` |  |
-| 47 | `Order Section` | `OrderSection` |  |
-| 48 | `Order Item` | `OrderItem` |  |
-| 49 | `Order Follow` | `OrderFollow` |  |
-| 50 | `Order Follow Skip` | `OrderFollowSkip` |  |
-| 51 | `Media Relation` | `MediaRelation` |  |
-| 52 | `Plan Next` | `PlanNext` |  |
-| 53 | `Quote` | `Quote` |  |
-| 54 | `Character Casting` | `CharacterCasting` |  |
-| 55 | `Character Casting Voice` | `CharacterCastingVoice` |  |
-| 56 | `Meme` | `Meme` |  |
-| 57 | `User Favorite` | `UserFavorite` |  |
-| 58 | `Note` | `Note` |  |
-| 59 | `Note Mark` | `NoteMark` |  |
-| 60 | `Needs Work` | `NeedsWork` |  |
-| 61 | `Resources` | `ResourceNode` |  |
-| 62 | `Media Source` | `MediaSource` |  |
-| 63 | `Source Value` | `SourceValue` | `media_id` is an entry id; `id` is minted per database |
-| 64 | `Media Content Label` | `MediaContentLabel` |  |
-| 65 | `Franchise Content Label` | `FranchiseContentLabel` |  |
-| 66 | `Collection Content Label` | `CollectionContentLabel` |  |
-| 67 | `Series Content Label` | `SeriesContentLabel` |  |
-| 68 | `Seasonal` | `Seasonal` |  |
+| 41 | `Game Note Section` | `GameNoteSection` |  |
+| 42 | `H-Comic` | `HComic` | `h-comic` |
+| 43 | `Hentai` | `Hentai` | `hentai` |
+| 44 | `H-Game` | `HGame` | `h-game` |
+| 45 | `User Media List` | `UserMediaList` |  |
+| 46 | `User Highlight Group Order` | `UserHighlightGroupOrder` |  |
+| 47 | `Order List` | `OrderList` |  |
+| 48 | `Order Section` | `OrderSection` |  |
+| 49 | `Order Item` | `OrderItem` |  |
+| 50 | `Order Follow` | `OrderFollow` |  |
+| 51 | `Order Follow Skip` | `OrderFollowSkip` |  |
+| 52 | `Media Relation` | `MediaRelation` |  |
+| 53 | `Plan Next` | `PlanNext` |  |
+| 54 | `Quote` | `Quote` |  |
+| 55 | `Character Casting` | `CharacterCasting` |  |
+| 56 | `Character Casting Voice` | `CharacterCastingVoice` |  |
+| 57 | `Meme` | `Meme` |  |
+| 58 | `User Favorite` | `UserFavorite` |  |
+| 59 | `Note` | `Note` |  |
+| 60 | `Note Mark` | `NoteMark` |  |
+| 61 | `Needs Work` | `NeedsWork` |  |
+| 62 | `Resources` | `ResourceNode` |  |
+| 63 | `Media Source` | `MediaSource` |  |
+| 64 | `Source Value` | `SourceValue` | `media_id` is an entry id; `id` is minted per database |
+| 65 | `Media Content Label` | `MediaContentLabel` |  |
+| 66 | `Franchise Content Label` | `FranchiseContentLabel` |  |
+| 67 | `Collection Content Label` | `CollectionContentLabel` |  |
+| 68 | `Series Content Label` | `SeriesContentLabel` |  |
+| 69 | `Seasonal` | `Seasonal` |  |
 
 `Media` sits immediately before the twelve entry tabs: every entry table has a
 composite FK `(system_id, media_type)` up to `media`, and each restored entry

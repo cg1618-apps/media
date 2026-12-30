@@ -1,6 +1,6 @@
 # Data model: games
 
-Last verified: 2026-12-16
+Last verified: 2026-12-30
 
 ## `games`
 
@@ -136,6 +136,21 @@ over the saver's own rows only:
 a row with a `system_id` is updated, one without is inserted, one the payload
 omits is deleted; `copies=None` means "not supplied", `copies=[]` means
 "clear them".
+
+## `game_note_section`
+
+One note section a game defines for itself. Model `GameNoteSection`
+(`app/models/game_note_section.py`);
+[systems/notes/custom-sections.md](../systems/notes/custom-sections.md).
+
+| Column | Type | Null | Default | Description |
+|---|---|:-:|---|---|
+| `system_id` | UUID | no | uuid4 | PK, indexed. A row's `note.section` is `custom:<system_id>`, with no foreign key |
+| `game_id` | UUID | **no** | | FK `media.system_id` ON DELETE CASCADE, indexed |
+| `title` | String | **no** | | CHECK `ck_game_note_section_title` (`btrim(title) <> ''`) |
+| `fields` | JSONB | **no** | `[]` | Ordered `{key, label, type, options, personal, group, removed}` |
+| `sort_index` | Integer | **no** | `0` | |
+| `created_at` / `updated_at` | DateTime | yes | now | |
 
 ## `game_choice_group`, `game_choice_node`, `game_choice_edge`, `game_choice_mark`
 

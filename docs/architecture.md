@@ -95,6 +95,7 @@ the catch-all, which is last, and for `seasonal`).
 | `order` | `/api/order` | |
 | `media_relation` | `/api/media-relation` | |
 | `game_choice` | `/api/game-choice` | a game's choice graph and each viewer's marks on it |
+| `game_note_section` | `/api/game-note-sections` | the note sections one game defines for itself |
 | `plan_next` | `/api/plan-next` | |
 | `quote` | `/api/quote` | |
 | `meme` | `/api/meme` | |

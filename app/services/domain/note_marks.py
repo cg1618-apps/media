@@ -33,6 +33,11 @@ from sqlalchemy.orm import Session
 from app import models
 from app.database import get_taipei_now
 from app.schemas.note import NoteResponse
+from app.services.domain.game_note_sections import (
+    definition_of,
+    hide_removed,
+    resolve_section,
+)
 from app.services.rbac import features
 from app.utils.note_sections import (
     NOTE_SECTIONS,
@@ -118,12 +123,14 @@ def _overlay(response: NoteResponse, section: NoteSection, values: dict, held) -
 
 
 def note_out(
-    note: models.Note, values: Optional[dict], held: frozenset[str]
+    db: Session, note: models.Note, values: Optional[dict], held: frozenset[str]
 ) -> NoteResponse:
     """One row as a viewer reads it: the catalogue row with that viewer's
-    `values` (its mark, or None) in place of every personal value."""
+    `values` (its mark, or None) in place of every personal value, and
+    without what a game's own section holds of fields it has removed."""
     response = NoteResponse.model_validate(note)
-    section = section_by_key(note.section or "")
+    hide_removed(definition_of(db, note.section), response)
+    section = resolve_section(db, note.section)
     if section is not None:
         _overlay(response, section, values or {}, held)
     return response
@@ -136,7 +143,7 @@ def notes_out(db: Session, viewer, notes: Iterable[models.Note]) -> list[NoteRes
     marks = marks_by_note(
         db, getattr(viewer, "user_id", None), [n.system_id for n in notes]
     )
-    return [note_out(n, marks.get(n.system_id), held) for n in notes]
+    return [note_out(db, n, marks.get(n.system_id), held) for n in notes]
 
 
 def check_mark_values(section: NoteSection, values: dict, held: frozenset[str]) -> None:

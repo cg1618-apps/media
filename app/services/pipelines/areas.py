@@ -64,6 +64,7 @@ _GAME_CHILDREN = (
     "Game Choice Node",
     "Game Choice Edge",
     "Game Choice Mark",
+    "Game Note Section",
 )
 # The children only some types have.
 TYPE_CHILDREN: dict[str, tuple[str, ...]] = {

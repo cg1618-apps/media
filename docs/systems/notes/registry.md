@@ -1,10 +1,10 @@
 # Notes: the section registry
 
-Last verified: 2026-12-24
+Last verified: 2026-12-30
 
 ## Section registry
 
-`NOTE_SECTIONS` in `app/utils/note_sections.py`, in display order, is the registry. Every section's key, label, shape, owners, card, kinds and statuses: [options/note-sections.md](../../options/note-sections.md). The structured sections' fields: [The 攻略 Guides field specs](highlights-and-guides.md#the-攻略-guides-field-specs).
+`NOTE_SECTIONS` in `app/utils/note_sections.py`, in display order, is the registry; the sections one game defines for itself are not in it ([custom-sections.md](custom-sections.md)). Every section's key, label, shape, owners, card, kinds and statuses: [options/note-sections.md](../../options/note-sections.md). The structured sections' fields: [The 攻略 Guides field specs](highlights-and-guides.md#the-攻略-guides-field-specs).
 
 The owner tuples derive from `media_resolver`, so a new media type joins them automatically:
 

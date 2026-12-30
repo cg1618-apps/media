@@ -344,6 +344,10 @@ def merge_media_entries(db: Session, spec_model, owner_type: str, label: str, ke
     )
     _move_per_account(db, models.UserMediaList, "media_id", keep_id, drop_id)
     _move_per_account(db, models.UserHighlightGroupOrder, "media_id", keep_id, drop_id)
+    # Before the notes, whose `section` names one by an id that does not change.
+    _move_rows(
+        db, models.GameNoteSection, "game_id", keep_id, drop_id, order="sort_index"
+    )
     move_notes(db, "media_id", keep_id, drop_id)
     _repoint_entry_references(db, keep_id, drop_id)
     # Those updates ran in SQL, which the session has not seen yet.

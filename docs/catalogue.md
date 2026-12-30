@@ -98,6 +98,7 @@ that type, or a group (collection, franchise, series).
 | 裝備 Gear | Game, H-Game | shared, **and yours** |
 | 武器 Weapons | Game, H-Game | shared, **and yours** |
 | 飾品 Accessories | Game, H-Game | shared, **and yours** |
+| 專屬系統 Unique Systems | Game | shared, **and yours** where a field is Mine |
 | 角色 Characters | Game, H-Game | shared, **and yours** |
 | 敵人 Enemies | Game, H-Game | shared, **and yours** |
 | 遊戲名詞 Game Terms | Game, H-Game | shared |
