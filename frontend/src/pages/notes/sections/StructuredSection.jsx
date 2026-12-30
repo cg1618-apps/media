@@ -458,6 +458,10 @@ function ListEditor({ field, rows, onChange, inline = false }) {
 // One text, textarea or select input. A select with no options is free text:
 // the guide sections' type, group and tier are open vocabularies stored in
 // the same columns a closed one would use.
+// A closed list's options, plus the value a row holds that is on it no more.
+const optionsWith = (options, value) =>
+  isBlank(value) || options.includes(value) ? options : [...options, value];
+
 function ScalarInput({ field, value, onChange, onPick, ariaLabel }) {
   const label = ariaLabel || field.label;
   const optionValues = useContext(OptionValuesContext);
@@ -513,7 +517,7 @@ function ScalarInput({ field, value, onChange, onPick, ariaLabel }) {
         className={inputCls}
       >
         <option value="">{field.label}…</option>
-        {field.options.map((o) => (
+        {optionsWith(field.options, value).map((o) => (
           <option key={o} value={o}>
             {o}
           </option>
@@ -926,9 +930,13 @@ function PersonalValue({ field, note, canMark, onMark }) {
   }
   if (field.type === "select" && field.options.length) {
     if (!canMark) {
-      return isBlank(value) ? null : <span className={tagCls}>{value}</span>;
+      return isBlank(value) ? null : (
+        <span className={tagCls}>
+          {field.view_named ? `${field.label} ${value}` : value}
+        </span>
+      );
     }
-    return (
+    const select = (
       <select
         value={value ?? ""}
         aria-label={field.label}
@@ -936,12 +944,20 @@ function PersonalValue({ field, note, canMark, onMark }) {
         className={markSelectCls}
       >
         <option value="">{field.label}…</option>
-        {field.options.map((o) => (
+        {optionsWith(field.options, value).map((o) => (
           <option key={o} value={o}>
             {o}
           </option>
         ))}
       </select>
+    );
+    return field.view_named ? (
+      <span className="inline-flex items-center gap-1">
+        <span className={eyebrowCls}>{field.label}</span>
+        {select}
+      </span>
+    ) : (
+      select
     );
   }
   return <InlineText field={field} value={value} editable={canMark} onSave={mark} />;
@@ -1181,9 +1197,10 @@ function StructuredRow({
         </div>
       )}
       {bodies.map((f) => (
-        <p key={f.key} className="text-sm text-text whitespace-pre-wrap">
-          {readValue(f, note)}
-        </p>
+        <div key={f.key} className="space-y-0.5">
+          {f.view_named && <span className={eyebrowCls}>{f.label}</span>}
+          <p className="text-sm text-text whitespace-pre-wrap">{readValue(f, note)}</p>
+        </div>
       ))}
       {remarks.map((f) => (
         <PersonalRemark key={f.key} field={f} note={note} />
@@ -1647,10 +1664,6 @@ function StructuredSectionBody({
   onRenameGroup,
   reordering = false,
 }) {
-  // A group header's rename, for this section.
-  const renameGroup = onRenameGroup
-    ? (from, to) => onRenameGroup(section.key, from, to)
-    : undefined;
   // `null` means the draft is a root; an id means it is a child of that row.
   // `false` means no draft is open, which is why this is not a boolean.
   const [addingUnder, setAddingUnder] = useState(false);
@@ -1662,6 +1675,12 @@ function StructuredSectionBody({
   const groupableBy = section.groupable_by
     ? section.fields.find((f) => f.key === section.groupable_by) || null
     : null;
+  // A group header's rename, for this section. Groups that are the choices of
+  // a closed list are renamed where the list is.
+  const renameGroup =
+    onRenameGroup && !groupableBy?.options?.length
+      ? (from, to) => onRenameGroup(section.key, from, to)
+      : undefined;
   const groupableField = section.hierarchical ? null : groupableBy;
   const treeGroupField = section.hierarchical ? groupableBy : null;
   // An `always_grouped` section has no flat view to toggle to.

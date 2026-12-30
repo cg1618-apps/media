@@ -1774,6 +1774,22 @@ def parse_game_copy_from_sheet(raw: dict) -> dict:
 _OLD_PART_KINDS = frozenset({"choice", "scene"})
 
 
+def parse_game_note_section_from_sheet(raw: dict) -> dict:
+    """
+    Parses a raw dictionary from the Game Note Section sheet into typed data
+    ready for the Database. Plain uuid identity: a note's `section` names it.
+    """
+    return {
+        "system_id": parse_from_sheet(raw.get("system_id"), UUID),
+        "game_id": _uuid_or_none(raw.get("game_id")),
+        "title": parse_from_sheet(raw.get("title"), str),
+        "fields": json.loads(raw["fields"]) if raw.get("fields") else [],
+        "sort_index": parse_from_sheet(raw.get("sort_index"), int) or 0,
+        "created_at": parse_from_sheet(raw.get("created_at"), datetime),
+        "updated_at": parse_from_sheet(raw.get("updated_at"), datetime),
+    }
+
+
 def parse_game_choice_group_from_sheet(raw: dict) -> dict:
     """
     Parses a raw dictionary from the Game Choice Group sheet into typed data

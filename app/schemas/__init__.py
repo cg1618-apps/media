@@ -108,6 +108,13 @@ from app.schemas.game_choice import (
     GameChoiceTreeResponse,
     GameChoiceUnlink,
 )
+from app.schemas.game_note_section import (
+    GameNoteSectionCreate,
+    GameNoteSectionField,
+    GameNoteSectionReorder,
+    GameNoteSectionResponse,
+    GameNoteSectionUpdate,
+)
 from app.schemas.h_comic import (
     HComicBase,
     HComicCreate,
@@ -522,6 +529,11 @@ __all__ = [
     "RelationGraphNode",
     "RelationGraphEdge",
     "RelationGraphResponse",
+    "GameNoteSectionCreate",
+    "GameNoteSectionField",
+    "GameNoteSectionReorder",
+    "GameNoteSectionResponse",
+    "GameNoteSectionUpdate",
     "GameChoiceEdgeCreate",
     "GameChoiceEdgeResponse",
     "GameChoiceGraphResponse",

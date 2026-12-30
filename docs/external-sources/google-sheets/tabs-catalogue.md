@@ -1,6 +1,6 @@
 # Google Sheets: vocabulary, entry and entity tabs
 
-Last verified: 2026-12-16
+Last verified: 2026-12-30
 
 Every tab's place in the order is in [the tab list](tabs.md); this page says why a tab sits where it does and how its rows travel.
 
@@ -118,9 +118,14 @@ names one item).
 The parsers are the `parse_game_choice_*_from_sheet` functions in
 `app/utils/formatter.py`.
 
+**`Game Note Section`** follows the graph's tabs: the sections a game defines
+for itself ([custom-sections.md](../../systems/notes/custom-sections.md)). It
+travels with its uuid, which a note's `section` names, so it lands before
+`Note`. `fields` is one JSON cell.
+
 ## Gated types
 
-`H-Comic`, `Hentai` and `H-Game` follow `Game Choice Mark`, in that order, all
+`H-Comic`, `Hentai` and `H-Game` follow `Game Note Section`, in that order, all
 before `User Media List`. Their credit and tag columns have no legacy header,
 so each travels under its own key:
 

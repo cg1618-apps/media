@@ -16,6 +16,16 @@
     2. Blank clears it; a row with no values left is deleted
 - My values and NG reset: owner must be visible to the viewer, as for reading that page's notes; entry, group and entity pages alike
 
+## Notes: a game's own sections (專屬系統, Game only)
+
+- `manage.catalog` defines them: a title, and fields of short text, long text, number, choice (at least one) or links (one per section)
+- Field names: required, each once, none called Name
+- Mine: fixed once the field is saved; never on links. Group by: one shared short text or choice field
+- Renaming a field keeps its values; removing one hides them until it is restored
+- A choice taken off a field's list stays on the rows holding it
+- A row may only be added to its own game's section
+- Cannot be marked Not needed
+
 ## Notes: sections marked Not needed (Game, H-Game)
 
 - One mark per media entry per section, the media entry's own: hides the section from every viewer on the detail page; `manage.catalog` writes it

@@ -85,6 +85,9 @@ const countCls = "font-mono text-[10px] text-text-faint tabular-nums";
 //   header (`NotNeededToggle`). Null everywhere else, so no other card draws
 //   one.
 //
+// - `manage` is the editor's controls over one of a game's own sections
+//   (專屬系統): move up, move down and edit. Null everywhere else.
+//
 // The default is an ordinary card, so a section rendered anywhere else is
 // unchanged.
 const SectionCardContext = createContext({
@@ -92,6 +95,7 @@ const SectionCardContext = createContext({
   appendix: null,
   appendixCount: 0,
   notNeeded: null,
+  manage: null,
 });
 export const SectionCardProvider = SectionCardContext.Provider;
 
@@ -151,7 +155,7 @@ export function SectionCard({
   openWhenEmpty,
   children,
 }) {
-  const { bare, appendix, appendixCount, notNeeded } = useContext(SectionCardContext);
+  const { bare, appendix, appendixCount, notNeeded, manage } = useContext(SectionCardContext);
   const total = appendixCount ? (count || 0) + appendixCount : count;
   const [collapsed, setCollapsed] = useCollapsed(total, openWhenEmpty);
   if (bare) return <div className="space-y-2">{children}</div>;
@@ -173,6 +177,7 @@ export function SectionCard({
           onClick={(e) => e.stopPropagation()}
         >
           {notNeeded && <NotNeededToggle label={label} {...notNeeded} />}
+          {manage}
           {actions}
           {canWrite && onAdd && (
             <Button

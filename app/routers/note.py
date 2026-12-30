@@ -43,8 +43,23 @@ from app import models, schemas
 from app.database import get_taipei_now
 from app.dependencies import get_db
 from app.models.note import ENTITY_NOTE_COLUMNS
-from app.schemas.note import catalogue_empty, sections_out, validate_note_payload
+from app.schemas.note import (
+    catalogue_empty,
+    section_out,
+    sections_out,
+    validate_note_payload,
+)
 from app.services.domain.game_choice import node_of_game, parse_node_id
+from app.services.domain.game_note_sections import (
+    CUSTOM_SECTION_OWNERS,
+    as_note_section,
+    definition_of,
+    hide_removed,
+    removed_fields,
+    resolve_section,
+    sections_of_game,
+    with_stored_choices,
+)
 from app.services.domain.highlight_group_order import (
     group_order_row,
     write_group_order,
@@ -55,7 +70,6 @@ from app.services.domain.note_marks import (
     check_mark_values,
     features_held,
     ng_reset,
-    note_out,
     notes_out,
     write_mark,
 )
@@ -83,10 +97,12 @@ from app.utils.media_resolver import (
 )
 from app.utils.note_sections import (
     FIELD_CHOICE_NODE,
+    FIELD_NAMES,
     GROUP_PATH_SEPARATOR,
     NOTE_SECTIONS,
     PERSONAL_SECTIONS,
     SCOPE_PERSONAL,
+    UNIQUE_SYSTEMS_AFTER,
     canonical_group_path,
     field_by_key,
     personal_values,
@@ -228,7 +244,14 @@ def _require_owner_where(db: Session, payload: schemas.NoteBase) -> None:
 
     Runs after the owner is known to be visible, so the 422 tells the caller
     nothing about an entry it could not already read.
+
+    A game's own section is limited the same way, to that game.
     """
+    definition = definition_of(db, payload.section)
+    if definition is not None and definition.game_id != payload.owner_id:
+        raise HTTPException(
+            status_code=422, detail="That section belongs to another game."
+        )
     section = section_by_key(payload.section or "")
     if section is None or not section.owner_where:
         return
@@ -312,10 +335,15 @@ def _require_choice_nodes(
 
 
 def _validate_or_422(
-    payload: schemas.NoteBase, allow_empty: bool = False, kept: frozenset = frozenset()
+    payload: schemas.NoteBase,
+    allow_empty: bool = False,
+    kept: frozenset = frozenset(),
+    section=None,
 ) -> None:
     try:
-        validate_note_payload(payload, allow_empty=allow_empty, kept=kept)
+        validate_note_payload(
+            payload, allow_empty=allow_empty, kept=kept, section=section
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
@@ -357,7 +385,10 @@ def _reject_second_singleton(
 
 
 def _authorize_write(
-    viewer: Viewer, section_key: Optional[str], requested: Optional[bool] = None
+    db: Session,
+    viewer: Viewer,
+    section_key: Optional[str],
+    requested: Optional[bool] = None,
 ) -> bool:
     """
     Catalogue sections are admin-only; personal sections need
@@ -381,7 +412,7 @@ def _authorize_write(
     reclassified in note_sections.py changes who may write it with no change to
     this file - which is the whole reason scope lives there.
     """
-    section = section_by_key(section_key or "")
+    section = resolve_section(db, section_key)
     if section is None:
         raise HTTPException(
             status_code=400, detail=f"Unknown note section '{section_key}'."
@@ -569,11 +600,16 @@ def _ordered(notes: List[models.Note]) -> List[models.Note]:
 @router.get("/sections", response_model=List[schemas.NoteSectionOut])
 def get_sections(
     owner_type: str = Query(...),
+    owner_id: Optional[uuid.UUID] = Query(None),
     db: Session = Depends(get_db),
     viewer: Viewer = Depends(get_viewer),
 ):
     """
     The section registry, resolved for one owner type, in display order.
+
+    With `owner_id`, a game's own sections (專屬系統 Unique Systems) too, after
+    裝備&武器; a game the viewer may not see is 404. Any other owner type has
+    none, and its `owner_id` changes nothing.
 
     A gated type the viewer cannot see answers exactly as an unknown one:
     its sections (the h-comic highlights) name the type as surely as an
@@ -584,7 +620,35 @@ def get_sections(
         raise HTTPException(
             status_code=400, detail=f"Unknown owner_type '{owner_type}'."
         )
-    return sections_out(owner_type, features_held(db, viewer))
+    features = features_held(db, viewer)
+    listed = sections_out(owner_type, features)
+    if owner_id is None or owner_type not in CUSTOM_SECTION_OWNERS:
+        return listed
+    _require_readable_owner(db, viewer, owner_type, owner_id)
+    own = [
+        section_out(as_note_section(row), owner_type, features)
+        for row in sections_of_game(db, owner_id)
+    ]
+    at = max(i for i, s in enumerate(listed) if s.group == UNIQUE_SYSTEMS_AFTER) + 1
+    return [*listed[:at], *own, *listed[at:]]
+
+
+def _require_readable_owner(
+    db: Session, viewer: Viewer, owner_type: str, owner_id
+) -> None:
+    """
+    404 unless the viewer may see this owner. An entry owner is asked through
+    entry_visible; a franchise or series owner hides with the franchise's
+    labels; a collection carries none.
+    """
+    if owner_type in MEDIA_TABLES:
+        visible = entry_visible(db, viewer, owner_type, owner_id)
+    elif owner_type in ENTITY_TABLES:
+        visible = entity_visible(db, viewer, owner_type, owner_id)
+    else:
+        visible = tier_visible(db, viewer, owner_id)
+    if not visible:
+        raise HTTPException(status_code=404, detail="Owner not found.")
 
 
 @router.get("/tag-values", response_model=List[schemas.NoteTagValue])
@@ -621,16 +685,7 @@ def list_notes(
 ):
     """Every note for one owner, ordered the way the page renders them."""
     _validate_owner_type(owner_type)
-    # An entry owner is asked through entry_visible; a franchise or series
-    # owner hides with the franchise's labels; a collection carries none.
-    if owner_type in MEDIA_TABLES:
-        visible = entry_visible(db, viewer, owner_type, owner_id)
-    elif owner_type in ENTITY_TABLES:
-        visible = entity_visible(db, viewer, owner_type, owner_id)
-    else:
-        visible = tier_visible(db, viewer, owner_id)
-    if not visible:
-        raise HTTPException(status_code=404, detail="Owner not found.")
+    _require_readable_owner(db, viewer, owner_type, owner_id)
     query = db.query(models.Note).filter(*_owner_filters(owner_type, owner_id))
 
     # Personal sections hold one set of rows per user, private to it. A viewer
@@ -670,8 +725,8 @@ def create_note(
     db: Session = Depends(get_db),
     viewer: Viewer = Depends(get_viewer),
 ):
-    personal = _authorize_write(viewer, payload.section, payload.personal)
-    _validate_or_422(payload)
+    personal = _authorize_write(db, viewer, payload.section, payload.personal)
+    _validate_or_422(payload, section=resolve_section(db, payload.section))
     _require_visible_owner(db, viewer, payload.owner_id, payload.owner_type)
     _require_owner_where(db, payload)
     if payload.fields is not None:
@@ -730,12 +785,12 @@ def reorder_notes(
     after the catalogue's - so one list naming both means nothing.
     """
     _validate_owner_type(payload.owner_type)
-    section = section_by_key(payload.section)
+    section = resolve_section(db, payload.section)
     if section is None:
         raise HTTPException(
             status_code=400, detail=f"Unknown note section '{payload.section}'."
         )
-    personal = _authorize_write(viewer, payload.section, payload.personal)
+    personal = _authorize_write(db, viewer, payload.section, payload.personal)
     _require_visible_owner(db, viewer, payload.owner_id, payload.owner_type)
 
     query = db.query(models.Note).filter(
@@ -793,7 +848,8 @@ def _group_field(section) -> tuple[Optional[str], Optional[str], tuple[str, ...]
     """
     Where a section's group name is stored: (column, names-field key, closed
     options). A column for a `groupable_by` select and for Resources'
-    `kind_is_group`; a key under `fields` for a `group_by` names list.
+    `kind_is_group`; a key under `fields` for a `group_by` names list, and for
+    the field a game's own section groups by, which holds one name.
     (None, None, ()) for a section with no groups.
     """
     if section.kind_is_group:
@@ -852,12 +908,12 @@ def rename_group(
     `from` equal to `to` changes nothing. Returns how many rows changed.
     """
     _validate_owner_type(payload.owner_type)
-    section = section_by_key(payload.section)
+    section = resolve_section(db, payload.section)
     if section is None:
         raise HTTPException(
             status_code=400, detail=f"Unknown note section '{payload.section}'."
         )
-    _authorize_write(viewer, section.key)
+    _authorize_write(db, viewer, section.key)
     column, names_key, options = _group_field(section)
     if column is None and names_key is None:
         raise HTTPException(
@@ -912,7 +968,11 @@ def rename_group(
             setattr(row, column, value)
         else:
             fields = row.fields or {}
-            names = _renamed_names(fields.get(names_key), old, new)
+            stored_name = fields.get(names_key)
+            if field_by_key(section, names_key).type == FIELD_NAMES:
+                names = _renamed_names(stored_name, old, new)
+            else:
+                names = _renamed_group(section, (stored_name or "").strip(), old, new)
             if names is None:
                 continue
             # A fresh dict, so the JSONB column sees the change.
@@ -968,7 +1028,7 @@ def switch_note_kind(
         raise HTTPException(
             status_code=422, detail="Only the row's author may switch its kind."
         )
-    _authorize_write(viewer, db_note.section, payload.personal)
+    _authorize_write(db, viewer, db_note.section, payload.personal)
     if db_note.personal != payload.personal:
         db_note.personal = payload.personal
         db_note.sort_index = _next_sort_index(db, db_note)
@@ -988,6 +1048,13 @@ def update_note(
     db_note = _get_or_404(db, note_id)
     _authorize_edit(viewer, db_note)
     data = payload.model_dump(exclude_unset=True)
+    # A removed field's values stay on the row but are no part of it: they are
+    # set aside here, so the checks below never see them, and put back when
+    # the row's `fields` are written.
+    definition = definition_of(db, db_note.section)
+    gone_keys, gone_links = removed_fields(definition)
+    if gone_links:
+        data.pop("links", None)
 
     # Validate the row as it WILL be, before mutating anything - a partial
     # update can still land on an invalid combination, and a check that runs
@@ -1016,6 +1083,11 @@ def update_note(
     stored = schemas.NoteUpdate(
         **{name: getattr(db_note, name) for name in schemas.NoteUpdate.model_fields}
     )
+    hide_removed(definition, merged)
+    hide_removed(definition, stored)
+    section = resolve_section(db, merged.section)
+    if definition is not None and section is not None:
+        section = with_stored_choices(section, db_note.fields)
     # A kind or status the PATCH leaves as stored is not checked against its
     # list again (fixed_choices.py's rule: only what a save changes).
     kept = frozenset(
@@ -1025,11 +1097,16 @@ def update_note(
         and merged.section == db_note.section
         and merged.owner_type == db_note.owner_type
     )
-    _validate_or_422(merged, allow_empty=catalogue_empty(stored), kept=kept)
+    _validate_or_422(
+        merged,
+        allow_empty=catalogue_empty(stored, resolve_section(db, stored.section)),
+        kept=kept,
+        section=section,
+    )
     # The validation dropped the row's personal values from `merged`; drop
     # them from what is written too. A key the PATCH named is cleared rather
     # than stored, so no viewer's value is ever kept on the shared row.
-    for value in personal_values(section_by_key(merged.section)):
+    for value in personal_values(section):
         if value.column and value.column in data:
             data[value.column] = None
     if "fields" in data:
@@ -1050,7 +1127,7 @@ def update_note(
                 detail="A personal note may move only to a section that takes them.",
             )
     else:
-        _authorize_write(viewer, merged.section)
+        _authorize_write(db, viewer, merged.section)
     _require_visible_owner(db, viewer, merged.owner_id, merged.owner_type)
     _require_owner_where(db, merged)
     if data.get("kind") is not None:
@@ -1101,6 +1178,11 @@ def update_note(
     if data.get("fields") is not None:
         data["fields"] = resolve_tag_fields(db, merged.section, data["fields"])
 
+    if "fields" in data and merged.section == db_note.section:
+        set_aside = {k: v for k, v in (db_note.fields or {}).items() if k in gone_keys}
+        if set_aside:
+            data["fields"] = {**(data["fields"] or {}), **set_aside}
+
     for key, value in data.items():
         setattr(db_note, key, value)
     db_note.updated_at = get_taipei_now()
@@ -1143,7 +1225,7 @@ def write_note_mark(
     # Another account's personal row is not there, in the same words.
     if not _readable(viewer, db_note):
         raise HTTPException(status_code=404, detail=NOTE_NOT_FOUND)
-    section = section_by_key(db_note.section or "")
+    section = resolve_section(db, db_note.section)
     held = features_held(db, viewer)
     try:
         check_mark_values(section, payload.values, held)
@@ -1154,9 +1236,9 @@ def write_note_mark(
         )
     except MarkRefused as exc:
         raise HTTPException(status_code=422, detail=str(exc))
-    values = write_mark(db, viewer.user_id, db_note.system_id, payload.values)
+    write_mark(db, viewer.user_id, db_note.system_id, payload.values)
     db.commit()
-    return note_out(db_note, values, held)
+    return _one_out(db, viewer, db_note)
 
 
 @router.post("/ng-reset", response_model=schemas.NgResetResult)
@@ -1276,7 +1358,7 @@ def delete_note(
     # a retired section stays deletable by a manage.catalog holder, which
     # _authorize_edit has already required.
     if section_by_key(db_note.section or "") is not None:
-        _authorize_write(viewer, db_note.section)
+        _authorize_write(db, viewer, db_note.section)
     _require_visible_owner(db, viewer, db_note.owner_id)
 
     # Members' rows nested under a catalogue row outlive it: they move to the

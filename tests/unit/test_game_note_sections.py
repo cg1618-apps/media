@@ -56,6 +56,8 @@ def test_the_groups_exist_in_order():
         "builds",
         "items_group",
         "gear",
+        # The sections one game defines for itself: none in the registry.
+        "unique_systems",
         "compendium",
         # 劇情列表&任務: the story as a structure, the quests, the endings.
         "story_list",

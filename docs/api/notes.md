@@ -1,6 +1,6 @@
 # API: notes
 
-Last verified: 2026-12-29
+Last verified: 2026-12-30
 
 ## Note — `/api/notes`
 
@@ -45,7 +45,7 @@ write.
 
 **`GET /sections`**
 
-- Required param: `owner_type`.
+- Required param: `owner_type`. With a game's `owner_id`, [its own sections](../systems/notes/custom-sections.md) are listed too (`custom: true`); a hidden game is 404.
 - 400 on an unknown one, and on a gated type the viewer cannot see (`h-comic`, `h-game` or `hentai` outside `unrestricted`).
 - Each section carries its `scope` (`catalog` or `personal`), which says who may write it, and `mixed` (`true` on the seventeen catalogue sections that also hold each viewer's own personal rows).
 

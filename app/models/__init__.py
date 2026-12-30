@@ -40,6 +40,7 @@ from app.models.game_choice import (
     GameChoiceNode,
 )
 from app.models.game_copy import GameCopy
+from app.models.game_note_section import GameNoteSection
 
 # Imported for its flush listener: a collection, franchise or series with no
 # name fails the flush, the backstop behind the write routes and Pull.
@@ -135,6 +136,7 @@ __all__ = [
     "Comic",
     "Game",
     "GameCopy",
+    "GameNoteSection",
     "GameChoiceGroup",
     "GameChoiceNode",
     "GameChoiceEdge",

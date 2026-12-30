@@ -30,10 +30,12 @@ export function namesOf(value) {
     .filter(Boolean);
 }
 
-/** The group names one row files under: a `names` list, or a column's value. */
+/** The group names one row files under: a `names` list, a column's value, or
+ * the one value of a field a game's own section groups by. */
 function groupNamesOf(note, groupBy, column) {
   if (column) return namesOf([note[column]]);
-  return [...new Set(namesOf((note.fields || {})[groupBy]))];
+  const value = (note.fields || {})[groupBy];
+  return [...new Set(namesOf(Array.isArray(value) ? value : [value]))];
 }
 
 /**
