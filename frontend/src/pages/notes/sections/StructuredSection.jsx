@@ -88,7 +88,7 @@
 // components/game-choices/ChoiceNodeField. The game's id is the owner id the
 // provider hands in, held in a context here so it does not have to be threaded
 // through every form and row.
-import { Fragment, createContext, useContext, useMemo, useState } from "react";
+import { Fragment, createContext, useContext, useMemo, useRef, useState } from "react";
 
 import {
   DragHandle,
@@ -738,7 +738,7 @@ function ListView({ field, rows }) {
 
 // The one field a reader edits without opening the row: a stat's own value,
 // which changes while playing rather than while writing the guide. Saves on
-// blur, like the book units' own remark field.
+// blur, like the book units' own remark field, and steps with − and +.
 function QuickEdit({ field, note, canWrite, onUpdate }) {
   const save = (out) =>
     onUpdate(
@@ -747,20 +747,20 @@ function QuickEdit({ field, note, canWrite, onUpdate }) {
         ? { [field.column]: out }
         : { fields: { ...(note.fields || {}), [field.key]: out } },
     );
-  return (
-    <InlineText
-      field={field}
-      value={readValue(field, note)}
-      editable={canWrite}
-      onSave={save}
-    />
-  );
+  return <QuickValue field={field} value={readValue(field, note)} editable={canWrite} onSave={save} />;
+}
+
+// A `quick_edit` value, whoever owns it: stepped where it may be edited, a
+// labelled tag where it may not.
+function QuickValue({ field, value, editable, onSave }) {
+  if (!editable) return <InlineText field={field} value={value} editable={false} />;
+  return <SteppedText field={field} value={value} label={field.label} onSave={onSave} />;
 }
 
 // A short free-text value edited in place and saved on blur, or read as a
 // labelled tag. `onSave` gets the trimmed value, null for blank, and is not
 // called when nothing changed. `bare` draws the input alone, for a value whose
-// neighbours already say what it is (AmountPair).
+// neighbours already say what it is (SteppedText).
 function InlineText({ field, value, editable, onSave, bare = false }) {
   if (!editable) {
     return isBlank(value) ? null : (
@@ -793,9 +793,68 @@ function InlineText({ field, value, editable, onSave, bare = false }) {
   );
 }
 
+const stepCls =
+  "border border-border-strong px-1 text-[9px] leading-[14px] text-text-muted hover:text-brand hover:border-brand disabled:opacity-40 disabled:pointer-events-none";
+
+// A free-text value edited in place with − and + around it. They step only a
+// number (or a blank, read as 0), by the tracker's rule: to the next integer,
+// not below 0 and not past `max` when that is a number. `label` names the
+// value and `suffix` follows it.
+//
+// Writes go one at a time, and a step made while one is on its way counts
+// from the value being written rather than the saved one, so quick taps, or a
+// tap straight after typing, lose nothing.
+function SteppedText({ field, value, max, label, suffix, onSave, ...rest }) {
+  const queue = useRef(Promise.resolve());
+  const unsaved = useRef(null);
+  const save = (out) => {
+    const write = { out };
+    unsaved.current = write;
+    queue.current = queue.current
+      .then(() => onSave(out))
+      .finally(() => {
+        if (unsaved.current === write) unsaved.current = null;
+      });
+  };
+  const isNumeric = (v) => isBlank(v) || Number.isFinite(Number(v));
+  const numeric = isNumeric(value);
+  const step = (move) => {
+    const from = unsaved.current ? unsaved.current.out : value;
+    if (isNumeric(from)) save(String(formatProgress(move(from || 0, max))));
+  };
+  return (
+    <span
+      {...rest}
+      className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-text-muted"
+    >
+      {label && <span className={eyebrowCls}>{label}</span>}
+      <button
+        type="button"
+        aria-label={`${field.label}: one less`}
+        disabled={!numeric || Number(value || 0) <= 0}
+        onClick={() => step(stepDown)}
+        className={stepCls}
+      >
+        <i className="fas fa-minus"></i>
+      </button>
+      <InlineText field={field} value={value} editable bare onSave={save} />
+      {suffix}
+      <button
+        type="button"
+        aria-label={`${field.label}: one more`}
+        disabled={!numeric}
+        onClick={() => step(stepUp)}
+        className={stepCls}
+      >
+        <i className="fas fa-plus"></i>
+      </button>
+    </span>
+  );
+}
+
 // The amount pair (see the top of this file): a row's count read as
 // "collected/total", unlabelled. A viewer who may mark edits the collected
-// half in place, saved on blur through `onMark`; anyone else reads it. A
+// half in place (SteppedText) through `onMark`; anyone else reads it. A
 // blank half reads "–", and a row with neither half draws nothing for a
 // reader.
 const AMOUNT_COLLECTED = "amount_collected";
@@ -813,43 +872,17 @@ function AmountPair({ collected, total, note, canMark, onMark }) {
       </span>
     );
   }
-  const mark = (out) => onMark(note.system_id, { [collected.key]: out });
-  // The amounts are free text; - and + step only a number (or a blank, read
-  // as 0), by the tracker's rule: to the next integer, not below 0 and not
-  // past the total when the total is a number.
-  const numeric = isBlank(have) || Number.isFinite(Number(have));
-  const step = (next) => mark(String(formatProgress(next)));
   return (
-    <span
+    <SteppedText
       data-amount
-      className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-text-muted"
-    >
-      <button
-        type="button"
-        aria-label={`${collected.label}: one less`}
-        disabled={!numeric || Number(have || 0) <= 0}
-        onClick={() => step(stepDown(have || 0))}
-        className={stepCls}
-      >
-        <i className="fas fa-minus"></i>
-      </button>
-      <InlineText field={collected} value={have} editable bare onSave={mark} />
-      <span>/{blankAs(of)}</span>
-      <button
-        type="button"
-        aria-label={`${collected.label}: one more`}
-        disabled={!numeric}
-        onClick={() => step(stepUp(have || 0, of))}
-        className={stepCls}
-      >
-        <i className="fas fa-plus"></i>
-      </button>
-    </span>
+      field={collected}
+      value={have}
+      max={of}
+      suffix={<span>/{blankAs(of)}</span>}
+      onSave={(out) => onMark(note.system_id, { [collected.key]: out })}
+    />
   );
 }
-
-const stepCls =
-  "border border-border-strong px-1 text-[9px] leading-[14px] text-text-muted hover:text-brand hover:border-brand disabled:opacity-40 disabled:pointer-events-none";
 
 // The personal values the read view draws as a button on some of their states:
 // `flips` is {state: what a click makes it}. A collect status and an enemy's
@@ -889,7 +922,8 @@ const markSelectCls =
 // One personal value on a saved row - the viewer's own, read from the row
 // (the server puts the viewer's mark, or the default, where the field lives).
 // A viewer who may mark edits it in place: a closed select changes on pick,
-// free text saves on blur, and each writes only this key through `onMark`.
+// free text saves on blur (a `quick_edit` one steps too), and each writes only
+// this key through `onMark`.
 // Anyone else reads it: a select's value as a tag, free text with its label.
 // Provisional UI.
 function PersonalValue({ field, note, canMark, onMark }) {
@@ -944,7 +978,8 @@ function PersonalValue({ field, note, canMark, onMark }) {
       </select>
     );
   }
-  return <InlineText field={field} value={value} editable={canMark} onSave={mark} />;
+  const Inline = field.quick_edit ? QuickValue : InlineText;
+  return <Inline field={field} value={value} editable={canMark} onSave={mark} />;
 }
 
 // A multi-line personal value on a saved row (an enemy's My Remark), read
