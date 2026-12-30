@@ -74,6 +74,25 @@ describe("the card", () => {
     expect(api.fetchSections).toHaveBeenCalledWith("game", "g1");
   });
 
+  it("steps a number that is Mine, under its field's name", async () => {
+    held = new Set(["self.personal_notes"]);
+    const rank = {
+      key: "f_rank", label: "Rank", type: "text", column: null, options: [],
+      view_named: true, personal: true, quick_edit: true,
+    };
+    vi.mocked(api.fetchSections).mockResolvedValue([own("s1", "Forge", [rank])]);
+    vi.mocked(api.fetchNotes).mockResolvedValue([
+      { system_id: "n1", section: "custom:s1", title: "Blade", fields: { f_rank: "4" } },
+    ]);
+    vi.mocked(api.markNote).mockResolvedValue({});
+    show();
+    expect(await screen.findByText(/Rank/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Rank: one more" }));
+    await waitFor(() =>
+      expect(api.markNote).toHaveBeenCalledWith("n1", { f_rank: "5" }),
+    );
+  });
+
   it("is there for an editor of a game with none, in the same place", async () => {
     vi.mocked(api.fetchSections).mockResolvedValue([GEAR, DEX]);
     show();
