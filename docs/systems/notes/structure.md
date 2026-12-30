@@ -1,6 +1,6 @@
 # Notes: shapes and structured sections
 
-Last verified: 2026-12-29
+Last verified: 2026-12-30
 
 ## Shapes
 
@@ -34,7 +34,7 @@ A shape names which columns a section uses. Declared as constants at the top of 
 | `required` | This field alone may not be blank. |
 | `default` | What a **new** row starts this field on. Only ever on a `select` with options, and the value has to be one of them; tests assert both. A defaulted field is **excluded from the emptiness check** (see [Validation](#validation)). |
 | `item_fields` | For `list` only: the shape of one nested row. |
-| `quick_edit` | Render an inline editor in the read view, saving on blur without opening the row. For a value that changes while playing rather than while writing. |
+| `quick_edit` | Render an inline editor in the read view, saving on blur without opening the row, with − and + to step a number. For a value that changes while playing rather than while writing. |
 | `placeholder` | Overrides the label in the input. |
 | `option_category` | The `system_option` category whose values the editor suggests. Only on a `select` declaring no `options`; the value stays free text. See [Suggestion categories](values.md#suggestion-categories). |
 | `suggest_from` | The key of another section whose rows' names (their `title`) the editor suggests. Only on a `text` field or a `names` field stored in `fields`. See [Suggestions from another section](values.md#suggestions-from-another-section). |

@@ -205,7 +205,8 @@ It serves every `structured` section: most of the game guide cards, the 劇情�
 
 **Fields**
 
-- A `quick_edit` input saves on blur without opening the row.
+- A `quick_edit` input saves on blur without opening the row, with − and +
+  beside it (`SteppedText`).
 - A field with `shown_when` is left out of the form and the read view while its
   steering field (read as its default when blank) holds anything else
   (`shownFor`). A `view_hidden` field is never drawn on the read view.
@@ -269,10 +270,11 @@ the owner's design:
   bodies by `PersonalRemark`, its line breaks kept, and nothing when blank. It
   is written in the edit form only.
 - `amount_collected` and `amount_total` read as one `collected/total` value
-  (`AmountPair`). A viewer who may mark gets − and + around the collected half,
-  stepping by `lib/progressStep.js` (− stops at 0, + at a numeric total, a
-  blank reads as 0); both are disabled on an amount that is not a number. For
-  anyone else it is a tag, a blank half reading `–`.
+  (`AmountPair`); for anyone who may not mark, a tag, a blank half reading `–`.
+- The collected half and a stat's Mine have − and + (`SteppedText`), stepping
+  by `lib/progressStep.js`: − stops at 0, + at a numeric total (Mine has none),
+  a blank reads as 0, and both are disabled on a value that is not a number.
+  Writes go one at a time and each step counts from the last, saved or not.
 
 **NG reset** sits in the header of a section holding a personal value the
 registry marks `ng_resets` (裝備, 武器, 飾品, 道具, 收集物, 敵人, 支線任務; not 素材), for a

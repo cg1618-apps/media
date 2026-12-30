@@ -545,6 +545,75 @@ describe("a catalogue edit", () => {
   });
 });
 
+describe("a stat's Mine steps with − and +", () => {
+  const withMine = (value) =>
+    vi.mocked(api.fetchNotes).mockResolvedValue(
+      ROWS.map((r) => (r.system_id === "s1" ? { ...r, fields: { my_value: value } } : r)),
+    );
+  const stats = () => card("屬性&配點 Stats");
+  const plus = () => stats().getByRole("button", { name: "Mine: one more" });
+  const minus = () => stats().getByRole("button", { name: "Mine: one less" });
+  const sent = () => vi.mocked(api.markNote).mock.calls.map(([, values]) => values.my_value);
+
+  it("adds and takes one, through PUT mark", async () => {
+    await renderAs(USER);
+    await userEvent.click(plus());
+    await waitFor(() => expect(api.markNote).toHaveBeenLastCalledWith("s1", { my_value: "21" }));
+    // The mocked reload still answers 20, so the next step starts there.
+    await waitFor(() => expect(api.fetchNotes).toHaveBeenCalledTimes(2));
+    await userEvent.click(minus());
+    await waitFor(() => expect(api.markNote).toHaveBeenLastCalledWith("s1", { my_value: "19" }));
+    expect(api.updateNote).not.toHaveBeenCalled();
+  });
+
+  it("counts every tap made before the first is saved, one write at a time", async () => {
+    await renderAs(USER);
+    let finish;
+    vi.mocked(api.markNote).mockImplementationOnce(
+      () => new Promise((resolve) => (finish = () => resolve({}))),
+    );
+    await userEvent.click(plus());
+    await userEvent.click(plus());
+    await userEvent.click(plus());
+    expect(sent()).toEqual(["21"]);
+    finish();
+    await waitFor(() => expect(sent()).toEqual(["21", "22", "23"]));
+  });
+
+  it("steps from a number just typed, not from the saved one", async () => {
+    await renderAs(USER);
+    vi.mocked(api.markNote).mockImplementationOnce(
+      () => new Promise((resolve) => setTimeout(() => resolve({}), 50)),
+    );
+    const mine = stats().getByLabelText("Mine");
+    await userEvent.clear(mine);
+    await userEvent.type(mine, "40");
+    await userEvent.click(plus());
+    await waitFor(() => expect(sent()).toEqual(["40", "41"]));
+  });
+
+  it("starts a blank value from zero, with − off", async () => {
+    withMine(null);
+    await renderAs(USER);
+    expect(minus()).toBeDisabled();
+    await userEvent.click(plus());
+    await waitFor(() => expect(sent()).toEqual(["1"]));
+  });
+
+  it("offers no step on a value that is not a number", async () => {
+    withMine("40/60");
+    await renderAs(USER);
+    expect(plus()).toBeDisabled();
+    expect(minus()).toBeDisabled();
+  });
+
+  it("reads as a tag with no steps for a viewer who cannot mark", async () => {
+    await renderAs(["manage.catalog"]);
+    expect(stats().getByText(/Mine\s*20/)).toBeInTheDocument();
+    expect(stats().queryByRole("button", { name: /^Mine:/ })).toBeNull();
+  });
+});
+
 describe("an item's amount", () => {
   const withItem = (fields) =>
     vi.mocked(api.fetchNotes).mockResolvedValue([{ ...ROWS[0], fields }, ...ROWS.slice(1)]);
