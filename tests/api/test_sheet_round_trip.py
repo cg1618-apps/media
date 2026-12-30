@@ -166,6 +166,11 @@ def every_tab(db_session):
     unit = _add(db, models.BookUnit(book_id=book.system_id, unit_kind="volume", position=1))
     _add(db, models.UserBookUnitRating(user_id=owner.id, unit_id=unit.system_id, my_rating="B"))
     _add(db, models.GameCopy(user_id=owner.id, game_id=game.system_id, storefront="Steam"))
+    _add(db, models.GameNoteSection(
+        game_id=game.system_id, title="RT Forge",
+        fields=[{"key": "f_1", "label": "Tier", "type": "choice", "options": ["Low"],
+                 "personal": False, "group": True, "removed": False}],
+    ))
     side = _add(db, models.GameChoiceGroup(game_id=game.system_id, name="Side"))
     start = _add(db, models.GameChoiceNode(game_id=game.system_id, kind="start", title="Start"))
     choice = _add(db, models.GameChoiceNode(

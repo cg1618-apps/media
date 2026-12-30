@@ -505,6 +505,9 @@ SHEET_TABS: tuple[SheetTab, ...] = (
             L("game_id", "Media"),
             L("node_id", "Game Choice Node"),
         )),
+    # The note sections a game defines for itself. Before Note, whose rows name
+    # one in `section` by the uuid it travels with.
+    SheetTab("Game Note Section", models.GameNoteSection, f.parse_game_note_section_from_sheet, parents=(L("game_id", "Media"),)),
     # The gated type. Its rows travel like every entry tab - the sheet is
     # private - and Pull re-attaches the h-comic label after the tab lands.
     SheetTab("H-Comic", models.HComic, f.parse_h_comic_from_sheet, "h-comic", drop_columns=MEDIA_TYPE_ONLY, extra_columns=DISPLAY_NAME_EXTRA, parents=entry_parents("h-comic")),

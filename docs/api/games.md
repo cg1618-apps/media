@@ -1,6 +1,6 @@
 # API: games
 
-Last verified: 2026-12-16
+Last verified: 2026-12-30
 
 ## Game — `/api/game`
 
@@ -158,6 +158,25 @@ found." / "Edge not found." / "Group not found."). A mark route answers
 **401** "You may not write personal notes." before it looks the item up.
 
 ---
+
+## Game Note Sections — `/api/game-note-sections`
+
+The definitions of a game's own note sections
+([systems/notes/custom-sections.md](../systems/notes/custom-sections.md)).
+Their rows go through [`/api/notes`](notes.md). Every route needs
+`manage.catalog` (**401** without it); a hidden or unknown game or section is
+**404**, an entry that is not a game **422**.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `""` | `game_id`: the game's sections in order, removed fields included, each with its `row_count` |
+| `POST` | `""` | `{game_id, title, fields}`: create (201), last in order |
+| `PATCH` | `/reorder` | `{game_id, ordered_ids}`: every section of the game once, else 400 |
+| `PATCH` | `/{id}` | `title`, and `fields` as the whole list in order. A stored field left out is removed, not dropped |
+| `DELETE` | `/{id}` | The section and its rows, **204** |
+
+A field is `{key, label, type, options, personal, group, removed}`; `key` is
+null on a new one. A definition breaking a rule is **422** with the reason.
 
 ## FX Rates — `/api/fx-rates`
 

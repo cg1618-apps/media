@@ -69,6 +69,10 @@
     - Each section card: a Not needed toggle in its header, pressed while marked; a marked section stays on the page
     - Mark empty sections not needed, above the cards: toast with how many it marked, and to press Save to keep them
     - Both change the page only; Save writes them, leaving without saving drops them
+- 專屬系統 (Game only; `manage.catalog`) [rule → R17]
+    - Add section; per section Move up, Move down, Edit section
+    - A refused save keeps the form open with what was typed
+    - Delete section: asked in place, naming how many rows go
 - NG reset (item and enemy cards)
     1. Asked in place
     2. Clears the viewer's own collected / amount on items flagged to reset (an item with no flag counts as flagged), beaten on every enemy and done on every side quest, across the page's record

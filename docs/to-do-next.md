@@ -1,6 +1,6 @@
 # To do next
 
-Last verified: 2026-12-25
+Last verified: 2026-12-30
 
 **Decided work that is not built yet, in the order it is to be built.** An
 item here has been settled with the owner — what to build is known — but
@@ -28,3 +28,11 @@ carry it over silently, and do not leave it out silently.
 
 Standing rule from the walkthrough: **every filter set has a "Clear all"**
 that resets every filter in it at once.
+
+## 專屬系統 Unique Systems for H-Game
+
+A game defines its own note sections
+([systems/notes/custom-sections.md](systems/notes/custom-sections.md)); an
+h-game does not yet. The owner wants it there too, **once the Game version is
+final**: they may change that one first. It is the two owner lists named on
+that page, plus the docs that say "Game only".

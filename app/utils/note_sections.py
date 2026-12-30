@@ -322,6 +322,12 @@ class NoteGroup:
 # so a group is a peer of Notes, not a section of it. Sections sharing a group
 # are kept adjacent in NOTE_SECTIONS below - the page no longer needs them to
 # be, but the order is what a reader uses to see a group whole.
+# The card a game's own sections render in, straight after UNIQUE_SYSTEMS_AFTER.
+UNIQUE_SYSTEMS_GROUP = "unique_systems"
+UNIQUE_SYSTEMS_AFTER = "gear"
+# `note.section` of a row in one of them: this, then the definition's id.
+CUSTOM_SECTION_PREFIX = "custom:"
+
 NOTE_GROUPS: tuple[NoteGroup, ...] = (
     # What a game is and how it plays, read before anything is said about it:
     # 介紹, 新手 and 玩法系統, on a game and an h-game only. Every other owner
@@ -350,6 +356,9 @@ NOTE_GROUPS: tuple[NoteGroup, ...] = (
     # the same reason `analysis_group` is not `analysis`.
     NoteGroup(key="items_group", label="物品 Items", icon="fa-sack-xmark"),
     NoteGroup(key="gear", label="裝備&武器 Gear & Weapons", icon="fa-shield-halved"),
+    # What only this game has: the sections it defines for itself, so none is
+    # in NOTE_SECTIONS (app/services/domain/game_note_sections.py).
+    NoteGroup(key=UNIQUE_SYSTEMS_GROUP, label="專屬系統 Unique Systems", icon="fa-puzzle-piece"),
     # The key stays `compendium` though the card now holds glossaries too: keys
     # are what code and tests name, and the label is the only part a reader
     # sees.

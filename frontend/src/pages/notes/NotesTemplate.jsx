@@ -14,6 +14,7 @@ import { NotesProvider, useNotes } from "./NotesContext";
 import { GroupCard } from "./sections/ui";
 import { TocSection } from "../../components/layout/DetailContents";
 import { chineseLabel } from "../../lib/noteLabels";
+import { Button } from "../../components/ui/primitives";
 
 // Split the flat registry into what the page renders: the Notes card holds
 // every ungrouped section, and each group becomes a card of its own BESIDE it -
@@ -49,6 +50,21 @@ function splitBlocks(sections) {
     group.sections.push(section);
   }
   return { flat, groups, standalone };
+}
+
+// The card of a game's own sections. The server lists those after 裝備&武器, so
+// the card falls in place by itself once there is one; until then it exists
+// only for a viewer who can add the first, and is put there by hand - or, when
+// that card is off the page, before whichever later card comes first.
+const UNIQUE_CARD = { key: "unique_systems", label: "專屬系統 Unique Systems", sections: [] };
+const CARDS_AFTER_UNIQUE = new Set([
+  "compendium", "story_list", "worldbuilding", "ng_plus", "todo", "music", "tools", "quotes_memes",
+]);
+function withUniqueCard(groups) {
+  if (groups.some((g) => g.key === UNIQUE_CARD.key)) return groups;
+  const at = groups.findIndex((g) => CARDS_AFTER_UNIQUE.has(g.key));
+  const cut = at === -1 ? groups.length : at;
+  return [...groups.slice(0, cut), UNIQUE_CARD, ...groups.slice(cut)];
 }
 
 // The spinner keeps the plain card rather than a GroupCard: one counting zero
@@ -115,7 +131,8 @@ export function NotesBlocks({ hideGroups = [], beforeGroup = {} }) {
   // never a group's own sections, which sit inside its card. The contents
   // list each by the Chinese part of its label (chineseLabel); the card itself
   // keeps the whole label.
-  const { sections, loading, error, renderSection, blockCount } = useNotes();
+  const { sections, loading, error, renderSection, blockCount, addUniqueSection } =
+    useNotes();
 
   // Callers pass fresh array literals on every render, so the join keeps this
   // memo from recomputing on identity alone.
@@ -125,10 +142,11 @@ export function NotesBlocks({ hideGroups = [], beforeGroup = {} }) {
     return sections.filter((s) => !hiddenGroups.has(s.group));
   }, [sections, hiddenGroupKey]);
 
-  const { flat, groups, standalone } = useMemo(
-    () => splitBlocks(visibleSections),
-    [visibleSections],
-  );
+  const canAddUnique = Boolean(addUniqueSection);
+  const { flat, groups, standalone } = useMemo(() => {
+    const blocks = splitBlocks(visibleSections);
+    return canAddUnique ? { ...blocks, groups: withUniqueCard(blocks.groups) } : blocks;
+  }, [visibleSections, canAddUnique]);
 
   return (
     <>
@@ -169,6 +187,13 @@ export function NotesBlocks({ hideGroups = [], beforeGroup = {} }) {
               // when empty too, or the statuses its lists open for stay hidden.
               openWhenEmpty={group.sections.some((s) => s.type_status_section)}
             >
+              {group.key === UNIQUE_CARD.key && addUniqueSection && (
+                <div className="flex justify-end">
+                  <Button type="button" size="sm" onClick={addUniqueSection}>
+                    Add section
+                  </Button>
+                </div>
+              )}
               {group.sections.map(renderSection)}
             </GroupCard>
           </TocSection>

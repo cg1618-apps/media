@@ -100,6 +100,10 @@ export function movedGroups(groups, siblings, from, to) {
  * since only that one carries it. Two rows of one name: the first typed one.
  */
 export function kindSuggestions(section, rows) {
+  // A game's own section groups by a field in `fields` rather than by `kind`.
+  const groupField = section?.fields?.find((f) => f.key === section.groupable_by);
+  const kindOf = (row) =>
+    groupField && !groupField.column ? row.fields?.[groupField.key] : row.kind;
   const levelsOf = (kind) => {
     if (section?.nested_groups) return groupLevels(kind);
     const value = (kind || "").trim();
@@ -119,7 +123,7 @@ export function kindSuggestions(section, rows) {
   const others = new Set();
   const byTitle = {};
   for (const row of rows) {
-    const levels = levelsOf(rootOf(row).kind);
+    const levels = levelsOf(kindOf(rootOf(row)));
     levels.forEach((level, i) => {
       own.add(joined(levels.slice(0, i + 1)));
       others.add(level);

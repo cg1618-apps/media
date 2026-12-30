@@ -19,6 +19,7 @@
     - Every list row (`user_media_list`)
     - Copies (`game_copy`)
     - Game choice data (`game_choice_group`, `game_choice_node`, `game_choice_edge`, `game_choice_mark`)
+    - Its own note sections (`game_note_section`)
     - Notes (`note`, and their `note_mark`)
     - Memes (`meme`)
     - Needs Work mark (`needs_work`)
@@ -48,6 +49,7 @@
 | Resource group | Everything under it |
 | Order | Steps and parts |
 | Order part | Nothing; its steps left unfiled |
+| A game's own note section (專屬系統) | Its rows and every account's values on them |
 | Game choice graph item (block, choice or condition) | Every connection into or out of it and every mark on it; when it led to exactly one item, what led into it leads on there, else the connections into it go; every game save (存檔) naming it loses its At node |
 | Game choice graph item and what follows | Every item of it, as above, but nothing is joined; an item shared with another path is kept |
 | Game choice graph group | Every item in it, as above |

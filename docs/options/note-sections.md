@@ -1,6 +1,6 @@
 # Note sections (`app/utils/note_sections.py`)
 
-Last verified: 2026-12-29
+Last verified: 2026-12-30
 
 The registry of what a `note` row may be. Full behaviour is in
 [systems/notes.md](../systems/notes.md); this lists only the vocabularies.
@@ -27,6 +27,7 @@ line of text or a labelled link, which neither `name_links` (URLs only) nor
 | `builds` | 養成&流派 Builds & Growth |
 | `items_group` | 物品 Items |
 | `gear` | 裝備&武器 Gear & Weapons |
+| `unique_systems` | 專屬系統 Unique Systems (game only; [the game's own sections](../systems/notes/custom-sections.md)) |
 | `compendium` | 圖鑑&名詞 Compendium & Terms (characters, enemies, terms; for an h-game also geography) |
 | `story_list` | 劇情列表&任務 Story & Quests (the four story strands, 支線任務 Side Quests, 結局 Endings; game and h-game alike) |
 | `worldbuilding` | 世界觀 Worldbuilding (game only; holds 地理 Geography above 時間線) |

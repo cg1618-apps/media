@@ -45,6 +45,7 @@ from app.routers import (
     fx_rates,
     game,
     game_choice,
+    game_note_section,
     h_comic,
     h_game,
     health,
@@ -344,6 +345,7 @@ app.include_router(h_game.router)
 app.include_router(order.router)
 app.include_router(media_relation.router)
 app.include_router(game_choice.router)
+app.include_router(game_note_section.router)
 app.include_router(plan_next.router)
 app.include_router(quote.router)
 app.include_router(meme.router)
