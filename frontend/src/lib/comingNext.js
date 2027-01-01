@@ -81,7 +81,8 @@ export function entrySeason(entry, mediaType) {
   return { code: SEASON_CODES[Math.floor((month - 1) / 3)], year };
 }
 
-function inSeason(entry, mediaType, season) {
+/** Whether the entry's release season is `season`. */
+export function inSeason(entry, mediaType, season) {
   const s = entrySeason(entry, mediaType);
   return !!s && s.code === season.code && s.year === season.year;
 }

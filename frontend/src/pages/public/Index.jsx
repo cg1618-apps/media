@@ -30,6 +30,7 @@ import { putMyListRow } from "../../api/myList";
 import { foldListRow, refreshAfterListSave } from "../../lib/listRowFold";
 import { Eyebrow } from "../../components/ui/primitives";
 import { parseSeason, seasonAfter, seasonOfDate } from "../../lib/comingNext";
+import { selectBroadcastSchedule, selectWatchSchedule } from "../../lib/weeklySchedule";
 import { justCompleted, progressToast } from "../../lib/progressToast";
 import AdminDashboard from "../../components/dashboard/AdminDashboard";
 import DashboardSummary from "../../components/dashboard/DashboardSummary";
@@ -710,7 +711,7 @@ function CatalogueDashboard() {
   const animeQuery = useMediaList("anime", LIST_OPTIONS);
   // Only the tracker divisions read the other lists. A guest is shown none
   // of them, so they are not fetched for one: the Broadcast schedule needs
-  // the anime list alone.
+  // the anime list and the current season alone.
   const memberListOptions = { ...LIST_OPTIONS, enabled: isMember };
   const franchiseQuery = useMediaList("franchise", memberListOptions);
   const tvQuery = useMediaList("tv-show", memberListOptions);
@@ -720,8 +721,8 @@ function CatalogueDashboard() {
   const comicQuery = useMediaList("comic", memberListOptions);
   const gameQuery = useMediaList("game", memberListOptions);
   // Coming Next reads the viewer's own statuses, so it is drawn only for a
-  // signed-in member, and its two extra lists and the current season are
-  // fetched only then. The Watching division reads the same two movie lists.
+  // signed-in member, and its two extra lists are fetched only then. The Watching
+  // division reads the same two movie lists.
   // Like announcements, they stay out of the combined loading/error state: a
   // slow movie list must not hold up the dashboard, so the films join
   // Watching when they arrive.
@@ -734,10 +735,11 @@ function CatalogueDashboard() {
     ...LIST_OPTIONS,
     enabled: showComingNext,
   });
+  // Every viewer's: the Broadcast schedule holds the current season's
+  // not-yet-aired anime.
   const currentSeasonQuery = useApiQuery(
     ["current-season"],
     endpoints.seasonal.currentSeason(),
-    { enabled: showComingNext },
   );
   // Followed orders are the viewer's own too, so they share the gate,
   // and like Coming Next they stay out of the combined loading state.
@@ -917,17 +919,13 @@ function CatalogueDashboard() {
     ...a,
     _media_type: "anime",
   }));
-  const broadcastSchedule = scheduleSources.filter(
-    (item) => item.airing_status === "Airing" && item.broadcast_day,
-  );
-  const watchSchedule = scheduleSources.filter(
-    (item) => item.airing_status === "Airing" && item.my_watch_day,
-  );
 
   // The admin-set current season, or the calendar's while none is set.
   const today = new Date();
   const thisSeason =
     parseSeason(currentSeasonQuery.data?.current_season) || seasonOfDate(today);
+  const broadcastSchedule = selectBroadcastSchedule(scheduleSources, thisSeason, today);
+  const watchSchedule = selectWatchSchedule(scheduleSources, thisSeason, today);
   const comingSeason = seasonAfter(thisSeason);
   const comingLists = {
     anime: animeData,
@@ -1070,7 +1068,7 @@ function CatalogueDashboard() {
                   icon="fa-user-clock"
                   dayField="my_watch_day"
                   items={watchSchedule}
-                  emptyText="No airing entries have a watch day set."
+                  emptyText="No airing or upcoming anime have a watch day set."
                 />
               )}
               <WeeklySchedule
@@ -1080,7 +1078,7 @@ function CatalogueDashboard() {
                 dayField="broadcast_day"
                 timeField="broadcast_time"
                 items={broadcastSchedule}
-                emptyText="No airing entries have a broadcast day set."
+                emptyText="No airing or upcoming anime have a broadcast day set."
                 collapsible
                 defaultCollapsed
               />

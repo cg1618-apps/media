@@ -20,13 +20,16 @@ const GUEST = { is_admin: false, username: null, role: "guest", permissions: [] 
 // One posted by default, so the Announcements division is drawn; the case
 // that empties it asserts the division and its TOC row are gone.
 let posted;
+let extraAnime;
 beforeEach(() => {
+  extraAnime = [];
   posted = [{ title: "Welcome", body: "Read me" }];
 });
 
 function respond(url, me) {
   if (url.startsWith("/api/auth/me")) return me;
   if (url.startsWith("/api/announcements")) return posted;
+  if (url.startsWith("/api/seasonal/current-season")) return { current_season: "SUM 2026" };
   if (url.startsWith("/api/anime/"))
     return [
       {
@@ -38,6 +41,7 @@ function respond(url, me) {
         my_watch_day: "Saturday",
         watching_status: "Active Watching",
       },
+      ...extraAnime,
     ];
   if (url.startsWith("/api/manga/"))
     return [{ system_id: "m1", manga_name_en: "Berserk", franchise_id: "f3", reading_status: "Active Reading" }];
@@ -98,6 +102,22 @@ describe("a guest's dashboard", () => {
     expect(screen.queryByText("Sunday · Saturday")).toBeNull();
     expect(screen.queryByText(/scheduled$/)).toBeNull();
     expect(screen.queryByText("Browse the catalogue")).toBeNull();
+  });
+
+  it("counts the admin-set season's not-yet-aired anime in the Broadcast schedule", async () => {
+    extraAnime = [
+      {
+        system_id: "a2",
+        anime_name_en: "Late Summer Show",
+        airing_status: "Not Yet Aired",
+        release_season: "SUM",
+        release_date_jp: "2026-09-30",
+        broadcast_day: "Wednesday",
+      },
+    ];
+    stub(GUEST);
+    mount();
+    await waitFor(() => expect(screen.getByText("Broadcast schedule (2)")).toBeInTheDocument());
   });
 
   it("draws no watch schedule, filter bar or tracker division", async () => {
