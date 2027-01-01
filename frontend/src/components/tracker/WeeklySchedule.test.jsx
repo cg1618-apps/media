@@ -54,6 +54,13 @@ describe("WeeklySchedule", () => {
     expect(heading.parentElement).toHaveTextContent(/^My Schedule \(1\)$/);
   });
 
+  it("heads a day with its name alone", () => {
+    const strip = renderSchedule();
+    const friday = strip.querySelector('[data-day="Friday"]');
+    expect(friday).toHaveTextContent("Frieren");
+    expect(friday.firstElementChild.textContent).toBe("Fri");
+  });
+
   it("opens scrolled so today's column is the first one visible", () => {
     const strip = renderSchedule();
     expect(strip.scrollLeft).toBe(SCHEDULE_DAYS.indexOf("Friday") * COLUMN_WIDTH);

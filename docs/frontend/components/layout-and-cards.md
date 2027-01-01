@@ -1,6 +1,6 @@
 # Components: layout, cards and trackers
 
-Last verified: 2026-12-16
+Last verified: 2027-01-01
 
 ## `components/layout`
 
@@ -150,7 +150,7 @@ holds the choice as pure functions over the session (`isAdminDashboard`,
 
 | Component | What it is for |
 |---|---|
-| `DivisionHeader` | The sticky header of every division: a title, with an eyebrow and a count only when passed |
+| `DivisionHeader` | The sticky header of every division: its title alone |
 | `DashboardSummary` | Pending registrations and open requests (`GET /api/dashboard/summary`). `alwaysShow` keeps it drawn when nothing waits |
 | `LibraryLinks` | The nav's Library and Restricted rows as links (`useLibraryLinks()`, and the pure `libraryLinkGroups` and `libraryLinkRows`, laid out as `LIBRARY_ROWS`: Groups, then Watch, Read and Play below a rule) |
 | `RecentlyAdded` | `GET /api/dashboard/recent?per_type=12`, one section per type. `rowsFor`, `cardVisibility` and `sectionsOf` turn "anime two rows, every other type one" into whole rows at each grid width |

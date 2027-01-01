@@ -166,7 +166,7 @@ export default function WeeklySchedule({
                   isToday ? "bg-brand-soft" : ""
                 }`}
               >
-                <div className="flex items-baseline justify-between mb-2 pb-2 border-b border-border">
+                <div className="mb-2 pb-2 border-b border-border">
                   <h4
                     className={`font-mono text-[11px] ${
                       isToday ? "text-brand" : "text-text-muted"
@@ -174,9 +174,6 @@ export default function WeeklySchedule({
                   >
                     {day.slice(0, 3)}
                   </h4>
-                  <span className="font-mono text-[10px] text-text-faint">
-                    {dayItems.length}
-                  </span>
                 </div>
                 {dayItems.length === 0 ? (
                   <p className="font-mono text-xs text-text-faint py-1">—</p>

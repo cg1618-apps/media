@@ -118,7 +118,25 @@ it("draws Pinged above Watching", async () => {
     division.compareDocumentPosition(watching) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   expect(within(division).getByRole("heading", { name: "Pinged" })).toBeInTheDocument();
-  expect(within(division).getByText("3 pinned")).toBeInTheDocument();
+});
+
+it("heads every tracker division with its title alone: no type list, no count", async () => {
+  mount();
+  await pinged();
+  // Each holds an entry, so a count would have something to say.
+  for (const [id, title] of [
+    ["pinged", "Pinged"],
+    ["watching", "Watching"],
+    ["reading", "Reading"],
+    ["playing", "Playing"],
+  ]) {
+    const division = document.getElementById(id);
+    expect(division.firstElementChild.textContent, id).toBe(title);
+    expect(within(division).queryByText(/\d+ (pinned|in progress|entries)$/), id).toBeNull();
+    for (const heading of within(division).getAllByRole("heading")) {
+      expect(heading.textContent, id).not.toMatch(/ · \d+$/);
+    }
+  }
 });
 
 it("groups the pins into a soft section per division, and only the pins", async () => {
@@ -127,7 +145,7 @@ it("groups the pins into a soft section per division, and only the pins", async 
   expect(within(screen.getByTestId("pinged-watching")).getByText("Frieren")).toBeInTheDocument();
   expect(within(screen.getByTestId("pinged-reading")).getByText("Berserk")).toBeInTheDocument();
   expect(within(screen.getByTestId("pinged-playing")).getByText("Outer Wilds")).toBeInTheDocument();
-  expect(division.getByRole("heading", { name: "Watching · 1" })).toBeInTheDocument();
+  expect(division.getByRole("heading", { name: "Watching" })).toBeInTheDocument();
   // Unpinned, and still in its own division.
   expect(division.queryByText("Mushishi")).toBeNull();
   expect(within(document.getElementById("watching")).getByText("Mushishi")).toBeInTheDocument();
@@ -148,7 +166,6 @@ it("says so when nothing is pinned", async () => {
   pins = { anime: false, manga: false, game: false };
   mount();
   const division = within(await pinged());
-  expect(division.getByText("0 pinned")).toBeInTheDocument();
   expect(division.getByText(/Nothing pinned/)).toBeInTheDocument();
 });
 
