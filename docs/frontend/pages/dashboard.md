@@ -133,7 +133,10 @@ nav ([table-of-contents.md](../components/table-of-contents.md#in-page-table-of-
 ### Weekly Schedule
 
 Every block counts its entries in its own title — **My Schedule (n)** — and
-draws nothing else at the right but a collapse toggle.
+draws nothing else at the right but a collapse toggle. These are the page's
+only heading counts: the days, and Coming Next's seasons, sub-sections and
+types, carry none, and every other division and section on the dashboard is
+headed by its title alone.
 
 - **My Schedule** (`my_watch_day`; members only) and **Broadcast Schedule**
   (`broadcast_day` + `broadcast_time`, collapsed by default). Which anime each
@@ -153,8 +156,8 @@ draws nothing else at the right but a collapse toggle.
 ### Pinged
 
 Every entry the viewer has pinned (`is_pinged`), whatever its status, in three
-**soft sections** — Watching, Reading, Playing — each an eyebrow with its
-count (`Watching · 3`). A soft section keeps its division's order and follows
+**soft sections** — Watching, Reading, Playing — each an eyebrow.
+A soft section keeps its division's order and follows
 the type filter; one with no pins is not drawn, and with none at all the
 division says so. The soft sections are not anchors: the contents lists Pinged
 alone. The cards are each type's own dashboard card, steppers included, and

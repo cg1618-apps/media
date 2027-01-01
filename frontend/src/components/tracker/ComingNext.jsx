@@ -34,16 +34,14 @@ function ComingEntry({ item, type }) {
 const countOf = (groups) => groups.reduce((sum, g) => sum + g.items.length, 0);
 
 function SubSection({ title, groups, empty }) {
-  const count = countOf(groups);
   return (
     <div>
-      <div className="flex items-baseline justify-between px-4 py-2 border-b border-border">
+      <div className="px-4 py-2 border-b border-border">
         <h5 className={sectionTitleCls}>
           {title}
         </h5>
-        <span className="font-mono text-[10px] text-text-faint">{count}</span>
       </div>
-      {count === 0 ? (
+      {groups.length === 0 ? (
         <p className="px-4 py-6 text-center text-sm text-text-faint">{empty}</p>
       ) : (
         // One column per media type, scrolling horizontally like the day
@@ -54,13 +52,10 @@ function SubSection({ title, groups, empty }) {
               key={type}
               className="w-64 shrink-0 p-3 border-r border-border last:border-r-0"
             >
-              <div className="flex items-baseline justify-between mb-2 pb-2 border-b border-border">
+              <div className="mb-2 pb-2 border-b border-border">
                 <h6 className={sectionTitleCls}>
                   {label}
                 </h6>
-                <span className="font-mono text-[10px] text-text-faint">
-                  {items.length}
-                </span>
               </div>
               <ul>
                 {items.map((item) => (
@@ -77,14 +72,12 @@ function SubSection({ title, groups, empty }) {
 
 /** One season's block: its heading, then the two sub-sections. */
 function SeasonPart({ title, sections, empty }) {
-  const count = SUBSECTIONS.reduce((n, { key }) => n + countOf(sections[key]), 0);
   return (
     <section aria-label={title}>
-      <div className="flex items-baseline justify-between px-4 py-2 border-b border-border bg-surface-2">
+      <div className="px-4 py-2 border-b border-border bg-surface-2">
         <h4 className="font-mono text-[11px] text-text">
           {title}
         </h4>
-        <span className="font-mono text-[10px] text-text-faint">{count}</span>
       </div>
       <div className="divide-y divide-border">
         {SUBSECTIONS.map(({ key, title: subTitle }) => (

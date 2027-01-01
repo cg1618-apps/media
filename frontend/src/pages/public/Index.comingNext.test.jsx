@@ -116,6 +116,10 @@ it("opens onto next season's entries, grouped by type under each sub-section", a
   expect(within(airs).getByText("Dandadan S3")).toBeInTheDocument();
   expect(within(airs).getByRole("heading", { name: "Game" })).toBeInTheDocument();
   expect(within(airs).getByText("Hollow Knight Silksong")).toBeInTheDocument();
+  // Only the block's own title counts: the headings inside carry no amount.
+  expect(next.firstElementChild.textContent).toBe("Next season · FAL 2026");
+  expect(airs.firstElementChild.textContent).toBe("Watch when airs / released");
+  expect(within(airs).getByRole("heading", { name: "Anime" }).parentElement.textContent).toBe("Anime");
   // This season's entries stay out of next season's block.
   expect(within(next).queryByText("Late Summer Show")).not.toBeInTheDocument();
 

@@ -25,6 +25,7 @@
     - Shared account: Recently added; newest visible entries per type (anime two rows, others one)
     - Editor: Summary line (registrations waiting; open requests, linking to Inbox); nothing drawn when both are zero
     - Members: Coming Next, Followed orders, Pinged, Watching, Reading, Playing
+    - Headings: title alone, no description; amounts only on My Schedule, Broadcast Schedule, Coming Next and Followed orders
 - Coming Next
     - Two blocks: This season · not yet out; Next season; each split into Watch when airs / released and Planned to; grouped by type; by release date
     - Not out yet: the type's own status (Not Yet Aired, Not Released, Unreleased); no status → primary release date after today

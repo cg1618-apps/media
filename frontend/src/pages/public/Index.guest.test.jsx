@@ -97,7 +97,8 @@ describe("a guest's dashboard", () => {
     expect(screen.getByText(/announcements & notes/i)).toBeInTheDocument();
     // Only the broadcast entry is counted: the watch-day one is personal.
     expect(screen.getByText("Broadcast schedule (1)")).toBeInTheDocument();
-    // The division headers carry no eyebrow and the schedule no total.
+    // The division headers are titles alone: no eyebrow, no total.
+    expect(screen.queryByText("1 posted")).toBeNull();
     expect(screen.queryByText("Pinned to the top of the dashboard")).toBeNull();
     expect(screen.queryByText("Sunday · Saturday")).toBeNull();
     expect(screen.queryByText(/scheduled$/)).toBeNull();

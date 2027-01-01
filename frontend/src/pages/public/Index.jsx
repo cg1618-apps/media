@@ -246,10 +246,45 @@ function visibleTocItems({
   });
 }
 
+// A tracker division's heading. It does not pin: the filter bar above is the
+// tracker's sticky header.
+function DivisionTitle({ title }) {
+  return (
+    <div className="pb-2 border-b border-border-strong">
+      <h2 className="font-display text-3xl font-semibold text-text leading-none">
+        {title}
+      </h2>
+    </div>
+  );
+}
+
+// A sub-section's sticky heading, stacked below the filter bar at `top`.
+function SectionHeader({ title, top }) {
+  return (
+    <div
+      style={{ top }}
+      className="sticky z-20 bg-canvas pb-2 mb-2 border-b border-border-strong"
+    >
+      <h2 className="font-display text-2xl font-semibold text-text leading-none">
+        {title}
+      </h2>
+    </div>
+  );
+}
+
+// The small ruled heading over one group of cards.
+function GroupHeader({ title }) {
+  return (
+    <div className="flex items-center gap-3">
+      <Eyebrow as="h3">{title}</Eyebrow>
+      <span className="flex-1 border-t border-dotted border-border-strong/60" />
+    </div>
+  );
+}
+
 function Section({
   id,
   title,
-  count,
   items,
   franchiseData,
   canTrack,
@@ -266,18 +301,7 @@ function Section({
 
   return (
     <div id={id}>
-      {/* Sticky section header — stacks below the sticky division header */}
-      <div
-        style={{ top: headerTop }}
-        className="sticky z-20 bg-canvas flex items-baseline justify-between pb-2 mb-2 border-b border-border-strong"
-      >
-        <h2 className="font-display text-2xl font-semibold text-text leading-none">
-          {title}
-        </h2>
-        <span className="font-mono text-[11px] text-text-faint">
-          {count} entries
-        </span>
-      </div>
+      <SectionHeader title={title} top={headerTop} />
 
       {items.length === 0 ? (
         <div className="mt-2 py-8 px-4 border border-dashed border-border-strong text-center">
@@ -316,12 +340,7 @@ function Section({
             );
             return (
               <div key={type} className="space-y-6">
-                <div className="flex items-center gap-3">
-                  <Eyebrow as="h3">
-                    {type} · {sorted.length}
-                  </Eyebrow>
-                  <span className="flex-1 border-t border-dotted border-border-strong/60" />
-                </div>
+                <GroupHeader title={type} />
                 <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
                   {sorted.map((anime) => (
                     <DashboardCard
@@ -347,7 +366,6 @@ function Section({
 function ReadingSection({
   id,
   title,
-  count,
   items,
   franchiseData,
   canTrack,
@@ -359,18 +377,7 @@ function ReadingSection({
 }) {
   return (
     <div id={id}>
-      {/* Sticky section header — stacks below the sticky division header */}
-      <div
-        style={{ top: headerTop }}
-        className="sticky z-20 bg-canvas flex items-baseline justify-between pb-2 mb-2 border-b border-border-strong"
-      >
-        <h2 className="font-display text-2xl font-semibold text-text leading-none">
-          {title}
-        </h2>
-        <span className="font-mono text-[11px] text-text-faint">
-          {count} entries
-        </span>
-      </div>
+      <SectionHeader title={title} top={headerTop} />
       {items.length === 0 ? (
         <div className="mt-2 py-8 px-4 border border-dashed border-border-strong text-center">
           <p className="text-sm text-text-faint">Nothing filed here right now.</p>
@@ -433,12 +440,7 @@ function ReadingSection({
             });
             return (
               <div key={type} className="space-y-6">
-                <div className="flex items-center gap-3">
-                  <Eyebrow as="h3">
-                    {type} · {sorted.length}
-                  </Eyebrow>
-                  <span className="flex-1 border-t border-dotted border-border-strong/60" />
-                </div>
+                <GroupHeader title={type} />
                 <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
                   {sorted.map((item) =>
                     item._ui_type === "Comic" ? (
@@ -548,19 +550,7 @@ function PingedDivision({ groups, franchiseData, canTrack, handlers, view }) {
   const total = groups.reduce((n, [, items]) => n + items.length, 0);
   return (
     <div id="pinged">
-      <div className="flex items-end justify-between gap-3 pb-2 border-b border-border-strong">
-        <div>
-          <Eyebrow className="mb-1">
-            {PINGED_GROUPS.map(([label]) => label).join(" · ")}
-          </Eyebrow>
-          <h2 className="font-display text-3xl font-semibold text-text leading-none">
-            Pinged
-          </h2>
-        </div>
-        <span className="font-mono text-[11px] text-text-faint">
-          {total} pinned
-        </span>
-      </div>
+      <DivisionTitle title="Pinged" />
       {total === 0 ? (
         <div className="mt-8 py-8 px-4 border border-dashed border-border-strong text-center">
           <p className="text-sm text-text-faint">
@@ -585,12 +575,7 @@ function PingedDivision({ groups, franchiseData, canTrack, handlers, view }) {
             ));
             return (
               <div key={label} data-testid={`pinged-${label.toLowerCase()}`} className="space-y-6">
-                <div className="flex items-center gap-3">
-                  <Eyebrow as="h3">
-                    {label} · {items.length}
-                  </Eyebrow>
-                  <span className="flex-1 border-t border-dotted border-border-strong/60" />
-                </div>
+                <GroupHeader title={label} />
                 {view === "list" ? (
                   <DashboardTable>{cards}</DashboardTable>
                 ) : (
@@ -616,7 +601,6 @@ function PingedDivision({ groups, franchiseData, canTrack, handlers, view }) {
 function PlayingSection({
   id,
   title,
-  count,
   items,
   franchiseData,
   headerTop,
@@ -624,17 +608,7 @@ function PlayingSection({
 }) {
   return (
     <div id={id}>
-      <div
-        style={{ top: headerTop }}
-        className="sticky z-20 bg-canvas flex items-baseline justify-between pb-2 mb-2 border-b border-border-strong"
-      >
-        <h2 className="font-display text-2xl font-semibold text-text leading-none">
-          {title}
-        </h2>
-        <span className="font-mono text-[11px] text-text-faint">
-          {count} entries
-        </span>
-      </div>
+      <SectionHeader title={title} top={headerTop} />
       {items.length === 0 ? (
         <div className="mt-2 py-8 px-4 border border-dashed border-border-strong text-center">
           <p className="text-sm text-text-faint">Nothing filed here right now.</p>
@@ -1049,10 +1023,7 @@ function CatalogueDashboard() {
               posted, and its TOC row goes with it. */}
           {announcements.length > 0 && (
             <div id="announcements">
-              <DivisionHeader
-                title={<>Announcements &amp; notes</>}
-                count={`${announcements.length} posted`}
-              />
+              <DivisionHeader title={<>Announcements &amp; notes</>} />
               <AnnouncementBoard announcements={announcements} />
             </div>
           )}
@@ -1153,22 +1124,11 @@ function CatalogueDashboard() {
               {/* Watching Division */}
               {divisionShown("watching", typeFilter) && (
                 <div id="watching">
-                  <div className="flex items-end justify-between gap-3 pb-2 border-b border-border-strong">
-                    <div>
-                      <Eyebrow className="mb-1">{WATCHING_TYPES.join(" · ")}</Eyebrow>
-                      <h2 className="font-display text-3xl font-semibold text-text leading-none">
-                        Watching
-                      </h2>
-                    </div>
-                    <span className="font-mono text-[11px] text-text-faint">
-                      {active.length + passive.length + paused.length} in progress
-                    </span>
-                  </div>
+                  <DivisionTitle title="Watching" />
                   <div className="pt-8 space-y-12">
                     <Section
                       id="watching-active"
                       title="Active watching"
-                      count={active.length}
                       items={active}
                       franchiseData={franchiseData}
                       headerTop={subHeaderTop}
@@ -1179,7 +1139,6 @@ function CatalogueDashboard() {
                     <Section
                       id="watching-passive"
                       title="Passive watching"
-                      count={passive.length}
                       items={passive}
                       franchiseData={franchiseData}
                       headerTop={subHeaderTop}
@@ -1190,7 +1149,6 @@ function CatalogueDashboard() {
                     <Section
                       id="watching-paused"
                       title="Paused"
-                      count={paused.length}
                       items={paused}
                       franchiseData={franchiseData}
                       headerTop={subHeaderTop}
@@ -1206,25 +1164,11 @@ function CatalogueDashboard() {
               {/* Reading Division */}
               {divisionShown("reading", typeFilter) && (
                 <div id="reading">
-                  <div className="flex items-end justify-between gap-3 pb-2 border-b border-border-strong">
-                    <div>
-                      <Eyebrow className="mb-1">{READING_TYPES.join(" · ")}</Eyebrow>
-                      <h2 className="font-display text-3xl font-semibold text-text leading-none">
-                        Reading
-                      </h2>
-                    </div>
-                    <span className="font-mono text-[11px] text-text-faint">
-                      {activeReading.length +
-                        passiveReading.length +
-                        pausedReading.length}{" "}
-                      in progress
-                    </span>
-                  </div>
+                  <DivisionTitle title="Reading" />
                   <div className="pt-8 space-y-12">
                     <ReadingSection
                       id="reading-active"
                       title="Active reading"
-                      count={activeReading.length}
                       items={activeReading}
                       franchiseData={franchiseData}
                       headerTop={subHeaderTop}
@@ -1237,7 +1181,6 @@ function CatalogueDashboard() {
                     <ReadingSection
                       id="reading-passive"
                       title="Passive reading"
-                      count={passiveReading.length}
                       items={passiveReading}
                       franchiseData={franchiseData}
                       headerTop={subHeaderTop}
@@ -1250,7 +1193,6 @@ function CatalogueDashboard() {
                     <ReadingSection
                       id="reading-paused"
                       title="Paused"
-                      count={pausedReading.length}
                       items={pausedReading}
                       franchiseData={franchiseData}
                       headerTop={subHeaderTop}
@@ -1268,26 +1210,11 @@ function CatalogueDashboard() {
               {/* Playing Division */}
               {divisionShown("playing", typeFilter) && (
                 <div id="playing">
-                  <div className="flex items-end justify-between gap-3 pb-2 border-b border-border-strong">
-                    <div>
-                      <Eyebrow className="mb-1">Game</Eyebrow>
-                      <h2 className="font-display text-3xl font-semibold text-text leading-none">
-                        Playing
-                      </h2>
-                    </div>
-                    <span className="font-mono text-[11px] text-text-faint">
-                      {activePlaying.length +
-                        passivePlaying.length +
-                        anytimePlaying.length +
-                        pausedPlaying.length}{" "}
-                      in progress
-                    </span>
-                  </div>
+                  <DivisionTitle title="Playing" />
                   <div className="pt-8 space-y-12">
                     <PlayingSection
                       id="playing-active"
                       title="Active playing"
-                      count={activePlaying.length}
                       items={activePlaying}
                       franchiseData={franchiseData}
                       headerTop={subHeaderTop}
@@ -1296,7 +1223,6 @@ function CatalogueDashboard() {
                     <PlayingSection
                       id="playing-passive"
                       title="Passive playing"
-                      count={passivePlaying.length}
                       items={passivePlaying}
                       franchiseData={franchiseData}
                       headerTop={subHeaderTop}
@@ -1305,7 +1231,6 @@ function CatalogueDashboard() {
                     <PlayingSection
                       id="playing-anytime"
                       title="Play anytime"
-                      count={anytimePlaying.length}
                       items={anytimePlaying}
                       franchiseData={franchiseData}
                       headerTop={subHeaderTop}
@@ -1314,7 +1239,6 @@ function CatalogueDashboard() {
                     <PlayingSection
                       id="playing-paused"
                       title="Paused"
-                      count={pausedPlaying.length}
                       items={pausedPlaying}
                       franchiseData={franchiseData}
                       headerTop={subHeaderTop}
