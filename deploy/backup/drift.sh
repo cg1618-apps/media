@@ -58,8 +58,8 @@ if [ "${local_rev}" = "${remote_rev}" ]; then
 fi
 
 # Diverged. The question is not "how new is main" but "how long has this box
-# been missing something", so the clock starts at the OLDEST commit the box does
-# not have rather than the newest.
+# been missing something", so the clock starts at the OLDEST merge to main the
+# box does not have rather than the newest.
 #
 # Measuring from the newest hides the exact failure this job exists to catch:
 # every merge to main resets the age to zero, so a box that has stopped
@@ -68,10 +68,15 @@ fi
 # Observed after a rollback left the box behind - the check reported "main is 0h
 # old" and exited 0 while the box was genuinely stale.
 #
-# Still measured from the commit rather than from when this check first noticed,
+# --first-parent walks main's own merges and skips the commits each one brought
+# in. Those carry the date the work was WRITTEN, which can be days before it was
+# released, so ageing them alerts on a release merged seconds before this runs,
+# while its deploy is still in progress.
+#
+# Still measured from the merge rather than from when this check first noticed,
 # so a box that was off for a week reports the true age on its first run back
 # instead of restarting the clock.
-oldest_missing="$(git rev-list --reverse "${local_rev}..${remote_rev}" | head -1)"
+oldest_missing="$(git rev-list --first-parent --reverse "${local_rev}..${remote_rev}" | head -1)"
 
 # Empty means main is not ahead: the box holds commits main does not have. That
 # is a checkout which has wandered off main rather than a deploy that has not
@@ -89,13 +94,13 @@ missed_at="$(git log -1 --format=%ct "${oldest_missing}")"
 age_hours=$(( ( $(date +%s) - missed_at ) / 3600 ))
 
 if [ "${age_hours}" -lt "${GRACE_HOURS}" ]; then
-    echo "diverged, oldest undeployed commit is ${age_hours}h old - inside the ${GRACE_HOURS}h grace window"
+    echo "diverged, oldest undeployed merge is ${age_hours}h old - inside the ${GRACE_HOURS}h grace window"
     exit 0
 fi
 
 echo "this box is at ${local_rev}" >&2
 echo "main is at      ${remote_rev}" >&2
-echo "oldest undeployed commit ${oldest_missing} is ${age_hours}h old" >&2
+echo "oldest undeployed merge ${oldest_missing} is ${age_hours}h old" >&2
 echo "main has not reached this box. The self-hosted runner may be offline," >&2
 echo "the deploy may have failed, or the checkout may have left main." >&2
 exit 1
