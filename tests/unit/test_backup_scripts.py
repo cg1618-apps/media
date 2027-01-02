@@ -14,6 +14,7 @@ import re
 import shutil
 import stat
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -988,3 +989,74 @@ def test_hc_ping_warns_when_the_ping_fails_but_does_not_fail_the_job(tmp_path):
     # success - so it must not reach the journal in full.
     assert "deadbeef-0000-0000-0000-000000000000" not in result.stderr
     assert "<redacted>" in result.stderr
+
+
+DRIFT = BACKUP_DIR / "drift.sh"
+
+
+def _run_drift(tmp_path: Path, releases: list[tuple[int, int]]) -> subprocess.CompletedProcess:
+    # A real origin and a real checkout of it, left behind by `releases`: each
+    # is (hours since its commit was written, hours since it was merged to
+    # main), oldest first. Only the network-facing tools are faked.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    _make_fake_curl(bin_dir)
+    _make_fake_flock(bin_dir)
+
+    env = {
+        **os.environ,
+        "HOME": str(tmp_path),
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    for role in ("AUTHOR", "COMMITTER"):
+        env[f"GIT_{role}_NAME"] = "t"
+        env[f"GIT_{role}_EMAIL"] = "t@example.invalid"
+    now = int(time.time())
+
+    def git(cwd: Path, *args: str, hours_ago: int = 0) -> None:
+        stamp = f"{now - hours_ago * 3600} +0000"
+        dated = {**env, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp}
+        subprocess.run(["git", *args], cwd=cwd, env=dated, check=True, capture_output=True)
+
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    git(origin, "init", "-q", "-b", "main")
+    git(origin, "commit", "-q", "--allow-empty", "-m", "deployed", hours_ago=100)
+    repo = tmp_path / "repo"
+    git(tmp_path, "clone", "-q", str(origin), str(repo))
+    (repo / ".env").write_text("POSTGRES_USER=postgres\n", encoding="utf-8")
+    (repo / ".env.backup").write_text(
+        "R2_BUCKET=media-test\nHC_DRIFT_URL=http://127.0.0.1:9/ping\n", encoding="utf-8"
+    )
+
+    git(origin, "branch", "dev")
+    for written, merged in releases:
+        git(origin, "checkout", "-q", "dev")
+        git(origin, "commit", "-q", "--allow-empty", "-m", "work", hours_ago=written)
+        git(origin, "checkout", "-q", "main")
+        git(origin, "merge", "-q", "--no-ff", "-m", "Release", "dev", hours_ago=merged)
+
+    env["REPO_DIR"] = str(repo)
+    return subprocess.run(
+        [BASH, str(DRIFT)], capture_output=True, text=True, env=env, timeout=30
+    )
+
+
+@pytest.mark.skipif(BASH is None, reason="requires bash")
+def test_drift_ages_a_release_from_its_merge_not_from_its_commits(tmp_path):
+    # Work written yesterday and released a moment before the check has been
+    # missing from the box for that moment, not since yesterday.
+    result = _run_drift(tmp_path, [(12, 0)])
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "inside the 6h grace window" in result.stdout
+
+
+@pytest.mark.skipif(BASH is None, reason="requires bash")
+def test_drift_still_alerts_when_newer_merges_sit_on_an_undeployed_one(tmp_path):
+    # Two releases behind. The fresh one must not reset the clock, or a box
+    # that has stopped deploying never alerts while merges keep arriving.
+    result = _run_drift(tmp_path, [(40, 30), (12, 0)])
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "is 30h old" in result.stdout + result.stderr

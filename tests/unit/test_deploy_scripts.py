@@ -410,26 +410,26 @@ def test_drift_compares_the_box_against_main():
     assert "rev-parse HEAD" in body
 
 
-def test_drift_measures_age_from_the_commit_not_from_first_notice():
+def test_drift_measures_age_from_the_merge_not_from_first_notice():
     # A box that was off for a week must report the true age on its first run
     # back. Measuring from when this check first noticed would restart the
     # clock at boot and hide exactly the outage the check exists to surface.
     assert "git log -1 --format=%ct" in DRIFT.read_text(encoding="utf-8")
 
 
-def test_drift_ages_the_oldest_undeployed_commit_not_the_newest():
+def test_drift_ages_the_oldest_undeployed_merge_not_the_newest():
     # The question is "how long has this box been missing something", not "how
-    # new is main". Ageing the newest commit resets the clock on every merge,
+    # new is main". Ageing the newest merge resets the clock on every merge,
     # so a box that has stopped deploying never alerts as long as somebody
     # merges more often than the grace window - active development masking a
     # dead runner, which is the exact failure this job exists to catch.
     #
-    # Measured on real history: with the box three commits behind, ageing the
-    # newest commit gave 0h and stayed silent; ageing the oldest missing
-    # commit gave 7h and alerted.
+    # --first-parent keeps it to main's own merges: the commits inside one carry
+    # the date they were written, not released. test_backup_scripts.py runs the
+    # script against both cases.
     body = DRIFT.read_text(encoding="utf-8")
-    assert "rev-list --reverse" in body, (
-        "drift.sh must find the oldest commit the box is missing"
+    assert "rev-list --first-parent --reverse" in body, (
+        "drift.sh must find the oldest merge the box is missing"
     )
     assert 'git log -1 --format=%ct "${remote_rev}"' not in body, (
         "ageing remote_rev ages the newest commit on main; every merge resets it"
@@ -439,7 +439,7 @@ def test_drift_ages_the_oldest_undeployed_commit_not_the_newest():
 def test_drift_alerts_when_the_box_is_not_behind_but_still_differs():
     # A checkout that has wandered off main - or was rolled back and never
     # brought back - holds commits main does not, so there is no "oldest
-    # missing" commit and no grace window that could ever expire. Different
+    # missing" merge and no grace window that could ever expire. Different
     # fault, same consequence: what is serving is not what main says.
     assert 'if [ -z "${oldest_missing}" ]; then' in DRIFT.read_text(encoding="utf-8")
 
