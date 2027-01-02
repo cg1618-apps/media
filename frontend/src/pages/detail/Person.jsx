@@ -43,8 +43,8 @@ import VoicedPartCard from "../../components/info/VoicedPartCard";
 import WorkGallery from "../../components/info/WorkGallery";
 import { personTypeLabel } from "../../components/forms/PersonSubTabBar";
 import NotesTemplate from "../notes/NotesTemplate";
-import InfoCard from "../../components/info/InfoCard";
 import { CreditSortControl } from "../../components/info/CompanyCredits";
+import EntityColumns from "../../components/info/EntityColumns";
 import EntityHeading, { creditedEntries } from "../../components/info/EntityHeading";
 import EntityLinksCard, { ENTITY_LINKS } from "../../components/info/EntityLinksCard";
 import { namingRows } from "../../components/info/NamingCard";
@@ -229,9 +229,11 @@ export default function Person() {
         />
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        {/* ========== LEFT COLUMN: the profile ========== */}
-        <div className="lg:col-span-1 space-y-6">
+      <EntityColumns
+        heading={
+          <EntityHeading kind="Person" count={creditedEntries(creditTotal)} name={name} />
+        }
+        cover={
           <div className="flex border border-border bg-surface">
             <div
               className="relative flex-1 min-w-0 bg-surface-2 overflow-hidden"
@@ -253,89 +255,80 @@ export default function Person() {
               )}
             </div>
           </div>
-
-          {canRate && (
+        }
+        rating={
+          canRate && (
             <RatingSelect
               rating={person.my_rating}
               onChange={(v) => saveMyRating({ my_rating: v }, "Rating saved")}
             />
-          )}
+          )
+        }
+        links={<EntityLinksCard item={person} links={ENTITY_LINKS.person} />}
+        // The names lead the profile, two to a row, then the facts, then
+        // Affiliation.
+        profileRows={[
+          ...profileNameRows(person),
+          [
+            { label: "Gender", value: person.gender },
+            { label: "Types", value: types.join(", ") || null },
+            { label: "Content rating", value: contentRatingLabel(person.content_rating) },
+          ],
+          affiliationRow(person),
+        ].filter((row) => !Array.isArray(row) || row.length > 0)}
+      >
+        {/* The remark list, resources and personal notes
+            (app/utils/note_sections.py). */}
+        <NotesTemplate ownerType="person" ownerId={person.system_id} />
 
-          <EntityLinksCard item={person} links={ENTITY_LINKS.person} />
-        </div>
+        <ClubMembership person={person} />
 
-        {/* ========== RIGHT COLUMN: facts, then the credits ========== */}
-        <div className="lg:col-span-3 space-y-6">
-          <EntityHeading kind="Person" count={creditedEntries(creditTotal)} name={name} />
+        <WorkGallery person={person} />
 
-          {/* The names lead the profile, two to a row, then the facts,
-              then Affiliation. */}
-          <InfoCard
-            title="Profile"
-            fields={[
-              ...profileNameRows(person),
-              [
-                { label: "Gender", value: person.gender },
-                { label: "Types", value: types.join(", ") || null },
-                { label: "Content rating", value: contentRatingLabel(person.content_rating) },
-              ],
-              affiliationRow(person),
-            ].filter((row) => !Array.isArray(row) || row.length > 0)}
-          />
-
-          {/* The remark list, resources and personal notes
-              (app/utils/note_sections.py). */}
-          <NotesTemplate ownerType="person" ownerId={person.system_id} />
-
-          <ClubMembership person={person} />
-
-          <WorkGallery person={person} />
-
-          {groups.length === 0 ? (
-            <section className="border border-dashed border-border-strong px-4 py-10 text-center">
-              <Eyebrow className="mb-1">Empty</Eyebrow>
-              <p className="text-sm text-text-muted">No credited entries</p>
-            </section>
-          ) : (
-            <>
-              <CreditSortControl creditSort={creditSort} />
-              {groups.map((group) => (
-                <section key={`${group.media_type}:${group.role}`}>
-                  <h2 className="flex items-center gap-3 mb-3 font-mono text-[11px] text-text-muted">
-                    {groupTitle(group)}
-                    <span className="text-text-faint">{group.entries.length}</span>
-                    <span className="flex-1 border-t border-dotted border-border-strong/60" />
-                  </h2>
-                  {group.entries.length === 0 ? (
-                    <p className="text-sm text-text-faint italic">
-                      Nothing you can see here.
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-                      {creditSort.sorted(group.entries, group.media_type).map((entry) =>
-                        group.role === "seiyuu" ? (
-                          <VoicedPartCard
-                            key={entry.casting_id}
-                            entry={entry}
-                            navPath={group.nav_path}
-                          />
-                        ) : (
-                          <CreditCard
-                            key={entry.system_id}
-                            entry={entry}
-                            mediaType={group.media_type}
-                            navPath={group.nav_path}
-                          />
-                        ),
-                      )}
-                    </div>
-                  )}
-                </section>
-              ))}
-            </>
-          )}
-        </div>
-      </div>
+        {groups.length === 0 ? (
+          <section className="border border-dashed border-border-strong px-4 py-10 text-center">
+            <Eyebrow className="mb-1">Empty</Eyebrow>
+            <p className="text-sm text-text-muted">No credited entries</p>
+          </section>
+        ) : (
+          <>
+            <CreditSortControl creditSort={creditSort} />
+            {groups.map((group) => (
+              <section key={`${group.media_type}:${group.role}`}>
+                <h2 className="flex items-center gap-3 mb-3 font-mono text-[11px] text-text-muted">
+                  {groupTitle(group)}
+                  <span className="text-text-faint">{group.entries.length}</span>
+                  <span className="flex-1 border-t border-dotted border-border-strong/60" />
+                </h2>
+                {group.entries.length === 0 ? (
+                  <p className="text-sm text-text-faint italic">
+                    Nothing you can see here.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                    {creditSort.sorted(group.entries, group.media_type).map((entry) =>
+                      group.role === "seiyuu" ? (
+                        <VoicedPartCard
+                          key={entry.casting_id}
+                          entry={entry}
+                          navPath={group.nav_path}
+                        />
+                      ) : (
+                        <CreditCard
+                          key={entry.system_id}
+                          entry={entry}
+                          mediaType={group.media_type}
+                          navPath={group.nav_path}
+                        />
+                      ),
+                    )}
+                  </div>
+                )}
+              </section>
+            ))}
+          </>
+        )}
+      </EntityColumns>
     </div>
   );
 }

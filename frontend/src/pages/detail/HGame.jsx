@@ -28,6 +28,12 @@ import NamingCard from "../../components/info/NamingCard";
 import SourcesCard from "../../components/info/SourcesCard";
 import { studioValue } from "../../components/info/StudioLinks";
 import MediaLoadingState from "../../components/layout/MediaLoadingState";
+import {
+  DetailBody,
+  DetailColumns,
+  DetailHeading,
+  DetailSide,
+} from "../../components/layout/DetailColumns";
 import DetailContents, { TocSection } from "../../components/layout/DetailContents";
 import PlanPlatformGroupField from "../../components/plan/PlanPlatformGroupField";
 import { usePageTitle } from "../../contexts/PageTitleContext";
@@ -335,53 +341,8 @@ export default function HGame() {
           />
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-          {/* ========== LEFT COLUMN ========== */}
-          <div className="lg:col-span-1 space-y-6">
-            <div className="flex border border-border bg-surface">
-              <div className="relative flex-1 min-w-0">
-                <RatingStamp
-                  rating={hGame.my_rating}
-                  size="md"
-                  tilt
-                  className="absolute top-2 right-2 z-10"
-                />
-                <div className="w-full aspect-[2/3] bg-surface-2 overflow-hidden">
-                  <LazyImage
-                    src={imageUrl}
-                    alt="Cover"
-                    className="w-full h-full object-cover"
-                    style={focusStyle(hGame.cover_image_focus)}
-                    onError={(e) => {
-                      e.target.src = FALLBACK_SVG;
-                    }}
-                  />
-                </div>
-                <ProgressRule value={ach ? ach.pct / 100 : 0} />
-                {ach && (
-                  <div className="flex justify-between px-2 py-1.5 font-mono text-[10px] text-text-faint">
-                    <span>Achievements</span>
-                    <span className="text-text">
-                      {ach.earned} / {ach.total} · {ach.pct}%
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <SourcesCard
-              sources={hGame.sources}
-              coverUrl={imageUrl}
-              mediaType="h-game"
-              igdbLink={hGame.igdb_link}
-              steamLink={hGame.steam_link}
-              dlsiteLinkJp={hGame.dlsite_link_jp}
-              dlsiteLinkTw={hGame.dlsite_link_tw}
-            />
-          </div>
-
-          {/* ========== RIGHT COLUMN ========== */}
-          <div className="lg:col-span-3 space-y-10">
+        <DetailColumns>
+          <DetailHeading>
             {/* No eyebrow above the title: what it repeated is on the Information
                 card, and the breadcrumb names the type. */}
             <header>
@@ -417,7 +378,55 @@ export default function HGame() {
                 </div>
               </div>
             </header>
+          </DetailHeading>
 
+          <DetailSide
+            cover={
+              <div className="flex border border-border bg-surface">
+                <div className="relative flex-1 min-w-0">
+                  <RatingStamp
+                    rating={hGame.my_rating}
+                    size="md"
+                    tilt
+                    className="absolute top-2 right-2 z-10"
+                  />
+                  <div className="w-full aspect-[2/3] bg-surface-2 overflow-hidden">
+                    <LazyImage
+                      src={imageUrl}
+                      alt="Cover"
+                      className="w-full h-full object-cover"
+                      style={focusStyle(hGame.cover_image_focus)}
+                      onError={(e) => {
+                        e.target.src = FALLBACK_SVG;
+                      }}
+                    />
+                  </div>
+                  <ProgressRule value={ach ? ach.pct / 100 : 0} />
+                  {ach && (
+                    <div className="flex flex-wrap justify-between gap-x-2 px-2 py-1.5 font-mono text-[10px] text-text-faint">
+                      <span>Achievements</span>
+                      <span className="text-text">
+                        {ach.earned} / {ach.total} · {ach.pct}%
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            }
+            beside={
+              <SourcesCard
+                sources={hGame.sources}
+                coverUrl={imageUrl}
+                mediaType="h-game"
+                igdbLink={hGame.igdb_link}
+                steamLink={hGame.steam_link}
+                dlsiteLinkJp={hGame.dlsite_link_jp}
+                dlsiteLinkTw={hGame.dlsite_link_tw}
+              />
+            }
+          />
+
+          <DetailBody>
             {/* Where this entry sits in the orders the viewer follows. */}
             <TocSection id="orders" label="Orders">
               <FollowedOrderPanel entryId={hGame.system_id} />
@@ -581,8 +590,8 @@ export default function HGame() {
               // Rendered in the Progress slip at the top instead.
               hideGroups={["todo"]}
             />
-          </div>
-        </div>
+          </DetailBody>
+        </DetailColumns>
       </DetailContents>
     </NotesProvider>
   );

@@ -11,6 +11,13 @@ import { getDisplayName } from "../../utils/media";
 import { getSeriesCover } from "../../lib/covers";
 import { HubLoading, HubError } from "../../components/hub/HubStates";
 import {
+  DetailBody,
+  DetailColumns,
+  DetailHeading,
+  DetailSide,
+} from "../../components/layout/DetailColumns";
+import { useWideScreen } from "../../hooks/useWideScreen";
+import {
   HubShell,
   SELECT_CLS,
   Crumbs,
@@ -61,6 +68,7 @@ async function asList(res) {
 }
 
 export default function SeriesPage() {
+  const wide = useWideScreen();
   const { publicId } = useParams();
   const auth = useAuth();
   const { isAdmin, has } = auth;
@@ -505,6 +513,74 @@ export default function SeriesPage() {
     `${totalEntries} ${totalEntries === 1 ? "entry" : "entries"}`,
   ].join("  ·  ");
 
+  // The rating, expectation and redo marks are each the viewer's own
+  // (self.list). Beside the cover on a narrow screen, under the header on a
+  // wide one.
+  const personalStatus = (ownData || isAdmin) && (
+    <Slip title="Personal Status">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {ownData && (
+          <>
+            <Field label="Overall rating">
+              <select
+                value={rating}
+                onChange={(e) => {
+                  setRating(e.target.value);
+                  saveMyRating(
+                    { my_rating: e.target.value || null },
+                    "Rating saved",
+                  );
+                }}
+                className={`${SELECT_CLS} w-full`}
+              >
+                <option value="">Not rated</option>
+                {["S", "A+", "A", "B", "C", "D", "E", "F"].map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Expectation">
+              <select
+                value={expectation}
+                onChange={(e) => {
+                  setExpectation(e.target.value);
+                  saveMyRating(
+                    { expectation: e.target.value || null },
+                    "Expectation saved",
+                  );
+                }}
+                className={`${SELECT_CLS} w-full`}
+              >
+                <option value="">None</option>
+                {["Highest", "High", "Medium", "Low"].map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </>
+        )}
+        {ownData && seriesApplicableRewatchTypes.length > 0 && (
+          <Field
+            label={kindLabel("rewatch", seriesApplicableRewatchTypes)}
+            className="lg:col-span-2"
+          >
+            <PlanKindToggles
+              kind="rewatch"
+              scope="series"
+              mediaTypes={seriesMediaTypes}
+              marked={rewatchMarked}
+              onToggle={handleRewatchToggle}
+            />
+          </Field>
+        )}
+      </div>
+    </Slip>
+  );
+
   return (
     <HubShell>
       <Crumbs
@@ -525,18 +601,8 @@ export default function SeriesPage() {
       {isAdmin && <AdminStrip editId={system_id} />}
 
       {/* Hero: the cover, then the identity block */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        <div className="lg:col-span-1">
-          <HeroCover
-            cover={cover}
-            rating={ownData ? series.my_rating : null}
-            done={completedCount}
-            total={totalEntries}
-            pct={completionPct}
-          />
-        </div>
-
-        <div className="lg:col-span-3 space-y-6">
+      <DetailColumns tight>
+        <DetailHeading>
           <header>
             <div className="font-mono text-[11px] text-text-muted mb-3">
               {eyebrow}
@@ -599,75 +665,23 @@ export default function SeriesPage() {
               </div>
             )}
           </header>
+        </DetailHeading>
 
-          {/* The rating, expectation and redo marks are each the viewer's
-              own (self.list). */}
-          {(ownData || isAdmin) && (
-            <Slip title="Personal Status">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {ownData && (
-                  <>
-                    <Field label="Overall rating">
-                      <select
-                        value={rating}
-                        onChange={(e) => {
-                          setRating(e.target.value);
-                          saveMyRating(
-                            { my_rating: e.target.value || null },
-                            "Rating saved",
-                          );
-                        }}
-                        className={`${SELECT_CLS} w-full`}
-                      >
-                        <option value="">Not rated</option>
-                        {["S", "A+", "A", "B", "C", "D", "E", "F"].map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                    <Field label="Expectation">
-                      <select
-                        value={expectation}
-                        onChange={(e) => {
-                          setExpectation(e.target.value);
-                          saveMyRating(
-                            { expectation: e.target.value || null },
-                            "Expectation saved",
-                          );
-                        }}
-                        className={`${SELECT_CLS} w-full`}
-                      >
-                        <option value="">None</option>
-                        {["Highest", "High", "Medium", "Low"].map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  </>
-                )}
-                {ownData && seriesApplicableRewatchTypes.length > 0 && (
-                  <Field
-                    label={kindLabel("rewatch", seriesApplicableRewatchTypes)}
-                    className="sm:col-span-2"
-                  >
-                    <PlanKindToggles
-                      kind="rewatch"
-                      scope="series"
-                      mediaTypes={seriesMediaTypes}
-                      marked={rewatchMarked}
-                      onToggle={handleRewatchToggle}
-                    />
-                  </Field>
-                )}
-              </div>
-            </Slip>
-          )}
-        </div>
-      </div>
+        <DetailSide
+          cover={
+            <HeroCover
+              cover={cover}
+              rating={ownData ? series.my_rating : null}
+              done={completedCount}
+              total={totalEntries}
+              pct={completionPct}
+            />
+          }
+          beside={wide ? null : personalStatus}
+        />
+
+        <DetailBody tight>{wide && personalStatus}</DetailBody>
+      </DetailColumns>
 
       {/* Series related to this one, each with this side's remark. Whole
           series, not the entry-to-entry relations the Relations tab draws -

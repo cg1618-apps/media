@@ -28,6 +28,12 @@ import BookNotes from "./BookNotes";
 import BookUnitsEditor from "../../components/forms/BookUnitsEditor";
 import { UnitCoverThumb, UnitReleaseDates } from "../../components/info/BookUnitParts";
 import MediaLoadingState from "../../components/layout/MediaLoadingState";
+import {
+  DetailBody,
+  DetailColumns,
+  DetailHeading,
+  DetailSide,
+} from "../../components/layout/DetailColumns";
 import DetailContents, { TocSection } from "../../components/layout/DetailContents";
 import { usePageTitle } from "../../contexts/PageTitleContext";
 import { effectiveProgressDisplay } from "../../lib/bookUnits";
@@ -443,56 +449,8 @@ export default function Book() {
       )}
 
       {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        {/* ========== LEFT COLUMN ========== */}
-        <div className="lg:col-span-1 space-y-6">
-          {/* Poster: the cover and the rating stamp */}
-          <div className="flex border border-border bg-surface">
-            <div className="relative flex-1 min-w-0">
-              <RatingStamp
-                rating={book.my_rating}
-                size="md"
-                tilt
-                className="absolute top-2 right-2 z-10"
-              />
-              <div className="w-full aspect-[2/3] bg-surface-2 overflow-hidden">
-                <LazyImage
-                  src={imageUrl}
-                  alt="Cover"
-                  className="w-full h-full object-cover"
-                  style={focusStyle(book.cover_image_focus)}
-                  onError={(e) => {
-                    e.target.src = FALLBACK_SVG;
-                  }}
-                />
-              </div>
-              {/* Progress rule along the bottom edge of the cover */}
-              <ProgressRule value={progress} />
-              <div className="flex justify-between px-2 py-1.5 font-mono text-[10px] text-text-faint">
-                <span>{progressLabel}</span>
-                <span className="text-text">
-                  {progressFin} / {progressTotal ?? "?"}
-                  {progressPct != null ? ` · ${progressPct}%` : ""}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Sources */}
-          <SourcesCard
-            sources={book.sources}
-            coverUrl={imageUrl}
-            mediaType="book"
-            malLink={book.mal_link}
-            openLibraryLink={book.openlibrary_link}
-            serializationPlatform={book.serialization_platform}
-          />
-
-          <RelationsSection mediaType="book" entryId={book.system_id} />
-        </div>
-
-        {/* ========== RIGHT COLUMN ========== */}
-        <div className="lg:col-span-3 space-y-10">
+      <DetailColumns>
+        <DetailHeading>
           {/* Header */}
           {/* No eyebrow above the title: what it repeated is on the Information
               card, and the breadcrumb names the type. */}
@@ -544,7 +502,56 @@ export default function Book() {
               anilistPopularityRank={book.anilist_popularity_rank}
             />
           </header>
+        </DetailHeading>
 
+        <DetailSide
+          cover={
+            <div className="flex border border-border bg-surface">
+              <div className="relative flex-1 min-w-0">
+                <RatingStamp
+                  rating={book.my_rating}
+                  size="md"
+                  tilt
+                  className="absolute top-2 right-2 z-10"
+                />
+                <div className="w-full aspect-[2/3] bg-surface-2 overflow-hidden">
+                  <LazyImage
+                    src={imageUrl}
+                    alt="Cover"
+                    className="w-full h-full object-cover"
+                    style={focusStyle(book.cover_image_focus)}
+                    onError={(e) => {
+                      e.target.src = FALLBACK_SVG;
+                    }}
+                  />
+                </div>
+                {/* Progress rule along the bottom edge of the cover */}
+                <ProgressRule value={progress} />
+                <div className="flex flex-wrap justify-between gap-x-2 px-2 py-1.5 font-mono text-[10px] text-text-faint">
+                  <span>{progressLabel}</span>
+                  <span className="text-text">
+                    {progressFin} / {progressTotal ?? "?"}
+                    {progressPct != null ? ` · ${progressPct}%` : ""}
+                  </span>
+                </div>
+              </div>
+            </div>
+          }
+          beside={
+            <SourcesCard
+              sources={book.sources}
+              coverUrl={imageUrl}
+              mediaType="book"
+              malLink={book.mal_link}
+              openLibraryLink={book.openlibrary_link}
+              serializationPlatform={book.serialization_platform}
+            />
+          }
+        >
+          <RelationsSection mediaType="book" entryId={book.system_id} />
+        </DetailSide>
+
+        <DetailBody>
           {/* Where this entry sits in the orders the viewer follows. */}
           <TocSection id="orders" label="Orders">
             <FollowedOrderPanel entryId={book.system_id} />
@@ -678,8 +685,8 @@ export default function Book() {
             series={series}
             franchise={franchise}
           />
-        </div>
-      </div>
+        </DetailBody>
+      </DetailColumns>
     </DetailContents>
   );
 }

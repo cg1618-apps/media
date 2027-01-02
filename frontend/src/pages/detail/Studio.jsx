@@ -25,8 +25,8 @@ import { endpoints } from "../../api/endpoints";
 import { getCoverUrl, FALLBACK_SVG, focusStyle } from "../../lib/covers";
 import NotesTemplate from "../notes/NotesTemplate";
 import { contentRatingLabel } from "../../config/fieldOptions";
-import InfoCard from "../../components/info/InfoCard";
 import CompanyCredits from "../../components/info/CompanyCredits";
+import EntityColumns from "../../components/info/EntityColumns";
 import EntityHeading, { creditedEntries } from "../../components/info/EntityHeading";
 import EntityLinksCard, { ENTITY_LINKS } from "../../components/info/EntityLinksCard";
 import NamingCard from "../../components/info/NamingCard";
@@ -163,9 +163,11 @@ export default function Studio() {
         />
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        {/* ========== LEFT COLUMN: the profile ========== */}
-        <div className="lg:col-span-1 space-y-6">
+      <EntityColumns
+        heading={
+          <EntityHeading kind="Studio" count={creditedEntries(creditTotal)} name={name} />
+        }
+        cover={
           <div className="flex border border-border bg-surface">
             <div
               className="relative flex-1 min-w-0 bg-surface-2 overflow-hidden"
@@ -187,45 +189,39 @@ export default function Studio() {
               )}
             </div>
           </div>
-
-          {canRate && (
+        }
+        rating={
+          canRate && (
             <RatingSelect
               rating={studio.my_rating}
               onChange={(v) => saveMyRating({ my_rating: v }, "Rating saved")}
             />
-          )}
+          )
+        }
+        links={
+          <>
+            <EntityLinksCard item={studio} links={ENTITY_LINKS.studio} />
 
-          <EntityLinksCard item={studio} links={ENTITY_LINKS.studio} />
+            <RelatedRecords type="studio" recordId={studio.system_id} isAdmin={isAdmin} />
+          </>
+        }
+        naming={<NamingCard type="studio" item={studio} />}
+        profileRows={[
+          [
+            { label: "Countries", value: formatCountries(studio.countries) },
+            { label: "Active", value: span },
+            { label: "Content rating", value: contentRatingLabel(studio.content_rating) },
+          ],
+        ]}
+      >
+        {/* The remark list, resources and personal notes
+            (app/utils/note_sections.py). */}
+        <NotesTemplate ownerType="studio" ownerId={studio.system_id} />
 
-          <RelatedRecords type="studio" recordId={studio.system_id} isAdmin={isAdmin} />
+        <AffiliatedPeople studioId={studio.system_id} />
 
-          <NamingCard type="studio" item={studio} />
-        </div>
-
-        {/* ========== RIGHT COLUMN: facts, then the credits ========== */}
-        <div className="lg:col-span-3 space-y-6">
-          <EntityHeading kind="Studio" count={creditedEntries(creditTotal)} name={name} />
-
-          <InfoCard
-            title="Profile"
-            fields={[
-              [
-                { label: "Countries", value: formatCountries(studio.countries) },
-                { label: "Active", value: span },
-                { label: "Content rating", value: contentRatingLabel(studio.content_rating) },
-              ],
-            ]}
-          />
-
-          {/* The remark list, resources and personal notes
-              (app/utils/note_sections.py). */}
-          <NotesTemplate ownerType="studio" ownerId={studio.system_id} />
-
-          <AffiliatedPeople studioId={studio.system_id} />
-
-          <CompanyCredits groups={groups} />
-        </div>
-      </div>
+        <CompanyCredits groups={groups} />
+      </EntityColumns>
     </div>
   );
 }

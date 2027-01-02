@@ -11,6 +11,10 @@
 // line. While the reader is inside a sub-row, its main row is the current
 // chip. The current chip is kept in view by moving the row's own scroll,
 // never the page's.
+//
+// `startsSecondRow(id)` breaks the line in two below lg: the first main row it
+// accepts opens the second line, and each line scrolls on its own. From lg up
+// the two run on as one line.
 import { useEffect, useRef } from "react";
 
 import { navOffset, scrollToAnchor } from "../../hooks/useScrollSpy";
@@ -46,6 +50,7 @@ export default function ContentsBar({
   offsetFor = navOffset,
   sticky = false,
   className = "",
+  startsSecondRow,
 }) {
   const listRef = useRef(null);
   const current = activeMainRow(items, activeId);
@@ -54,38 +59,57 @@ export default function ContentsBar({
     const list = listRef.current;
     if (!list || !current) return;
     const chip = list.querySelector('[aria-current="location"]');
-    if (chip) keepChipInView(list, chip);
+    if (!chip) return;
+    // Whichever of the two scrolls: the chip's own line, or the whole bar.
+    for (const scroller of new Set([chip.parentElement, list])) keepChipInView(scroller, chip);
   }, [current]);
 
   const rows = items.filter(({ level = 1 }) => level === 1);
   if (!rows.length) return null;
+  const breakAt = startsSecondRow ? rows.findIndex(({ id }) => startsSecondRow(id)) : -1;
+  const lines = breakAt > 0 ? [rows.slice(0, breakAt), rows.slice(breakAt)] : null;
+
+  const chip = ({ id, label }) => {
+    const isActive = current === id;
+    return (
+      <button
+        key={id}
+        type="button"
+        onClick={() => scrollToAnchor(id, offsetFor)}
+        aria-current={isActive ? "location" : undefined}
+        className={`shrink-0 whitespace-nowrap px-2.5 py-1 border font-mono text-[11px] transition-colors ${
+          isActive
+            ? "border-brand text-brand"
+            : "border-border text-text-faint hover:text-text hover:border-border-strong"
+        }`}
+      >
+        {label}
+      </button>
+    );
+  };
+
   return (
     <nav
       ref={listRef}
       aria-label="Sections"
       data-contents-bar
       className={`xl:hidden flex gap-1.5 overflow-x-auto overscroll-x-contain bg-canvas py-2 border-b border-border ${
+        lines ? "flex-col lg:flex-row " : ""
+      }${
         sticky ? "sticky top-[var(--nav-h)] z-30" : ""
       } ${className}`.trim()}
     >
-      {rows.map(({ id, label }) => {
-        const isActive = current === id;
-        return (
-          <button
-            key={id}
-            type="button"
-            onClick={() => scrollToAnchor(id, offsetFor)}
-            aria-current={isActive ? "location" : undefined}
-            className={`shrink-0 whitespace-nowrap px-2.5 py-1 border font-mono text-[11px] transition-colors ${
-              isActive
-                ? "border-brand text-brand"
-                : "border-border text-text-faint hover:text-text hover:border-border-strong"
-            }`}
-          >
-            {label}
-          </button>
-        );
-      })}
+      {lines
+        ? lines.map((line) => (
+            <div
+              key={line[0].id}
+              data-contents-line
+              className="flex gap-1.5 overflow-x-auto overscroll-x-contain lg:contents"
+            >
+              {line.map(chip)}
+            </div>
+          ))
+        : rows.map(chip)}
     </nav>
   );
 }

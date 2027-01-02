@@ -1,6 +1,6 @@
 # Hubs and orders
 
-Last verified: 2026-12-16
+Last verified: 2027-01-02
 
 ## Hubs — `/franchise/:id`, `/series/:id`, `/collection/:id`
 
@@ -57,6 +57,10 @@ entries, a collection's every franchise, series and entry in it. No row when
 it carries none.
 
 ### Personal Status
+
+Under the header on a wide screen. Below `lg` it sits to the right of the small
+cover, Expectation under Overall rating, and the header is above both
+([Detail page columns](../design-system.md#detail-page-columns)).
 
 For a holder of `self.list`, the viewer's own:
 

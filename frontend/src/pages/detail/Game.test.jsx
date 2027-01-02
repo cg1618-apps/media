@@ -389,7 +389,12 @@ describe("Game detail page — Replace", () => {
     expect(production.getByText("1.12")).toBeInTheDocument();
 
     expect(production.getByText("USD 59.99")).toBeInTheDocument();
-    expect(info.getByText("96 / 100")).toBeInTheDocument();
+    // Metacritic is a score in the header, not a fact on the card.
+    expect(info.queryByText(/Metacritic/)).toBeNull();
+    const header = screen.getByRole("heading", { level: 1 }).closest("header");
+    expect(within(header).getByText("Metacritic")).toBeInTheDocument();
+    expect(within(header).getByText("96 / 100")).toBeInTheDocument();
+    expect(within(header).getByText("Metacritic User")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Reception" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Prices" })).toBeNull();
 
@@ -420,9 +425,9 @@ describe("Game detail page — Replace", () => {
     expect(library.queryByText("Steam Progress Sync")).toBeNull();
   });
 
-  // The three HowLongToBeat figures, in hours, above the Metacritic scores.
+  // The three HowLongToBeat figures, in hours.
   // Only the ones recorded get a field; with none recorded the row is left out.
-  it("shows the recorded time-to-beat figures on Information, above Metacritic", async () => {
+  it("shows the recorded time-to-beat figures on Information", async () => {
     mockFetch({
       isAdmin: false,
       game: { ...GAME, hltb_main: 45, hltb_main_extra: 72.5, hltb_completionist: null },
@@ -436,9 +441,6 @@ describe("Game detail page — Replace", () => {
     expect(info.getByText("Time to Beat (Main + Extra)")).toBeInTheDocument();
     expect(info.getByText("72.5 h")).toBeInTheDocument();
     expect(info.queryByText("Time to Beat (Completionist)")).toBeNull();
-    expect(section.textContent.indexOf("Time to Beat")).toBeLessThan(
-      section.textContent.indexOf("Metacritic"),
-    );
   });
 
   it("leaves the time-to-beat row out when no figure is recorded", async () => {

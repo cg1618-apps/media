@@ -30,7 +30,7 @@ export default function SizeGroupControls({
         const derivedLabel =
           groups.find((g) => g.key === derivedKey)?.label ?? "none";
         return (
-          <div key={mediaType} className="flex items-center gap-3">
+          <div key={mediaType} className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <label className="flex items-center gap-2 w-40 cursor-pointer">
               <input
                 type="checkbox"
@@ -52,7 +52,7 @@ export default function SizeGroupControls({
             )}
             {groups.length > 0 && onOverride && (
               <select
-                className="bg-surface border border-border-strong px-2 py-1 text-sm text-text focus:outline-none focus:ring-2 focus:ring-brand"
+                className="max-w-full bg-surface border border-border-strong px-2 py-1 text-sm text-text focus:outline-none focus:ring-2 focus:ring-brand"
                 value={manual?.[mediaType] ?? ""}
                 onChange={(e) => onOverride(mediaType, e.target.value || null)}
               >

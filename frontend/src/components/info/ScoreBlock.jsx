@@ -1,8 +1,10 @@
 // Frontend: info component file for ScoreBlock.
 //
 // A row of figures, not a row of coloured chips: each score is a large
-// display numeral under a mono label, separated by hairlines.
-function Figure({ label, value }) {
+// display numeral under a mono label, separated by hairlines. A page whose
+// scores are not MAL's and AniList's (a game) sets its own Figures in a
+// FigureRow.
+export function Figure({ label, value }) {
   const empty = value == null || value === "";
   return (
     <div className="pr-6 mr-6 border-r border-border last:border-r-0 last:mr-0 last:pr-0">
@@ -20,6 +22,10 @@ function Figure({ label, value }) {
   );
 }
 
+export function FigureRow({ children }) {
+  return <div className="flex flex-wrap items-end gap-y-4">{children}</div>;
+}
+
 export default function ScoreBlock({
   malScore,
   malRank,
@@ -28,7 +34,7 @@ export default function ScoreBlock({
   anilistPopularityRank,
 }) {
   return (
-    <div className="flex flex-wrap items-end gap-y-4">
+    <FigureRow>
       <Figure label="MAL score" value={malScore} />
       <Figure label="MAL rank" value={malRank ? `#${malRank}` : null} />
       <Figure label="AniList score" value={anilistScore} />
@@ -37,6 +43,6 @@ export default function ScoreBlock({
         label="AniList popularity"
         value={anilistPopularityRank ? `#${anilistPopularityRank}` : null}
       />
-    </div>
+    </FigureRow>
   );
 }
