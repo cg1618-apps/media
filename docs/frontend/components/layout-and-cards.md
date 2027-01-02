@@ -1,6 +1,6 @@
 # Components: layout, cards and trackers
 
-Last verified: 2027-01-01
+Last verified: 2027-01-02
 
 ## `components/layout`
 
@@ -14,6 +14,7 @@ Last verified: 2027-01-01
 | `Toast`, `MediaLoadingState` | The toast, and a page's loading state |
 | `AdminTabBar` | The Add / Modify / Delete / Form Defaults tab bar |
 | `AdminActions` | Every detail page's admin strip: a `start` group at the left end and an optional `end` group at the right, which wraps to its own line on a narrow screen and stays right-aligned. No caption; `className` sets its outer spacing ([Detail pages](../pages/entry-detail.md#detail-pages--typepublicid)) |
+| `DetailColumns`, `DetailHeading`, `DetailSide`, `DetailBody` | The columns of every detail page, wide and narrow ([Detail page columns](../design-system.md#detail-page-columns)) |
 | `FittedName`, `TierBadge` | A name sized to fit its space; a group's tier badge |
 | `TableOfContents`, `ContentsBar`, `DetailContents` | The in-page contents ([In-page table of contents](table-of-contents.md#in-page-table-of-contents)) |
 

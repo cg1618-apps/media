@@ -31,6 +31,7 @@ import CastingCard from "../../components/info/CastingCard";
 import IdentityCard from "../../components/info/IdentityCard";
 import NotesTemplate from "../notes/NotesTemplate";
 import InfoCard from "../../components/info/InfoCard";
+import EntityColumns from "../../components/info/EntityColumns";
 import EntityHeading, { appearances } from "../../components/info/EntityHeading";
 import EntityLinksCard, { ENTITY_LINKS } from "../../components/info/EntityLinksCard";
 import NamingCard from "../../components/info/NamingCard";
@@ -182,9 +183,11 @@ export default function Identity() {
         <AdminToolbar ownerType="identity" systemId={identity.system_id} />
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        {/* ========== LEFT COLUMN: the profile ========== */}
-        <div className="lg:col-span-1 space-y-6">
+      <EntityColumns
+        heading={
+          <EntityHeading kind="Identity" count={appearances(castingTotal)} name={name} />
+        }
+        cover={
           <div className="flex border border-border bg-surface">
             <div
               className="relative flex-1 min-w-0 bg-surface-2 overflow-hidden"
@@ -206,98 +209,86 @@ export default function Identity() {
               )}
             </div>
           </div>
-
-          {canRate && (
+        }
+        rating={
+          canRate && (
             <RatingSelect
               rating={identity.my_rating}
               onChange={(v) => saveMyRating({ my_rating: v }, "Rating saved")}
             />
-          )}
+          )
+        }
+        // The character's links: an identity is the same character.
+        links={<EntityLinksCard item={character} links={ENTITY_LINKS.character} />}
+        naming={<NamingCard type="identity" item={identity} />}
+        profileRows={[
+          [
+            { label: "Role", value: character?.role },
+            // display_gender falls back to the character's when the
+            // identity sets none.
+            { label: "Gender", value: identity.display_gender },
+          ],
+        ]}
+        tagRows={[
+          { label: "Appearance", value: tagChips(character?.appearance) },
+          { label: "Trait", value: tagChips(character?.trait) },
+        ]}
+        profileNote={`Role, tags and links are ${characterName}'s.`}
+      >
+        {firsts.length > 0 && <InfoCard title="First Appearances" fields={firsts} />}
 
-          {/* The character's links: an identity is the same character. */}
-          <EntityLinksCard item={character} links={ENTITY_LINKS.character} />
+        {/* The identity's own remark list, resources and personal notes. */}
+        <NotesTemplate ownerType="identity" ownerId={identity.system_id} />
 
-          <NamingCard type="identity" item={identity} />
-        </div>
-
-        {/* ========== RIGHT COLUMN: facts, then the castings ========== */}
-        <div className="lg:col-span-3 space-y-6">
-          <EntityHeading kind="Identity" count={appearances(castingTotal)} name={name} />
-
-          <div className="space-y-1.5">
-            <InfoCard
-              title="Profile"
-              fields={[
-                [
-                  { label: "Role", value: character?.role },
-                  // display_gender falls back to the character's when the
-                  // identity sets none.
-                  { label: "Gender", value: identity.display_gender },
-                ],
-                { label: "Appearance", value: tagChips(character?.appearance) },
-                { label: "Trait", value: tagChips(character?.trait) },
-              ]}
-            />
-            <p className="text-[10px] text-text-faint">
-              Role, tags and links are {characterName}&apos;s.
-            </p>
+        <section>
+          <h2 className="flex items-center gap-3 mb-3 font-mono text-[11px] text-text-muted">
+            Character
+            <span className="text-text-faint">{1 + otherIdentities.length}</span>
+            <span className="flex-1 border-t border-dotted border-border-strong/60" />
+          </h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+            <IdentityCard identity={characterCard} to={characterPath} label="Character" />
+            {otherIdentities.map((other) => (
+              <IdentityCard key={other.system_id} identity={other} label="Identity" />
+            ))}
           </div>
+        </section>
 
-          {firsts.length > 0 && <InfoCard title="First Appearances" fields={firsts} />}
-
-          {/* The identity's own remark list, resources and personal notes. */}
-          <NotesTemplate ownerType="identity" ownerId={identity.system_id} />
-
-          <section>
-            <h2 className="flex items-center gap-3 mb-3 font-mono text-[11px] text-text-muted">
-              Character
-              <span className="text-text-faint">{1 + otherIdentities.length}</span>
-              <span className="flex-1 border-t border-dotted border-border-strong/60" />
-            </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-              <IdentityCard identity={characterCard} to={characterPath} label="Character" />
-              {otherIdentities.map((other) => (
-                <IdentityCard key={other.system_id} identity={other} label="Identity" />
-              ))}
-            </div>
+        {groups.length === 0 ? (
+          <section className="border border-dashed border-border-strong px-4 py-10 text-center">
+            <Eyebrow className="mb-1">Empty</Eyebrow>
+            <p className="text-sm text-text-muted">No appearances</p>
           </section>
-
-          {groups.length === 0 ? (
-            <section className="border border-dashed border-border-strong px-4 py-10 text-center">
-              <Eyebrow className="mb-1">Empty</Eyebrow>
-              <p className="text-sm text-text-muted">No appearances</p>
+        ) : (
+          groups.map((group) => (
+            <section key={group.media_type}>
+              <h2 className="flex items-center gap-3 mb-3 font-mono text-[11px] text-text-muted">
+                {mediaTypeLabel(group.media_type)}
+                <span className="text-text-faint">{group.entries.length}</span>
+                <span className="flex-1 border-t border-dotted border-border-strong/60" />
+              </h2>
+              {group.entries.length === 0 ? (
+                <p className="text-sm text-text-faint italic">
+                  Nothing you can see here.
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                  {group.entries.map((entry) => (
+                    // Every row here is this identity, so the card's
+                    // "as <identity>" line would only repeat the headline.
+                    <CastingCard
+                      key={entry.casting_id ?? entry.system_id}
+                      entry={entry}
+                      navPath={group.nav_path}
+                      hideIdentity
+                    />
+                  ))}
+                </div>
+              )}
             </section>
-          ) : (
-            groups.map((group) => (
-              <section key={group.media_type}>
-                <h2 className="flex items-center gap-3 mb-3 font-mono text-[11px] text-text-muted">
-                  {mediaTypeLabel(group.media_type)}
-                  <span className="text-text-faint">{group.entries.length}</span>
-                  <span className="flex-1 border-t border-dotted border-border-strong/60" />
-                </h2>
-                {group.entries.length === 0 ? (
-                  <p className="text-sm text-text-faint italic">
-                    Nothing you can see here.
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-                    {group.entries.map((entry) => (
-                      // Every row here is this identity, so the card's
-                      // "as <identity>" line would only repeat the headline.
-                      <CastingCard
-                        key={entry.casting_id ?? entry.system_id}
-                        entry={entry}
-                        navPath={group.nav_path}
-                        hideIdentity
-                      />
-                    ))}
-                  </div>
-                )}
-              </section>
-            ))
-          )}
-        </div>
-      </div>
+          ))
+        )}
+      </EntityColumns>
     </div>
   );
 }

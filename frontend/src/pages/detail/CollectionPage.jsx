@@ -42,6 +42,13 @@ import {
 } from "../../components/hub/HubChrome";
 import { HubLoading, HubError } from "../../components/hub/HubStates";
 import {
+  DetailBody,
+  DetailColumns,
+  DetailHeading,
+  DetailSide,
+} from "../../components/layout/DetailColumns";
+import { useWideScreen } from "../../hooks/useWideScreen";
+import {
   Eyebrow,
   Slip,
 } from "../../components/ui/primitives";
@@ -57,6 +64,7 @@ import { useViewScope } from "../../hooks/useViewScope";
 import { useMyRatingSaver } from "../../api/mutations/useMyRatingMutations";
 
 export default function CollectionPage() {
+  const wide = useWideScreen();
   const { publicId } = useParams();
   const { isAdmin } = useAuth();
   // The rating and expectation are the viewer's own, drawn and edited by a
@@ -220,6 +228,52 @@ export default function CollectionPage() {
     (f) => f.value && f.value !== name,
   );
 
+  // Beside the cover on a narrow screen, under the header on a wide one.
+  const personalStatus = ownData && (
+    <Slip title="Personal Status">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Field label="Overall rating">
+          <select
+            value={collection.my_rating || ""}
+            onChange={(e) =>
+              saveMyRating(
+                { my_rating: e.target.value || null },
+                "Rating saved",
+              )
+            }
+            className={`${SELECT_CLS} w-full`}
+          >
+            <option value="">Not rated</option>
+            {MY_RATINGS.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Expectation">
+          <select
+            value={collection.collection_expectation || ""}
+            onChange={(e) =>
+              saveMyRating(
+                { expectation: e.target.value || null },
+                "Expectation saved",
+              )
+            }
+            className={`${SELECT_CLS} w-full`}
+          >
+            <option value="">None</option>
+            {FRANCHISE_EXPECTATIONS.map((x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+    </Slip>
+  );
+
   return (
     <HubShell>
       <Crumbs
@@ -240,15 +294,8 @@ export default function CollectionPage() {
       {isAdmin && <AdminStrip editId={collection.system_id} />}
 
       {/* Hero: the cover, then the identity block */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        <div className="lg:col-span-1">
-          <HeroCover
-            cover={cover}
-            rating={ownData ? collection.my_rating : null}
-          />
-        </div>
-
-        <div className="lg:col-span-3 space-y-6">
+      <DetailColumns tight>
+        <DetailHeading>
           <header>
             <div className="font-mono text-[11px] text-text-muted mb-3">
               Collection
@@ -279,53 +326,20 @@ export default function CollectionPage() {
               className="mt-4"
             />
           </header>
+        </DetailHeading>
 
-          {ownData && (
-            <Slip title="Personal Status">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Field label="Overall rating">
-                  <select
-                    value={collection.my_rating || ""}
-                    onChange={(e) =>
-                      saveMyRating(
-                        { my_rating: e.target.value || null },
-                        "Rating saved",
-                      )
-                    }
-                    className={`${SELECT_CLS} w-full`}
-                  >
-                    <option value="">Not rated</option>
-                    {MY_RATINGS.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Expectation">
-                  <select
-                    value={collection.collection_expectation || ""}
-                    onChange={(e) =>
-                      saveMyRating(
-                        { expectation: e.target.value || null },
-                        "Expectation saved",
-                      )
-                    }
-                    className={`${SELECT_CLS} w-full`}
-                  >
-                    <option value="">None</option>
-                    {FRANCHISE_EXPECTATIONS.map((x) => (
-                      <option key={x} value={x}>
-                        {x}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              </div>
-            </Slip>
-          )}
-        </div>
-      </div>
+        <DetailSide
+          cover={
+            <HeroCover
+              cover={cover}
+              rating={ownData ? collection.my_rating : null}
+            />
+          }
+          beside={wide ? null : personalStatus}
+        />
+
+        <DetailBody tight>{wide && personalStatus}</DetailBody>
+      </DetailColumns>
 
       {/*
         Same two-group bar as the other two hubs. The contents group is

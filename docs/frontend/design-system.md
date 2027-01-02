@@ -1,6 +1,6 @@
 # Design system — "the archive"
 
-Last verified: 2026-12-10
+Last verified: 2027-01-02
 
 The UI is styled as a physical media archive: paper, ink, index slips,
 spine labels and a rating stamp. The code lives in
@@ -220,6 +220,23 @@ where the page container widens so the cover column is not squeezed; below `xl` 
 line of chips at the top of the page (`ContentsBar`) stands in for it. Both mark the
 current row in `brand`. How they scroll, pin and choose their rows is in
 [In-page table of contents](components/table-of-contents.md).
+
+### Detail page columns
+
+`components/layout/DetailColumns.jsx` lays out every detail page. Below `lg`
+(1024px: a phone, or a narrow window on a PC) the two columns become one:
+
+```
+<Title, subtitle, lineage, scores>
+┌───────┐  the card beside the cover
+│ cover │  media: Sources · group: Personal Status
+└───────┘  entity: My rating, Naming, Profile
+the rest of the left column (Related Entries; an entity's Links)
+the right column
+```
+
+The cover is two fifths of the width on a phone and 13rem from `sm`. The side
+card may run longer than the cover.
 
 No media detail page draws an eyebrow line above the title: the type,
 status and dates such a line would repeat are on the Information card, and

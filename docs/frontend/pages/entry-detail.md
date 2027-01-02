@@ -1,6 +1,6 @@
 # Detail pages — `/{type}/:publicId`
 
-Last verified: 2026-12-16
+Last verified: 2027-01-02
 
 Behaviour: [P4](../../business-logic/P4-reading-pages/entries-and-groups.md#media-entry-page).
 
@@ -111,6 +111,10 @@ the JP and TW rows, and the release dialog asks for that one date. Movie's
 
 ## Left column
 
+Below `lg` the page is one column: the header and scores first, then a small
+cover with Sources to its right, then Related Entries
+([Detail page columns](../design-system.md#detail-page-columns)).
+
 - The poster card: my_rating badge, cover, and a hover progress overlay
   (percent or "{n} ep").
 - **Sources** (`SourcesCard`, [info.md](../components/info.md)): where to
@@ -135,7 +139,8 @@ In order:
    MAL rank, AniList score, AniList rank, AniList popularity), every figure
    labelled with the source it came from, since AniList's score is an integer
    on its own 0–100 scale and MAL's is 0–10. Movie, TV and Cartoon have an
-   inline IMDb block; the other types none.
+   inline IMDb block, and Game its two Metacritic figures; the other types
+   none.
 3. **Following order** (`FollowedOrderPanel`), on all twelve types: the
    viewer's followed orders that step through this entry and what is next in
    each. Nothing when none does, or without `self.list`. See

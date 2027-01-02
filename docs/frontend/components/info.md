@@ -1,6 +1,6 @@
 # Components: info slips
 
-Last verified: 2026-12-29
+Last verified: 2027-01-02
 
 `src/components/info`. The entity pages' slips are in
 [Entity components: display](entity-display.md), the cast slip and its cards in
@@ -11,7 +11,8 @@ Last verified: 2026-12-29
 | `InfoCard` (and `InfoRow`) | A slip of label/value fields on one column grid |
 | `NamingCard` | The names a record holds - see [NamingCard](#namingcard) |
 | `GenresCard` | Genre (Main), Genre (Sub) and Label ([GenresCard](entity-display.md)) |
-| `ScoreBlock` | The display figures (scores, ranks) on hairlines |
+| `ScoreBlock` (and `Figure`, `FigureRow`) | The display figures (scores, ranks) on hairlines; the game page sets its Metacritic figures in a `FigureRow` |
+| `EntityColumns` | An entity page's columns and its Profile card, wide and narrow ([Entity pages](../pages/entity-detail.md)) |
 | `SourcesCard`, `SourceLink` | Where to watch, read or play, and where to look up - see [SourcesCard](#sourcescard) |
 | `RelatedRecords` | Related franchises, series or companies, read and edited - see [RelatedRecords](#relatedrecords) |
 | `RecordSummaryCard`, `RecordSummaryOption` | One record summarised on the Delete page - see [RecordSummaryCard](#recordsummarycard) |

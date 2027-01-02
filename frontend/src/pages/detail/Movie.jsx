@@ -21,6 +21,12 @@ import MyTrackerCard from "../../components/tracker/MyTrackerCard";
 import RelationsSection from "../../components/tracker/RelationsSection";
 import MovieNotes from "./MovieNotes";
 import MediaLoadingState from "../../components/layout/MediaLoadingState";
+import {
+  DetailBody,
+  DetailColumns,
+  DetailHeading,
+  DetailSide,
+} from "../../components/layout/DetailColumns";
 import DetailContents, { TocSection } from "../../components/layout/DetailContents";
 import { usePageTitle } from "../../contexts/PageTitleContext";
 import { Button, Eyebrow, RatingStamp } from "../../components/ui/primitives";
@@ -229,47 +235,8 @@ export default function Movie() {
       )}
 
       {/* Main Grid: 4 columns */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        {/* ========== LEFT COLUMN ========== */}
-        <div className="lg:col-span-1 space-y-6">
-          {/* Poster: the cover and the rating stamp */}
-          <div className="flex border border-border bg-surface">
-            <div className="relative flex-1 min-w-0">
-              <RatingStamp
-                rating={movie.my_rating}
-                size="md"
-                tilt
-                className="absolute top-2 right-2 z-10"
-              />
-              <div className="w-full aspect-[2/3] bg-surface-2 overflow-hidden">
-                <LazyImage
-                  src={imageUrl}
-                  alt="Cover"
-                  className="w-full h-full object-cover"
-                  style={focusStyle(movie.cover_image_focus)}
-                  onError={(e) => {
-                    e.target.src = FALLBACK_SVG;
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Sources */}
-          <SourcesCard
-            sources={movie.sources}
-            coverUrl={imageUrl}
-            mediaType="movie"
-            imdbLink={movie.imdb_link}
-            originalSource={movie.original_source}
-          />
-
-          {/* Related Entries */}
-          <RelationsSection mediaType="movie" entryId={movie.system_id} />
-        </div>
-
-        {/* ========== RIGHT COLUMN ========== */}
-        <div className="lg:col-span-3 space-y-10">
+      <DetailColumns>
+        <DetailHeading>
           {/* Header & Titles. No eyebrow above the title: type, status and
               runtime are each on the Information card, and the breadcrumb
               names the type. */}
@@ -332,7 +299,47 @@ export default function Movie() {
               )}
             </div>
           </header>
+        </DetailHeading>
 
+        <DetailSide
+          cover={
+            <div className="flex border border-border bg-surface">
+              <div className="relative flex-1 min-w-0">
+                <RatingStamp
+                  rating={movie.my_rating}
+                  size="md"
+                  tilt
+                  className="absolute top-2 right-2 z-10"
+                />
+                <div className="w-full aspect-[2/3] bg-surface-2 overflow-hidden">
+                  <LazyImage
+                    src={imageUrl}
+                    alt="Cover"
+                    className="w-full h-full object-cover"
+                    style={focusStyle(movie.cover_image_focus)}
+                    onError={(e) => {
+                      e.target.src = FALLBACK_SVG;
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          }
+          beside={
+            <SourcesCard
+              sources={movie.sources}
+              coverUrl={imageUrl}
+              mediaType="movie"
+              imdbLink={movie.imdb_link}
+              originalSource={movie.original_source}
+            />
+          }
+        >
+          {/* Related Entries */}
+          <RelationsSection mediaType="movie" entryId={movie.system_id} />
+        </DetailSide>
+
+        <DetailBody>
           {/* Where this entry sits in the orders the viewer follows. */}
           <TocSection id="orders" label="Orders">
             <FollowedOrderPanel entryId={movie.system_id} />
@@ -406,8 +413,8 @@ export default function Movie() {
             series={series}
             franchise={franchise}
           />
-        </div>
-      </div>
+        </DetailBody>
+      </DetailColumns>
     </DetailContents>
   );
 }

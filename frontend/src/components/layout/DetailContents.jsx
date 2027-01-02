@@ -4,7 +4,8 @@
 // relations, so the contents do not go there: they sit in a column of their
 // own on the RIGHT, sticky under the nav, and only on xl+ screens. Below xl
 // the same rows are a ContentsBar instead: a line of chips at the top of the
-// page, pinned under the nav, so a phone can jump between sections too. While
+// page, pinned under the nav, so a phone can jump between sections too. Below lg
+// the note cards, from Notes on, are a second line of it. While
 // the bar is pinned it covers the top of the page as the nav does, so every
 // anchor's offset is the nav's height plus the bar's (nothing on xl+, where
 // the bar is not drawn).
@@ -28,6 +29,9 @@ function detailOffset() {
   return navOffset() + contentsBarHeight();
 }
 
+// The note cards (NotesTemplate): `notes` itself, then one per group or section.
+const isNotes = (id) => id === "notes" || id.startsWith("notes-");
+
 export default function DetailContents({ children }) {
   const bodyRef = useRef(null);
   const items = useTocAnchors(bodyRef);
@@ -43,6 +47,7 @@ export default function DetailContents({ children }) {
         activeId={activeId}
         offsetFor={detailOffset}
         sticky
+        startsSecondRow={isNotes}
         className="-mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 mb-6"
       />
       <div ref={bodyRef} className="min-w-0 xl:flex-1">

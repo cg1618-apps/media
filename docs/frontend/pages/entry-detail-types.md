@@ -1,6 +1,6 @@
 # Detail pages: per type
 
-Last verified: 2026-12-25
+Last verified: 2027-01-02
 
 What all twelve pages share is in [Detail pages: layout](entry-detail.md).
 
@@ -46,15 +46,16 @@ chapter rows with a key, a CN/EN name and, on an arc, a chapter count.
 
 `pages/detail/Game.jsx`. No `RelationsSection` and no `ScoreBlock`.
 
+- **Scores**, in the header: Metacritic and Metacritic User, each with its own
+  denominator (`96 / 100`, `8.6 / 10`); a missing score shows a dash, never a
+  zero. It is the public verdict; the viewer's own is the stamp on the cover.
+
 - **Information** holds what the game *is*: Type, Main / Remake
   (`is_main`), Base Game (a link to `/game/{base_game_id}`, only when set),
-  Platform, Mode, Combat Mode, then how long it is and how it was received:
+  Platform, Mode, Combat Mode, then how long it is:
   - HowLongToBeat's Main, Main + Extra and Completionist (`hltb_main`,
     `hltb_main_extra`, `hltb_completionist`) in hours. Only the recorded
     figures get a field, and with none the row is left out.
-  - Metacritic and Metacritic User, each with its own denominator
-    (`96 / 100`, `8.6 / 10`); a missing score shows a dash, never a zero. It is
-    the public verdict; the viewer's own is the stamp on the cover.
 
   Exclusive Source is on the Sources card, in a
   section above Where to Play.
