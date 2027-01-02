@@ -105,6 +105,32 @@ describe("ContentsBar", () => {
     expect(bar().className).toMatch(/overflow-x-auto/);
   });
 
+  const lineTexts = () =>
+    [...bar().querySelectorAll("[data-contents-line]")].map((l) =>
+      [...l.children].map((c) => c.textContent),
+    );
+
+  it("breaks into a second line at the row it is told to", () => {
+    render(
+      <ContentsBar
+        items={ITEMS}
+        activeId="announcements"
+        startsSecondRow={(id) => id === "watching" || id === "reading"}
+      />,
+    );
+    expect(lineTexts()).toEqual([["Announcements"], ["Watching", "Reading"]]);
+  });
+
+  it("stays one line when no row starts a second, or the first one would", () => {
+    const { rerender } = render(
+      <ContentsBar items={ITEMS} activeId="announcements" startsSecondRow={() => false} />,
+    );
+    expect(lineTexts()).toEqual([]);
+    rerender(<ContentsBar items={ITEMS} activeId="announcements" startsSecondRow={() => true} />);
+    expect(lineTexts()).toEqual([]);
+    expect(chips()).toHaveLength(3);
+  });
+
   it("draws nothing with no rows", () => {
     render(<ContentsBar items={[]} activeId={null} />);
     expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();

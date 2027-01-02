@@ -29,8 +29,8 @@ import { getCoverUrl, FALLBACK_SVG, focusStyle } from "../../lib/covers";
 import { mediaTypeLabel } from "../../config/mediaRegistry";
 import { contentRatingLabel } from "../../config/fieldOptions";
 import NotesTemplate from "../notes/NotesTemplate";
-import InfoCard from "../../components/info/InfoCard";
 import CompanyCredits from "../../components/info/CompanyCredits";
+import EntityColumns from "../../components/info/EntityColumns";
 import EntityHeading, { creditedEntries } from "../../components/info/EntityHeading";
 import EntityLinksCard, { ENTITY_LINKS } from "../../components/info/EntityLinksCard";
 import RelatedRecords from "../../components/info/RelatedRecords";
@@ -161,9 +161,15 @@ export default function Publisher() {
         />
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        {/* ========== LEFT COLUMN: the profile ========== */}
-        <div className="lg:col-span-1 space-y-6">
+      <EntityColumns
+        heading={
+          <EntityHeading
+            kind="Publisher"
+            count={creditedEntries(creditTotal)}
+            name={name}
+          />
+        }
+        cover={
           <div className="flex border border-border bg-surface">
             <div
               className="relative flex-1 min-w-0 bg-surface-2 overflow-hidden"
@@ -185,56 +191,46 @@ export default function Publisher() {
               )}
             </div>
           </div>
-
-          {canRate && (
+        }
+        rating={
+          canRate && (
             <RatingSelect
               rating={publisher.my_rating}
               onChange={(v) => saveMyRating({ my_rating: v }, "Rating saved")}
             />
-          )}
+          )
+        }
+        links={
+          <>
+            <EntityLinksCard item={publisher} links={ENTITY_LINKS.publisher} />
 
-          <EntityLinksCard item={publisher} links={ENTITY_LINKS.publisher} />
+            <RelatedRecords
+              type="publisher"
+              recordId={publisher.system_id}
+              isAdmin={isAdmin}
+            />
+          </>
+        }
+        naming={<NamingCard type="publisher" item={publisher} />}
+        profileRows={[
+          [
+            { label: "Country", value: publisher.country },
+            {
+              label: "Types",
+              value:
+                (publisher.scopes || []).map(mediaTypeLabel).join(", ") || null,
+            },
+            { label: "Active", value: span },
+            { label: "Content rating", value: contentRatingLabel(publisher.content_rating) },
+          ],
+        ]}
+      >
+        {/* The remark list, resources and personal notes
+            (app/utils/note_sections.py). */}
+        <NotesTemplate ownerType="publisher" ownerId={publisher.system_id} />
 
-          <RelatedRecords
-            type="publisher"
-            recordId={publisher.system_id}
-            isAdmin={isAdmin}
-          />
-
-          <NamingCard type="publisher" item={publisher} />
-        </div>
-
-        {/* ========== RIGHT COLUMN: facts, then the credits ========== */}
-        <div className="lg:col-span-3 space-y-6">
-          <EntityHeading
-            kind="Publisher"
-            count={creditedEntries(creditTotal)}
-            name={name}
-          />
-
-          <InfoCard
-            title="Profile"
-            fields={[
-              [
-                { label: "Country", value: publisher.country },
-                {
-                  label: "Types",
-                  value:
-                    (publisher.scopes || []).map(mediaTypeLabel).join(", ") || null,
-                },
-                { label: "Active", value: span },
-                { label: "Content rating", value: contentRatingLabel(publisher.content_rating) },
-              ],
-            ]}
-          />
-
-          {/* The remark list, resources and personal notes
-              (app/utils/note_sections.py). */}
-          <NotesTemplate ownerType="publisher" ownerId={publisher.system_id} />
-
-          <CompanyCredits groups={groups} />
-        </div>
-      </div>
+        <CompanyCredits groups={groups} />
+      </EntityColumns>
     </div>
   );
 }

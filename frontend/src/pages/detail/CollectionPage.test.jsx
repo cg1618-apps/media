@@ -7,7 +7,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CollectionPage from "./CollectionPage";
 import { ToastProvider } from "../../hooks/useToast";
 
@@ -124,6 +124,40 @@ describe("CollectionPage header", () => {
     expect(screen.getAllByText("Collection").length).toBeGreaterThan(0);
     expect(header.textContent.startsWith("Collection")).toBe(true);
     expect(header.textContent.startsWith("Collection  ·")).toBe(false);
+  });
+});
+
+// The status card sits beside the cover on a narrow screen and under the
+// header on a wide one - one card either way.
+describe("CollectionPage status card", () => {
+  const original = window.matchMedia;
+  afterEach(() => {
+    window.matchMedia = original;
+  });
+
+  const statusIsBesideCover = async (wide) => {
+    window.matchMedia = () => ({
+      matches: wide,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    });
+    auth = { isAdmin: false, has: (p) => VIEWER.includes(p) };
+    renderPage();
+    await screen.findByRole("heading", { level: 1, name: "Type-Moon" });
+    expect(screen.getAllByText("Personal Status")).toHaveLength(1);
+    const cover = screen.getByLabelText("Rating S");
+    const beside = screen.getByText("Personal Status").closest("section").parentElement;
+    // The cover's own row holds the two of them and not the title.
+    const title = screen.getByRole("heading", { level: 1 });
+    return beside.parentElement.contains(cover) && !beside.parentElement.contains(title);
+  };
+
+  it("is beside the cover on a narrow screen", async () => {
+    expect(await statusIsBesideCover(false)).toBe(true);
+  });
+
+  it("is not beside the cover on a wide screen", async () => {
+    expect(await statusIsBesideCover(true)).toBe(false);
   });
 });
 

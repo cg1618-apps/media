@@ -17,6 +17,7 @@ import FollowedOrderPanel from "../../components/tracker/FollowedOrderPanel";
 import { useToast } from "../../hooks/useToast";
 import { useOwnTrackerSave } from "../../hooks/useOwnTrackerSave";
 import { getCoverUrl, FALLBACK_SVG, getDisplayName } from "../../utils/media";
+import { Figure, FigureRow } from "../../components/info/ScoreBlock";
 import InfoCard from "../../components/info/InfoCard";
 import { hours, progressEstimate, timeToBeatFields } from "../../lib/gameHours";
 import { creditLabel, creditValue } from "../../components/info/PersonLinks";
@@ -32,6 +33,12 @@ import { useCasting } from "../../hooks/useCasting";
 import { NotesProvider } from "../notes/NotesContext";
 import { NotesBlocks, NotesGroup } from "../notes/NotesTemplate";
 import MediaLoadingState from "../../components/layout/MediaLoadingState";
+import {
+  DetailBody,
+  DetailColumns,
+  DetailHeading,
+  DetailSide,
+} from "../../components/layout/DetailColumns";
 import DetailContents, { TocSection } from "../../components/layout/DetailContents";
 import PlanPlatformGroupField from "../../components/plan/PlanPlatformGroupField";
 import { usePageTitle } from "../../contexts/PageTitleContext";
@@ -470,51 +477,8 @@ export default function Game() {
           />
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-          {/* ========== LEFT COLUMN ========== */}
-          <div className="lg:col-span-1 space-y-6">
-            <div className="flex border border-border bg-surface">
-              <div className="relative flex-1 min-w-0">
-                <RatingStamp
-                  rating={game.my_rating}
-                  size="md"
-                  tilt
-                  className="absolute top-2 right-2 z-10"
-                />
-                <div className="w-full aspect-[2/3] bg-surface-2 overflow-hidden">
-                  <LazyImage
-                    src={imageUrl}
-                    alt="Cover"
-                    className="w-full h-full object-cover"
-                    style={focusStyle(game.cover_image_focus)}
-                    onError={(e) => {
-                      e.target.src = FALLBACK_SVG;
-                    }}
-                  />
-                </div>
-                <ProgressRule value={coverProgress} />
-                <div className="flex justify-between px-2 py-1.5 font-mono text-[10px] text-text-faint">
-                  <span>Played</span>
-                  <span className="text-text">
-                    {game.hours_played != null ? `${game.hours_played} h` : "—"}
-                    {estimate ? ` / ~${estimate} h` : ""}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <SourcesCard
-              sources={game.sources}
-              coverUrl={imageUrl}
-              mediaType="game"
-              igdbLink={game.igdb_link}
-              steamLink={game.steam_link}
-              gameExclusive={game.exclusive_platform}
-            />
-          </div>
-
-          {/* ========== RIGHT COLUMN ========== */}
-          <div className="lg:col-span-3 space-y-10">
+        <DetailColumns>
+          <DetailHeading>
             {/* No eyebrow above the title: what it repeated is on the Information
                 card, and the breadcrumb names the type. */}
             <header>
@@ -530,7 +494,7 @@ export default function Game() {
                   changed. */}
               <ContentLabelChips labels={game.content_labels} className="mb-6" />
 
-              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-6 text-sm pt-3 border-t border-border">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-6 text-sm mb-8 pt-3 border-t border-border">
                 <div className="flex items-baseline gap-2">
                   <Eyebrow>Franchise</Eyebrow>
                   {franchise ? (
@@ -552,8 +516,61 @@ export default function Game() {
                   )}
                 </div>
               </div>
-            </header>
 
+              {/* Metacritic's public verdict, not mine - my_rating is the
+                  stamp on the cover. */}
+              <FigureRow>
+                <Figure label="Metacritic" value={outOf(game.metacritic_score, 100)} />
+                <Figure label="Metacritic User" value={outOf(game.metacritic_user_score, 10)} />
+              </FigureRow>
+            </header>
+          </DetailHeading>
+
+          <DetailSide
+            cover={
+              <div className="flex border border-border bg-surface">
+                <div className="relative flex-1 min-w-0">
+                  <RatingStamp
+                    rating={game.my_rating}
+                    size="md"
+                    tilt
+                    className="absolute top-2 right-2 z-10"
+                  />
+                  <div className="w-full aspect-[2/3] bg-surface-2 overflow-hidden">
+                    <LazyImage
+                      src={imageUrl}
+                      alt="Cover"
+                      className="w-full h-full object-cover"
+                      style={focusStyle(game.cover_image_focus)}
+                      onError={(e) => {
+                        e.target.src = FALLBACK_SVG;
+                      }}
+                    />
+                  </div>
+                  <ProgressRule value={coverProgress} />
+                  <div className="flex flex-wrap justify-between gap-x-2 px-2 py-1.5 font-mono text-[10px] text-text-faint">
+                    <span>Played</span>
+                    <span className="text-text">
+                      {game.hours_played != null ? `${game.hours_played} h` : "—"}
+                      {estimate ? ` / ~${estimate} h` : ""}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            }
+            beside={
+              <SourcesCard
+                sources={game.sources}
+                coverUrl={imageUrl}
+                mediaType="game"
+                igdbLink={game.igdb_link}
+                steamLink={game.steam_link}
+                gameExclusive={game.exclusive_platform}
+              />
+            }
+          />
+
+          <DetailBody>
             {/* Where this entry sits in the orders the viewer follows. */}
             <TocSection id="orders" label="Orders">
               <FollowedOrderPanel entryId={game.system_id} />
@@ -669,12 +686,6 @@ export default function Game() {
                     ],
                     // Only the recorded figures, and no row when there are none.
                     ...(timeToBeat.length ? [timeToBeat] : []),
-                    // Metacritic's public verdict, not mine - my_rating is the
-                    // stamp on the cover.
-                    [
-                      { label: "Metacritic", value: outOf(game.metacritic_score, 100) },
-                      { label: "Metacritic User", value: outOf(game.metacritic_user_score, 10) },
-                    ],
                   ]}
                 />
               </TocSection>
@@ -741,8 +752,8 @@ export default function Game() {
                 ),
               }}
             />
-          </div>
-        </div>
+          </DetailBody>
+        </DetailColumns>
       </DetailContents>
     </NotesProvider>
   );

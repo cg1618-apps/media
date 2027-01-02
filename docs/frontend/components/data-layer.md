@@ -1,6 +1,6 @@
 # Data layer and contexts
 
-Last verified: 2026-12-16
+Last verified: 2027-01-02
 
 ## Data layer
 
@@ -20,6 +20,7 @@ Last verified: 2026-12-16
 | `hooks/useMediaItem(type, id)` | Detail query keyed by `mediaItemQueryKey` |
 | `hooks/useMediaCacheUpdate(type, id)` | `setMediaItem`, `fetchMediaItem`, `invalidateMedia` for optimistic detail updates |
 | `hooks/useGlobalMediaSearch(query)` | Debounced `/api/search/?q=&limit=10`, flattened to entry hits for pickers |
+| `hooks/useWideScreen()` | Whether the window is at `lg` or wider, for a card that changes column or splits on a narrow screen; anything a class can do uses `lg:` |
 | `hooks/useViewScope()` | What this viewer may read, as flags - see [useViewScope](#useviewscope) |
 | `hooks/usePickerData(mode, typesKey)` | One random picker mode's entries (`{type, item}`, on the library pages' cache keys), its FilterDefs (personal ones only with `ownData`; [RandomPicker](../pages/random-picker.md#randompicker--random--randomtype)), its stored default filters (`["random-picker-defaults", mode]`; unreadable defaults count as none) and `defaultWeighted` (true unless saved off). Shared by the picker and Picker Defaults |
 | `pages/plan/usePlanData` | The Plan page's lists (franchise, series and the twelve entry types, each gated one only for a session that can see it) plus `["plan-next"]` |

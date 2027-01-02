@@ -175,13 +175,15 @@ checkout's `HEAD` against `origin/main`. That also catches a deploy that failed
 silently, and a checkout that has wandered off `main`.
 
 **The six-hour window**, which stops an overnight merge alerting before its
-deploy has had a chance, **is measured from the oldest commit the box is
-missing**, not from the newest commit on `main`. Ageing the newest would restart
-the clock on every merge, so a box that had stopped deploying entirely would
-never alert as long as somebody merged more often than the window.
+deploy has had a chance, **is measured from the oldest merge to `main` the box
+is missing**. Ageing the newest merge would restart the clock on every release,
+so a box that had stopped deploying entirely would never alert as long as
+somebody merged more often than the window. Ageing the commits inside a merge
+would count from when the work was written, so a release merged moments before
+the check would alert mid-deploy.
 
 If the box is **not behind** `main` but still differs — it holds commits `main`
-does not — there is no oldest-missing commit and no window that could ever
+does not — there is no oldest-missing merge and no window that could ever
 expire, so that alerts immediately. It means the checkout has left `main`.
 
 A run that cannot reach GitHub at all fails and pings nothing, which is correct:

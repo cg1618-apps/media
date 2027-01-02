@@ -1,13 +1,13 @@
 # In-page table of contents
 
-Last verified: 2026-12-16
+Last verified: 2027-01-02
 
 ## The pieces
 
 | Piece | What it does |
 |---|---|
 | `TableOfContents` (`components/layout/TableOfContents.jsx`) | Draws every sticky contents column. Takes `items` (`{ id, label, level }`; level 2 is a smaller sub-row), `activeId` and `offsetFor(id)`, and scrolls the clicked anchor to just below whatever covers it (`scrollToAnchor`) |
-| `ContentsBar` (`components/layout/ContentsBar.jsx`) | The same rows as one line of chips, below `xl` - see [the contents bar](#the-contents-bar-below-xl) |
+| `ContentsBar` (`components/layout/ContentsBar.jsx`) | The same rows as chips, below `xl` - see [the contents bar](#the-contents-bar-below-xl) |
 | `useScrollSpy(ids, { offsetFor, enabled })` (`hooks/useScrollSpy.js`) | Which row is current: the last anchor whose top has passed `offsetFor(id)` plus 16 px. `offsetFor` defaults to the nav's height (`navOffset`) |
 | `DetailContents` (`components/layout/DetailContents.jsx`) | A detail page's contents, read from the page itself; replaces the page's outer container |
 | `TocSection id label` | Marks a section as a row (`data-toc`) |
@@ -60,6 +60,10 @@ the page, to keep that row in view.
 One line of chips at the top of the page, styled as the dashboard's filter chips,
 `brand` on the current one. It scrolls sideways inside itself when the chips do not
 fit, and keeps the current chip in view without moving the page.
+
+On a detail page the bar is two lines below `lg`: the page's own sections, then the
+note cards from **Notes** on (`startsSecondRow`). Each line scrolls on its own. From
+`lg` to `xl` the two run on as one line, and with no note cards there is only one.
 
 Only level 1 rows become chips: the dashboard's level 2 rows repeat "Active" and
 "Paused" under every division. While the reader is in a sub-row, its main row is the

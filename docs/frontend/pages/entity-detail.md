@@ -1,6 +1,6 @@
 # Entity detail pages
 
-Last verified: 2026-12-16
+Last verified: 2027-01-02
 
 ## Entity detail pages: what the five share
 
@@ -114,6 +114,15 @@ remove, add from a search, and on the member list drag a member by its grip
 (or ArrowUp / ArrowDown on it) to reorder; the order is a draft until Save
 PUTs the whole list. The clubs editor is offered on anyone holding an
 `h-comic`-scoped role, so it does not appear on every director's page.
+
+## On a narrow screen
+
+Below `lg` all five pages (`components/info/EntityColumns.jsx`) put the heading
+first, then a small cover with My rating, the Naming card and the Profile card to
+its right, one profile field to a row. Links and Related companies come next, then
+the rest. A character's and an identity's **Appearance** and **Trait** stay at full
+width in a card of their own, **Appearance & Trait**. The layouts described per page
+are the wide ones.
 
 ## Character — `/character/:publicId`
 

@@ -119,7 +119,7 @@ export function HeroCover({ cover, rating, done, total, pct }) {
         {total !== undefined && (
           <>
             <ProgressRule value={total > 0 ? done / total : 0} />
-            <div className="flex justify-between px-2 py-1.5 font-mono text-[10px] text-text-faint">
+            <div className="flex flex-wrap justify-between gap-x-2 px-2 py-1.5 font-mono text-[10px] text-text-faint">
               <span>Completed</span>
               <span className="text-text">
                 {done} / {total} · {pct}%

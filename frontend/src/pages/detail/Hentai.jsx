@@ -29,6 +29,12 @@ import { creditLabel, creditValue } from "../../components/info/PersonLinks";
 import SourcesCard from "../../components/info/SourcesCard";
 import { studioValue } from "../../components/info/StudioLinks";
 import MediaLoadingState from "../../components/layout/MediaLoadingState";
+import {
+  DetailBody,
+  DetailColumns,
+  DetailHeading,
+  DetailSide,
+} from "../../components/layout/DetailColumns";
 import DetailContents, { TocSection } from "../../components/layout/DetailContents";
 import { usePageTitle } from "../../contexts/PageTitleContext";
 import RelationsSection from "../../components/tracker/RelationsSection";
@@ -310,44 +316,8 @@ export default function Hentai() {
         />
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        {/* ========== LEFT COLUMN ========== */}
-        <div className="lg:col-span-1 space-y-6">
-          <div className="flex border border-border bg-surface">
-            <div className="relative flex-1 min-w-0">
-              <RatingStamp
-                rating={hentai.my_rating}
-                size="md"
-                tilt
-                className="absolute top-2 right-2 z-10"
-              />
-              <div className="w-full aspect-[2/3] bg-surface-2 overflow-hidden">
-                <LazyImage
-                  src={imageUrl}
-                  alt="Cover"
-                  className="w-full h-full object-cover"
-                  style={focusStyle(hentai.cover_image_focus)}
-                  onError={(e) => {
-                    e.target.src = FALLBACK_SVG;
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-
-          <SourcesCard
-            sources={hentai.sources}
-            coverUrl={imageUrl}
-            mediaType="hentai"
-            malLink={hentai.mal_link}
-            anidbLink={hentai.anidb_link}
-          />
-
-          <RelationsSection mediaType="hentai" entryId={hentai.system_id} />
-        </div>
-
-        {/* ========== RIGHT COLUMN ========== */}
-        <div className="lg:col-span-3 space-y-10">
+      <DetailColumns>
+        <DetailHeading>
           {/* No eyebrow above the title: what it repeated is on the Information
               card, and the breadcrumb names the type. */}
           <header>
@@ -383,7 +353,46 @@ export default function Hentai() {
               </div>
             </div>
           </header>
+        </DetailHeading>
 
+        <DetailSide
+          cover={
+            <div className="flex border border-border bg-surface">
+              <div className="relative flex-1 min-w-0">
+                <RatingStamp
+                  rating={hentai.my_rating}
+                  size="md"
+                  tilt
+                  className="absolute top-2 right-2 z-10"
+                />
+                <div className="w-full aspect-[2/3] bg-surface-2 overflow-hidden">
+                  <LazyImage
+                    src={imageUrl}
+                    alt="Cover"
+                    className="w-full h-full object-cover"
+                    style={focusStyle(hentai.cover_image_focus)}
+                    onError={(e) => {
+                      e.target.src = FALLBACK_SVG;
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          }
+          beside={
+            <SourcesCard
+              sources={hentai.sources}
+              coverUrl={imageUrl}
+              mediaType="hentai"
+              malLink={hentai.mal_link}
+              anidbLink={hentai.anidb_link}
+            />
+          }
+        >
+          <RelationsSection mediaType="hentai" entryId={hentai.system_id} />
+        </DetailSide>
+
+        <DetailBody>
           {/* Where this entry sits in the orders the viewer follows. */}
           <TocSection id="orders" label="Orders">
             <FollowedOrderPanel entryId={hentai.system_id} />
@@ -457,8 +466,8 @@ export default function Hentai() {
             series={series}
             franchise={franchise}
           />
-        </div>
-      </div>
+        </DetailBody>
+      </DetailColumns>
     </DetailContents>
   );
 }

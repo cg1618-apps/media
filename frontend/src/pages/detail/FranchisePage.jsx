@@ -11,6 +11,13 @@ import { RESTRICTED_FAMILY, inFranchiseFamily } from "../../lib/gatedTypes";
 import { buildMediaTabs } from "../../lib/mediaTabs";
 import { HubLoading, HubError } from "../../components/hub/HubStates";
 import {
+  DetailBody,
+  DetailColumns,
+  DetailHeading,
+  DetailSide,
+} from "../../components/layout/DetailColumns";
+import { useWideScreen } from "../../hooks/useWideScreen";
+import {
   HubShell,
   SELECT_CLS,
   Crumbs,
@@ -55,6 +62,7 @@ function replaceEntry(setEntries, updated) {
 }
 
 export default function FranchisePage() {
+  const wide = useWideScreen();
   const { publicId } = useParams();
   const { isAdmin, has } = useAuth();
   const { showToast } = useToast();
@@ -648,6 +656,90 @@ export default function FranchisePage() {
     `${totalEntries} ${totalEntries === 1 ? "entry" : "entries"}`,
   ].join("  ·  ");
 
+  // The rating, expectation and plan marks are the viewer's own (self.list);
+  // only the size-group override is the catalogue manager's. Beside the cover
+  // on a narrow screen, under the header on a wide one.
+  const personalStatus = (ownData || isAdmin) && (
+    <Slip title="Personal Status">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {ownData && (
+          <>
+            <Field label="Overall rating">
+              <select
+                value={rating}
+                onChange={(e) => {
+                  setRating(e.target.value);
+                  saveMyRating(
+                    { my_rating: e.target.value || null },
+                    "Rating saved",
+                  );
+                }}
+                className={`${SELECT_CLS} w-full`}
+              >
+                <option value="">Not rated</option>
+                {["S", "A+", "A", "B", "C", "D", "E", "F"].map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Expectation">
+              <select
+                value={expectation}
+                onChange={(e) => {
+                  setExpectation(e.target.value);
+                  saveMyRating(
+                    { expectation: e.target.value || null },
+                    "Expectation saved",
+                  );
+                }}
+                className={`${SELECT_CLS} w-full`}
+              >
+                <option value="">None</option>
+                {["Highest", "High", "Medium", "Low"].map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </>
+        )}
+        {ownData && (
+          <>
+            {franchisePlanNextTypes.length > 0 && (
+              <Field label="Plan next" className="lg:col-span-2">
+                <SizeGroupControls
+                  mediaTypes={franchisePlanNextTypes}
+                  planned={plannedTypes}
+                  derived={franchise.size_group_derived}
+                  manual={franchise.size_group_manual}
+                  onTogglePlan={handleTogglePlan}
+                  onOverride={isAdmin ? handleOverride : undefined}
+                />
+              </Field>
+            )}
+            {franchiseApplicableRewatchTypes.length > 0 && (
+              <Field
+                label={REDO_LABEL}
+                className="lg:col-span-2"
+              >
+                <PlanKindToggles
+                  kind="rewatch"
+                  scope="franchise"
+                  mediaTypes={franchiseMediaTypes}
+                  marked={rewatchMarked}
+                  onToggle={handleRewatchToggle}
+                />
+              </Field>
+            )}
+          </>
+        )}
+      </div>
+    </Slip>
+  );
+
   return (
     <HubShell>
       <Crumbs
@@ -668,18 +760,8 @@ export default function FranchisePage() {
       {isAdmin && <AdminStrip editId={system_id} />}
 
       {/* Hero: the cover, then the identity block */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        <div className="lg:col-span-1">
-          <HeroCover
-            cover={cover}
-            rating={ownData ? franchise.my_rating : null}
-            done={completedCount}
-            total={totalEntries}
-            pct={completionPct}
-          />
-        </div>
-
-        <div className="lg:col-span-3 space-y-6">
+      <DetailColumns tight>
+        <DetailHeading>
           <header>
             <div className="font-mono text-[11px] text-text-muted mb-3">
               {eyebrow}
@@ -767,92 +849,23 @@ export default function FranchisePage() {
               </div>
             )}
           </header>
+        </DetailHeading>
 
-          {/* The rating, expectation and plan marks are the viewer's own
-              (self.list); only the size-group override is the catalogue
-              manager's. */}
-          {(ownData || isAdmin) && (
-            <Slip title="Personal Status">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {ownData && (
-                  <>
-                    <Field label="Overall rating">
-                      <select
-                        value={rating}
-                        onChange={(e) => {
-                          setRating(e.target.value);
-                          saveMyRating(
-                            { my_rating: e.target.value || null },
-                            "Rating saved",
-                          );
-                        }}
-                        className={`${SELECT_CLS} w-full`}
-                      >
-                        <option value="">Not rated</option>
-                        {["S", "A+", "A", "B", "C", "D", "E", "F"].map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                    <Field label="Expectation">
-                      <select
-                        value={expectation}
-                        onChange={(e) => {
-                          setExpectation(e.target.value);
-                          saveMyRating(
-                            { expectation: e.target.value || null },
-                            "Expectation saved",
-                          );
-                        }}
-                        className={`${SELECT_CLS} w-full`}
-                      >
-                        <option value="">None</option>
-                        {["Highest", "High", "Medium", "Low"].map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  </>
-                )}
-                {ownData && (
-                  <>
-                    {franchisePlanNextTypes.length > 0 && (
-                      <Field label="Plan next" className="sm:col-span-2">
-                        <SizeGroupControls
-                          mediaTypes={franchisePlanNextTypes}
-                          planned={plannedTypes}
-                          derived={franchise.size_group_derived}
-                          manual={franchise.size_group_manual}
-                          onTogglePlan={handleTogglePlan}
-                          onOverride={isAdmin ? handleOverride : undefined}
-                        />
-                      </Field>
-                    )}
-                    {franchiseApplicableRewatchTypes.length > 0 && (
-                      <Field
-                        label={REDO_LABEL}
-                        className="sm:col-span-2"
-                      >
-                        <PlanKindToggles
-                          kind="rewatch"
-                          scope="franchise"
-                          mediaTypes={franchiseMediaTypes}
-                          marked={rewatchMarked}
-                          onToggle={handleRewatchToggle}
-                        />
-                      </Field>
-                    )}
-                  </>
-                )}
-              </div>
-            </Slip>
-          )}
-        </div>
-      </div>
+        <DetailSide
+          cover={
+            <HeroCover
+              cover={cover}
+              rating={ownData ? franchise.my_rating : null}
+              done={completedCount}
+              total={totalEntries}
+              pct={completionPct}
+            />
+          }
+          beside={wide ? null : personalStatus}
+        />
+
+        <DetailBody tight>{wide && personalStatus}</DetailBody>
+      </DetailColumns>
 
       {/* Franchises related to this one, each with this side's remark. Whole
           franchises, not the entry-to-entry relations the Relations tab
