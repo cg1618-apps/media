@@ -1,6 +1,6 @@
 # Index (dashboard) — `/`
 
-Last verified: 2026-12-16
+Last verified: 2027-01-01
 
 Behaviour: [P4](../../business-logic/P4-reading-pages.md#dashboard-home-page-what-each-viewer-sees), [P4](../../business-logic/P4-reading-pages.md#dashboard-type-filter-view-progress-stepper).
 
@@ -73,14 +73,15 @@ division is left out unless the viewer holds `manage.announcements`, whose
 editor then stands alone under the heading. Each part asks its own key, so a role edited on
 `/roles` keeps only the parts it may read.
 
-**Data.** Everyone loads the anime list and the announcements; the Broadcast
-schedule reads the anime list alone. A member also loads `franchise`,
+**Data.** Everyone loads the anime list, the announcements and
+`/api/seasonal/current-season`; the Broadcast schedule reads the anime list
+and the current season alone. A member also loads `franchise`,
 `tv-show`, `cartoon`, `manga`, `book`, `comic` and `game` for the tracker
-divisions, plus `anime-movie`, `movie` and `/api/seasonal/current-season` for
-Coming Next. The page's loading/error gate covers the anime list and, for a
-member, the seven tracker lists; announcements, the three Coming Next
-queries, the summary and recently added stay out of it so a failure there
-never blanks the dashboard. The summary and recently added each show their own
+divisions, plus `anime-movie` and `movie` for Coming Next. The
+page's loading/error gate covers the anime list and, for a member, the seven
+tracker lists; announcements, the current season, the two Coming Next lists,
+the summary and recently added stay out of it so a failure there never blanks
+the dashboard. The summary and recently added each show their own
 error in place.
 
 ## Type filter and view
@@ -132,11 +133,17 @@ nav ([table-of-contents.md](../components/table-of-contents.md#in-page-table-of-
 ### Weekly Schedule
 
 Every block counts its entries in its own title — **My Schedule (n)** — and
-draws nothing else at the right but a collapse toggle.
+draws nothing else at the right but a collapse toggle. These are the page's
+only heading counts: the days, and Coming Next's seasons, sub-sections and
+types, carry none, and every other division and section on the dashboard is
+headed by its title alone.
 
-- **My Schedule** (`my_watch_day`, anime with `airing_status` Airing; members
-  only) and **Broadcast Schedule** (`broadcast_day` + `broadcast_time`,
-  collapsed by default). Only anime feed the schedule today. Sunday first,
+- **My Schedule** (`my_watch_day`; members only) and **Broadcast Schedule**
+  (`broadcast_day` + `broadcast_time`, collapsed by default). Which anime each
+  holds is `lib/weeklySchedule.js`
+  ([P4](../../business-logic/P4-reading-pages.md#dashboard-home-page-what-each-viewer-sees)),
+  with the season and "not out yet" read as in
+  [Coming Next](#coming-next). Only anime feed the schedule today. Sunday first,
   today highlighted and scrolled into the first visible column whenever a grid
   is drawn, entries sorted by `HH:MM` then name.
 - **Coming next (n)** (`schedule-coming`), collapsed by default, only with
@@ -149,8 +156,8 @@ draws nothing else at the right but a collapse toggle.
 ### Pinged
 
 Every entry the viewer has pinned (`is_pinged`), whatever its status, in three
-**soft sections** — Watching, Reading, Playing — each an eyebrow with its
-count (`Watching · 3`). A soft section keeps its division's order and follows
+**soft sections** — Watching, Reading, Playing — each an eyebrow.
+A soft section keeps its division's order and follows
 the type filter; one with no pins is not drawn, and with none at all the
 division says so. The soft sections are not anchors: the contents lists Pinged
 alone. The cards are each type's own dashboard card, steppers included, and

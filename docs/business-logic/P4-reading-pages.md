@@ -16,11 +16,16 @@
     - Announcements board; add / edit / delete for announcement managers
 - Everyone else
     - Announcements: only while one is posted
-    - Weekly Schedule: Broadcast Schedule (anime by broadcast day and time, Sunday first, today highlighted; collapsed by default); My Schedule (members; airing anime by my watch day)
+    - Weekly Schedule: Broadcast Schedule (anime by broadcast day and time, Sunday first, today highlighted; collapsed by default); My Schedule (members; anime by my watch day)
+        - Broadcast Schedule holds: airing anime, any season; current-season anime not yet aired
+        - My Schedule holds: airing anime, any season and watching status; current-season anime not yet aired with Watch When Airs or Plan to Watch
+        - No broadcast day / my watch day → not shown, aired or not; My Schedule never falls back to the broadcast day
+        - Finished Airing, Canceled → not shown
     - Guest, shared account: Libraries links (the same rows as the nav)
     - Shared account: Recently added; newest visible entries per type (anime two rows, others one)
     - Editor: Summary line (registrations waiting; open requests, linking to Inbox); nothing drawn when both are zero
     - Members: Coming Next, Followed orders, Pinged, Watching, Reading, Playing
+    - Headings: title alone, no description; amounts only on My Schedule, Broadcast Schedule, Coming Next and Followed orders
 - Coming Next
     - Two blocks: This season · not yet out; Next season; each split into Watch when airs / released and Planned to; grouped by type; by release date
     - Not out yet: the type's own status (Not Yet Aired, Not Released, Unreleased); no status → primary release date after today
